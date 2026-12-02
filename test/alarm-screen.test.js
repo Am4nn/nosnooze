@@ -100,6 +100,19 @@ test('sitting with the knees in view asks them to stand where their knees show',
   assert.equal(m.sub, 'Stand where I can see your knees.');
 });
 
+test('legs hidden in the picture ask them to clear what hides them, naming the chair only when one is seen there', () => {
+  const points = Array.from({ length: 33 }, (_, i) => ({ x: 600, y: 300, visible: i !== 25 && i !== 26 }));
+  const hidden = (blockedBy) => state({ obs: { state: 'sitting', legsHidden: true, blockedBy }, points, unsteadySince: 0 });
+  const something = screenModel(hidden(null), 1000, RING);
+  assert.deepEqual([something.command, something.sub], [["Something's hiding your legs", ''], 'Move it aside, or step out from behind it.']);
+  assert.equal(something.cam.kneesOut, false);
+  assert.equal(something.cam.tag[0], 'You');
+  const chair = screenModel(hidden('chair'), 1000, RING);
+  assert.deepEqual([chair.command, chair.sub], [['Move the chair aside', ''], "It's hiding your legs."]);
+  assert.deepEqual(screenModel({ ...hidden(null), stage: 'ring' }, 1000, RING).ring, ["Something's hiding your legs.", 'Move it aside.', '']);
+  assert.deepEqual(screenModel({ ...hidden('chair'), stage: 'ring' }, 1000, RING).ring, ['The chair is hiding your legs.', 'Move it aside.', '']);
+});
+
 test('the thought view counts down to the routine with the source line', () => {
   const thought = { text: 'Look within.', author: 'Marcus Aurelius', work: 'Meditations', locator: 'Book 7, 59', translator: 'George Long' };
   const m = screenModel(state({ stage: 'thought', thought }), 7000, RING);

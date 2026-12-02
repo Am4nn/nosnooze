@@ -59,7 +59,8 @@ function volumeMeter(alarm, song) {
 }
 
 const isDark = (alarm, now) => alarm.camera !== 'off' && darkness(alarm.darkSince, now) !== 'lit';
-const kneesOut = (alarm) => alarm.obs?.state === 'sitting' && alarm.points !== null && !KNEES.every((i) => alarm.points[i].visible);
+// Knees hidden in the picture are behind something, not out of frame, so they never ask them to step back.
+const kneesOut = (alarm) => alarm.obs?.state === 'sitting' && !alarm.obs.legsHidden && alarm.points !== null && !KNEES.every((i) => alarm.points[i].visible);
 const settled = (alarm, now) => alarm.unsteadySince !== null && now - alarm.unsteadySince >= SETTLE_MS;
 
 function personTag(alarm, now) {
@@ -86,6 +87,8 @@ function guidance(alarm) {
   if (alarm.session.kind === 'recheck' && alarm.rs.index === 0 && alarm.rs.baseline === null) {
     return { command: ['Quick check', ''], sub: `Stand in view. Gives up ${hhmm(Date.parse(alarm.session.startedAt) + RECHECK_GIVE_UP_MS)}.` };
   }
+  if (alarm.obs?.blockedBy === 'chair') return { command: ['Move the chair aside', ''], sub: "It's hiding your legs." };
+  if (alarm.obs?.legsHidden) return { command: ["Something's hiding your legs", ''], sub: 'Move it aside, or step out from behind it.' };
   if (kneesOut(alarm)) return { command: ['Step back', ''], sub: 'I need to see your knees.' };
   if (alarm.obs?.state === 'away' || !alarm.obs) return { command: ['Step into view', ''], sub: 'Stand where I can see all of you.' };
   return { command: ['Stand up', ''], sub: 'Stand where I can see your knees.' };
@@ -201,6 +204,8 @@ function ringLines(alarm, now, wallMs, song) {
   if (alarm.stage === 'countdown') return ["Rehearsal · go lie in bed like you're asleep.", `Starts in ${mmss(countdownLeft(alarm.session, wallMs))}`, ''];
   if (alarm.stage === 'up') return ['Up.', alarm.name ? `Good morning, ${alarm.name}.` : 'Good.', 'c'];
   if (isDark(alarm, now)) return ['Too dark to see you.', 'Turn a light on.', ''];
+  // Up but unseen standing: the ring goes on until they are, so it says why.
+  if (alarm.obs?.legsHidden) return [alarm.obs.blockedBy === 'chair' ? 'The chair is hiding your legs.' : "Something's hiding your legs.", 'Move it aside.', ''];
   return [song.mode === 'quiet' ? `${QUIET_LINE}.` : 'You set this.', 'Get up.', ''];
 }
 

@@ -483,6 +483,7 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
 | Nobody in frame | Hold the last crop 1 s, then ease to the whole room over 1.2 s. Show "Out of frame · waiting" (30px/750 on a Ground plate, centred). |
 | Two people | Lock onto the track that left the bed area. Never frame others. If the lock is lost with two people visible, frame both. |
 | Too close | Zoom can't show what the sensor can't see. Show an amber "↓ Knees out of frame" tag centred 22px from the bottom. |
+| Legs hidden | Upright, with the knees unseen inside the picture, as behind a chair. No knee tag. The command reads "Something's hiding your legs" ("Move it aside, or step out from behind it."), or "Move the chair aside" ("It's hiding your legs.") when the detector sees a chair over them. The ring view says the same with "Move it aside." |
 
 **Overlays**, drawn in the same transform as the video:
 - **Pose skeleton:** Chalk lines (1.7 units) and joint dots (2.3 units, ground outline).

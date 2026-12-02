@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hipCentre, midpoint } from '../public/js/logic/pose.js';
-import { seePeople, startPresence } from '../public/js/logic/presence.js';
+import { seePeople, startPresence, UP_HOLD_MS } from '../public/js/logic/presence.js';
 import { bedZoneOrSeen, boxPolygon, emptyRoom, smoothBed } from '../public/js/logic/room.js';
 import { liesInBed, startRoutine, stepRoutine } from '../public/js/logic/routine.js';
+import { roomQuiet, trackAbsence } from '../public/js/logic/volume.js';
 import { body, seededRng, widen, WIDE } from './helpers/body.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/poses/${name}.json`, import.meta.url), 'utf8'));
@@ -40,14 +41,28 @@ const PHANTOM = lyingAt(0.45, 0.55, 0.9);
 const flicker = (i) => (i % 10 === 9 ? [] : [PHANTOM]);
 const between = (a, b, n) => Array.from({ length: n }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / (n - 1), y: a.y + ((b.y - a.y) * i) / (n - 1) }));
 const repeat = (n, poses) => Array.from({ length: n }, () => poses);
+// Frames enough to stand for UP_HOLD_MS.
+const HELD = Math.ceil(UP_HOLD_MS / FRAME_MS) + 1;
+// An empty chair close to the camera, so larger than them, that the pose model reads as someone sitting, and on one
+// frame in thirteen, under half a second apart, as someone standing.
+const CHAIR_AT = { x: 0.88, y: 0.8 };
+const chairStands = (i) => i % 13 === 7;
+const chair = (i) => (chairStands(i) ? standingAt(CHAIR_AT.x, CHAIR_AT.y, 1.3) : sittingAt(CHAIR_AT.x, CHAIR_AT.y, 1.1));
+const detected = (label, box) => ({ label, score: 0.5, box });
 
 // One list of poses per frame, an empty one where the pose model found nothing; returns what each frame saw.
-function watch(tracker, frames, bed = BED) {
+function watch(tracker, frames, { bed = BED, objects = [], aspect = 1 } = {}) {
   return frames.map((poses, i) => {
-    const seen = seePeople(tracker, poses, { aspect: 1, bed, nowMs: i * FRAME_MS });
+    const seen = seePeople(tracker, poses, { aspect, bed, objects, nowMs: i * FRAME_MS });
     tracker = seen.tracker;
     return seen;
   });
+}
+
+// Standing there long enough to be up, so a pose there that is not standing carries on from them.
+function stood(pose, aspect = 1) {
+  const seen = watch(startPresence(false), repeat(HELD, [pose]), { aspect });
+  return { tracker: seen.at(-1).tracker, nowMs: (HELD - 1) * FRAME_MS };
 }
 
 test('a phantom in the bed after they stood up and left is nobody, whichever door they left by', () => {
@@ -65,16 +80,16 @@ test('a phantom in the bed after they stood up and left is nobody, whichever doo
 });
 
 test('lying down onto the bed counts through short dropouts, and staying there restarts the routine', () => {
-  const standing = between({ x: 0.95, y: 0.45 }, { x: 0.8, y: 0.45 }, 16).map((at) => [standingAt(at.x, at.y)]);
+  const standing = between({ x: 0.95, y: 0.45 }, { x: 0.8, y: 0.45 }, 40).map((at) => [standingAt(at.x, at.y)]);
   const sitting = between({ x: 0.79, y: 0.45 }, { x: 0.7, y: 0.5 }, 10).map((at) => [sittingAt(at.x, at.y)]);
   const lying = between({ x: 0.69, y: 0.5 }, { x: 0.55, y: 0.55 }, 15).map((at) => [lyingAt(at.x, at.y)]);
-  const moving = [...standing, ...sitting, ...lying].map((poses, i) => (i % 7 === 3 || (i >= 30 && i < 34) ? [] : poses));
+  const moving = [...standing, ...sitting, ...lying].map((poses, i) => (i % 7 === 3 || (i >= 54 && i < 58) ? [] : poses));
   const frames = [...moving, ...repeat(120, [lyingAt(0.55, 0.55)])];
   const rng = seededRng(1);
   let rs = startRoutine([{ type: 'drink' }], 0);
   let tracker = startPresence(true);
   const seen = frames.map((poses, i) => {
-    const s = seePeople(tracker, poses, { aspect: 1, bed: BED, nowMs: i * FRAME_MS });
+    const s = seePeople(tracker, poses, { aspect: 1, bed: BED, objects: [], nowMs: i * FRAME_MS });
     tracker = s.tracker;
     rs = stepRoutine(rs, { state: s.state, person: s.person, objects: [], aspect: 1, bed: BED }, i * FRAME_MS, rng);
     return s;
@@ -116,12 +131,12 @@ test('standing in the bed area is always someone', () => {
 
 test('with no map yet, the bed the detector sees keeps a phantom from reading as someone in the room', () => {
   const bed = bedZoneOrSeen(emptyRoom(), smoothBed(null, [{ label: 'bed', score: 0.9, box: BED_BOX }]));
-  assert.ok(watch(startPresence(false), repeat(45, [PHANTOM]), bed).every((s) => s.state === 'away'));
+  assert.ok(watch(startPresence(false), repeat(45, [PHANTOM]), { bed }).every((s) => s.state === 'away'));
 });
 
 test('a pose in the bed carries on from them only within a step that grows with the time unseen, for half a second', () => {
-  const { tracker } = seePeople(startPresence(false), [standingAt(0.8, 0.45)], { aspect: 1, bed: BED, nowMs: 0 });
-  const after = (dx, nowMs) => seePeople(tracker, [sittingAt(0.8 - dx, 0.45)], { aspect: 1, bed: BED, nowMs }).state;
+  const { tracker, nowMs } = stood(standingAt(0.8, 0.45));
+  const after = (dx, gapMs) => seePeople(tracker, [sittingAt(0.8 - dx, 0.45)], { aspect: 1, bed: BED, objects: [], nowMs: nowMs + gapMs }).state;
   assert.equal(after(0.035, 33), 'sitting');
   assert.equal(after(0.045, 33), 'away');
   assert.equal(after(0.1, 300), 'sitting');
@@ -130,26 +145,23 @@ test('a pose in the bed carries on from them only within a step that grows with 
 });
 
 test('the step is a true distance, so in a wide picture it is narrower across', () => {
-  const { tracker } = seePeople(startPresence(false), [widen(standingAt(0.8, 0.45))], { aspect: WIDE, bed: BED, nowMs: 0 });
+  const { tracker, nowMs } = stood(widen(standingAt(0.8, 0.45)), WIDE);
   // These moves are 0.035 and 0.045 of the true frame, only about 0.02 and 0.025 of the picture's width.
-  const after = (dx) => seePeople(tracker, [widen(sittingAt(0.8 - dx, 0.45))], { aspect: WIDE, bed: BED, nowMs: 33 }).state;
+  const after = (dx) => seePeople(tracker, [widen(sittingAt(0.8 - dx, 0.45))], { aspect: WIDE, bed: BED, objects: [], nowMs: nowMs + 33 }).state;
   assert.equal(after(0.035), 'sitting');
   assert.equal(after(0.045), 'away');
 });
 
-test('with no bed to go by, nothing is dropped and the largest body is chosen', () => {
-  const see = (poses) => seePeople(startPresence(false), poses, { aspect: 1, bed: null, nowMs: 0 });
-  const faint = lyingAt(0.45, 0.55, 1, FAINT);
-  assert.deepEqual([see([PHANTOM]).state, see([faint]).state], ['lying', 'lying']);
-  const sitting = fixture('sitting');
+test('with no bed to go by, a pose that is not standing still has to carry on from them, and the largest standing body is chosen', () => {
+  const see = (poses) => seePeople(startPresence(false), poses, { aspect: 1, bed: null, objects: [], nowMs: 0 });
+  assert.deepEqual([see([PHANTOM]).state, see([fixture('sitting')]).state], ['away', 'away']);
+  const standing = fixture('standing');
   const small = fixture('standing-small');
-  const profile = fixture('sitting-profile');
-  const chosen = see([small, sitting]);
-  assert.deepEqual([chosen.state, chosen.person], ['sitting', sitting]);
-  assert.equal(see([sitting, small]).person, sitting);
-  assert.equal(see([small, profile]).person, profile);
-  const unseen = fixture('standing').map((p) => ({ ...p, visibility: 0.1 }));
-  assert.equal(see([unseen, sitting]).person, sitting);
+  assert.equal(see([small, standing]).person, standing);
+  assert.equal(see([standing, small]).person, standing);
+  assert.equal(see([small, fixture('sitting')]).person, small);
+  const unseen = standing.map((p) => ({ ...p, visibility: 0.1 }));
+  assert.equal(see([unseen, small]).person, small);
   assert.deepEqual([see([unseen]).state, see([unseen]).person], ['away', null]);
   assert.deepEqual([see([]).state, see([]).person], ['away', null]);
 });
@@ -180,5 +192,95 @@ test('standing, or out of the bed, a pose is never judged by its limbs', () => {
   const standing = place(looks(body(), FAINT), 0.5, 0.55);
   const sittingOut = place(looks(fixture('sitting'), FAINT), 0.9, 0.45, 0.8);
   assert.ok(watch(startPresence(false), repeat(10, [standing])).every((s) => s.state === 'standing'));
-  assert.ok(watch(startPresence(false), repeat(10, [sittingOut])).every((s) => s.state === 'sitting'));
+  const sat = watch(startPresence(false), [...repeat(HELD, [standingAt(0.9, 0.45)]), ...repeat(10, [sittingOut])]).slice(HELD);
+  assert.ok(sat.every((s) => s.state === 'sitting'));
+});
+
+test('an empty chair read as someone is nobody from the first frame, standing now and then, and after someone walks past it and leaves', () => {
+  const walk = [...repeat(HELD, { x: 0.98, y: 0.78 }), ...between({ x: 0.98, y: 0.78 }, { x: 0.6, y: 0.82 }, 25)].map((at) => standingAt(at.x, at.y, 1));
+  const frames = Array.from({ length: 200 + walk.length }, (_, i) => [chair(i), ...(walk[i - 100] ? [walk[i - 100]] : [])]);
+  watch(startPresence(false), frames).forEach((s, i) => {
+    if (walk[i - 100]) return assert.equal(s.person, walk[i - 100], `frame ${i}`);
+    assert.equal(s.state, chairStands(i) ? 'standing' : 'away', `frame ${i}`);
+    assert.equal(s.up, false, `frame ${i}`);
+  });
+});
+
+test('someone who walks in and sits down stays someone, while an empty chair elsewhere stands now and then', () => {
+  const walkIn = between({ x: 0.98, y: 0.45 }, { x: 0.85, y: 0.45 }, HELD).map((at) => standingAt(at.x, at.y));
+  const sat = sittingAt(0.85, 0.45);
+  const frames = [...walkIn, ...repeat(300, sat)].map((pose, i) => [chair(i), pose]);
+  const seen = watch(startPresence(false), frames).slice(HELD);
+  assert.ok(seen.every((s) => s.state === 'sitting' && s.person === sat));
+});
+
+test('sitting after they were lost for over half a second is nobody until they stand up for a moment', () => {
+  const sat = sittingAt(0.85, 0.45);
+  const seen = watch(startPresence(false), [...repeat(HELD, [standingAt(0.85, 0.45)]), ...repeat(20, []), [sat], ...repeat(HELD, [standingAt(0.85, 0.45)]), [sat]]);
+  assert.deepEqual([seen[HELD + 20].state, seen.at(-1).state], ['away', 'sitting']);
+});
+
+test('they are up once they have stood for UP_HOLD_MS, through a dropped frame but not through sitting', () => {
+  const stand = [standingAt(0.8, 0.45)];
+  const up = (frames) => watch(startPresence(true), frames).map((s) => s.up);
+  const held = up(repeat(HELD, stand));
+  assert.deepEqual(held.slice(-2), [false, true]);
+  assert.equal(up([...repeat(10, stand), [], ...repeat(HELD - 11, stand)]).at(-1), true);
+  assert.equal(up([...repeat(10, stand), [sittingAt(0.8, 0.45)], ...repeat(HELD - 11, stand)]).at(-1), false);
+});
+
+test('a pose in the bed that does not count, or a person the detector sees on it, may be them asleep, so the room never goes quiet', () => {
+  const faint = lyingAt(0.55, 0.55, 1, FAINT);
+  const unclear = lyingAt(0.55, 0.55).map((p, i) => (i === 11 || i === 12 ? { ...p, visibility: 0.2 } : p));
+  const see = (poses, objects = [], bed = BED) => seePeople(startPresence(false), poses, { aspect: 1, bed, objects, nowMs: 0 });
+  assert.deepEqual([see([faint]).state, see([faint]).bedMaybeTaken], ['away', true]);
+  assert.equal(see([unclear]).bedMaybeTaken, true);
+  assert.equal(see([standingAt(0.5, 0.55)]).bedMaybeTaken, false);
+  assert.equal(see([], [detected('person', { x: 0.6, y: 0.6, w: 0.2, h: 0.3 })]).bedMaybeTaken, true);
+  assert.equal(see([], [detected('person', { x: 0.8, y: 0.1, w: 0.1, h: 0.2 })]).bedMaybeTaken, false);
+  assert.equal(see([faint], [], null).bedMaybeTaken, false);
+  // One frame a second for 46 minutes, counted the way the alarm counts an empty room.
+  const quiet = (poses) => {
+    let tracker = startPresence(false);
+    let absence = { since: null, flipAt: null };
+    for (let nowMs = 0; nowMs <= 46 * 60_000; nowMs += 1000) {
+      const s = seePeople(tracker, poses, { aspect: 1, bed: BED, objects: [], nowMs });
+      tracker = s.tracker;
+      absence = trackAbsence(absence, s.state === 'away' && !s.bedMaybeTaken, nowMs);
+    }
+    return roomQuiet(absence, 46 * 60_000);
+  };
+  assert.deepEqual([quiet([faint]), quiet([])], [false, true]);
+});
+
+test('upright with the knees unseen inside the picture, their legs are hidden, by the chair only when a chair box covers them', () => {
+  const kneesAndAnkles = [25, 26, 27, 28];
+  const hide = (pose) => pose.map((p, i) => (kneesAndAnkles.includes(i) ? { ...p, visibility: 0.1 } : p));
+  const { tracker, nowMs } = stood(standingAt(0.8, 0.45));
+  const legs = (pose, objects = []) => {
+    const s = seePeople(tracker, [pose], { aspect: 1, bed: BED, objects, nowMs: nowMs + FRAME_MS });
+    return [s.state, s.legsHidden, s.blockedBy];
+  };
+  const behind = hide(standingAt(0.8, 0.45));
+  const overLegs = { x: 0.7, y: 0.55, w: 0.2, h: 0.4 };
+  assert.deepEqual(legs(behind), ['sitting', true, null]);
+  assert.deepEqual(legs(behind, [detected('chair', overLegs)]), ['sitting', true, 'chair']);
+  assert.deepEqual(legs(behind, [detected('person', overLegs)]), ['sitting', true, null]);
+  assert.deepEqual(legs(behind, [detected('chair', { x: 0.05, y: 0.6, w: 0.15, h: 0.3 })]), ['sitting', true, null]);
+  assert.deepEqual(legs(standingAt(0.8, 0.45), [detected('chair', overLegs)]), ['standing', false, null]);
+  // Too close: the knees are past the bottom of the picture, out of view rather than hidden.
+  assert.deepEqual(legs(hide(standingAt(0.8, 0.45, 3)), [detected('chair', overLegs)]), ['sitting', false, null]);
+  // Lying is not about legs, and a chair in front of the bed changes nothing there.
+  const kneesUnder = lyingAt(0.55, 0.55).map((p, i) => (i === 25 || i === 26 ? { ...p, visibility: 0.45 } : p));
+  const inBed = watch(startPresence(true), [[kneesUnder]], { objects: [detected('chair', { x: 0.4, y: 0.5, w: 0.3, h: 0.3 })] })[0];
+  assert.deepEqual([inBed.state, inBed.legsHidden, inBed.blockedBy], ['lying', false, null]);
+});
+
+test('at the ring an empty chair standing for a frame does not free the bed, so they are still in it once they look like a body', () => {
+  const sleeper = (look) => lyingAt(0.55, 0.55, 1, look);
+  const frames = Array.from({ length: 60 }, (_, i) => [chair(i), sleeper(i < 40 ? FAINT : REAL)]);
+  const seen = watch(startPresence(true), frames);
+  // Once half the window looks like a body; the chair stands again on the last frame.
+  assert.ok(seen.slice(47).every((s) => s.state === 'lying'));
+  assert.equal(seen.at(-1).tracker.bedOccupied, true);
 });

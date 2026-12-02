@@ -298,7 +298,10 @@ function onFrame(p, now) {
   if ((wizard.step === 2 || wizard.step === 5) && p.perception) {
     const { poses, objects } = p.perception.detect(now);
     p.liveBed = smoothBed(p.liveBed, objects);
-    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), nowMs: now });
+    // Asked to lie down, they are taken to be in bed, as at the ring: the walk there is mostly out of view, so it can't
+    // be followed. A body in the bed still has to look like one.
+    if (wizard.step === 5 && activeTask() === 'lie') p.presence = { ...p.presence, bedOccupied: true };
+    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, nowMs: now });
     p.presence = obs.tracker;
     p.pose = obs.person;
     if (wizard.step === 2) observeRoom(obs.person !== null, objects, now);
@@ -792,7 +795,12 @@ function roomCheckView(p) {
   const side = (k) => ({ buttons: [k === task ? button(`skip:${TASKS.indexOf(k)}`, 'Skip') : wizard.tasks[k] !== 'todo' ? button(`redo:${TASKS.indexOf(k)}`, 'Retry', 'retry') : null].filter(Boolean) });
   const holding = t.held > 0 && (t.verdict === 'yes' || t.verdict === 'away');
   const lieLine = !bed ? (room.moved ? movedLine : ['fail', 'No bed outline · draw one in step 4']) : t.verdict === 'outside' ? ['warn', 'Hips outside the bed area · move onto it'] : holding ? ['ask', `Lying inside the bed area · ${seconds(t.held)} of 5 s`] : ['ask', 'Waiting for you to lie down'];
-  const standLine = t.verdict === 'onBed' ? ['warn', 'On the bed · stand clear of it'] : holding ? ['ask', `Standing · ${seconds(t.held)} of 5 s`] : ['ask', 'Get up, knees in view'];
+  const standLine =
+    t.verdict === 'onBed' ? ['warn', 'On the bed · stand clear of it']
+    : t.verdict === 'chair' ? ['warn', "Move the chair aside · it's hiding your legs"]
+    : t.verdict === 'legsHidden' ? ['warn', "Something's hiding your legs · move it aside"]
+    : holding ? ['ask', `Standing · ${seconds(t.held)} of 5 s`]
+    : ['ask', 'Get up, knees in view'];
   const walkLine = !door ? (room.moved ? movedLine : ['fail', 'No washroom door · set it in step 3']) : t.walk.awaySinceMs !== null ? ['ask', 'Out of view · come back'] : t.missed ? ['warn', 'Not by the washroom door · go again'] : ['ask', 'Walk to the washroom door'];
   const line = (k, live, done) => (wizard.tasks[k] === 'ok' ? ['ok', done] : wizard.tasks[k] === 'skip' ? ['skip', 'Skipped · retry any time'] : k === task ? live : ['todo', 'Next']);
   const lines = { lie: line('lie', lieLine, 'Lying inside the bed area'), stand: line('stand', standLine, 'Standing, knees in view'), walk: line('walk', walkLine, 'Out through the washroom door and back') };

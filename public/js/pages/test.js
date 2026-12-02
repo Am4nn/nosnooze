@@ -15,6 +15,11 @@ const MODEL_TIMEOUT_MS = 60_000;
 const SEE_TIMEOUT_MS = 20_000;
 const SERVER_IDS = CHECKS.filter((c) => c.server).map((c) => c.id);
 const POSE_WORDS = { standing: 'standing', sitting: 'sitting', lying: 'lying down' };
+// Hidden legs read as sitting, and a morning could not see them stand, so the line says what is in the way instead.
+const sawYou = (seen) =>
+  seen.blockedBy === 'chair' ? "Saw you · move the chair aside, it's hiding your legs"
+  : seen.legsHidden ? "Saw you · something's hiding your legs, move it aside"
+  : `Saw you ${POSE_WORDS[seen.state]}`;
 const NO_CAMERA_FIX = 'Plug a camera in, then retest.';
 // What a camera that will not open says, and what to do about it.
 const CAMERA_ERRORS = {
@@ -242,18 +247,18 @@ export function mount(root, ctx) {
       let liveBed = null;
       let frame;
       let timer;
-      const finish = (state) => {
+      const finish = (seen) => {
         clearTimeout(timer);
         cancelAnimationFrame(frame);
-        resolve(state);
+        resolve(seen);
       };
       const step = (now) => {
         const { poses, objects } = check.perception.detect(now);
         liveBed = smoothBed(liveBed, objects);
-        const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), nowMs: now });
+        const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), objects, nowMs: now });
         presence = seen.tracker;
         list = updateChecklist(list, seen.state, true, now);
-        if (list.person) return finish(list.state);
+        if (list.person) return finish(seen);
         frame = requestAnimationFrame(step);
       };
       timer = setTimeout(() => finish(null), SEE_TIMEOUT_MS);
@@ -284,9 +289,9 @@ export function mount(root, ctx) {
       check.perception = await loadPerception(video, MODEL_TIMEOUT_MS);
       stillShown();
       show('cameraSees', 'run', 'Camera on · nothing saved · stand in view');
-      const state = await watchForPerson(video, check, room);
+      const seen = await watchForPerson(video, check, room);
       stillShown();
-      if (state) set('cameraSees', 'pass', `Saw you ${POSE_WORDS[state]} · ${cameraName}`);
+      if (seen) set('cameraSees', 'pass', `${sawYou(seen)} · ${cameraName}`);
       else set('cameraSees', 'fail', `Nobody seen in ${SEE_TIMEOUT_MS / 1000} s · ${cameraName}`);
     } catch (error) {
       // A check cut short by leaving the page found nothing, so it is not recorded as a failure.

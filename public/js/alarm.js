@@ -213,12 +213,11 @@ function observe(now) {
   const { poses, objects } = alarm.perception.detect(now);
   const aspect = video.videoWidth / video.videoHeight;
   alarm.liveBed = smoothBed(alarm.liveBed, objects);
-  const seen = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), nowMs: now });
-  const { state, person } = seen;
-  alarm.presence = seen.tracker;
-  if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(person, objects);
-  alarm.obs = { state, person, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
-  alarm.points = person ? framePoints(person, { w: video.videoWidth, h: video.videoHeight }) : null;
+  const { tracker, ...seen } = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), objects, nowMs: now });
+  alarm.presence = tracker;
+  if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(seen.person, objects);
+  alarm.obs = { ...seen, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
+  alarm.points = seen.person ? framePoints(seen.person, { w: video.videoWidth, h: video.videoHeight }) : null;
   if (alarm.stage === 'routine') stepOnce(now);
 }
 
@@ -320,10 +319,11 @@ function advance(now, dt) {
   const state = alarm.obs?.state;
   alarm.unsteadySince = state === 'standing' ? null : alarm.unsteadySince ?? now;
   alarm.lyingSince = liesInBed(state, alarm.obs?.person, alarm.obs?.bed) ? alarm.lyingSince ?? now : null;
-  // Darkness hides the user as well as an empty room does, so only a lit picture with nobody in it counts, from the ring on.
-  alarm.absence = trackAbsence(alarm.absence, ringing && state === 'away' && alarm.darkSince === null, now);
+  // Darkness hides the user as well as an empty room does, and a sleeper under the covers can look like nobody, so only a
+  // lit picture with nobody in it and nothing in the bed counts, from the ring on.
+  alarm.absence = trackAbsence(alarm.absence, ringing && state === 'away' && !alarm.obs.bedMaybeTaken && alarm.darkSince === null, now);
   const elapsed = now - alarm.stageAt;
-  if (alarm.stage === 'ring' && state === 'standing') {
+  if (alarm.stage === 'ring' && alarm.obs?.up) {
     enter('up', now);
     if (alarm.thought === undefined) {
       alarm.thought = null;

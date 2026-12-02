@@ -2,6 +2,10 @@ import { FilesetResolver, ObjectDetector, PoseLandmarker } from '/vendor/vision_
 
 const OBJECT_INTERVAL_MS = 500;
 const MAX_POSES = 2;
+// Measured on photos of the room with nobody in it: at the default 0.5 the model found a body in an empty chair in 7 of
+// 7 and on a rumpled bed in 3 of 6; at 0.7, in 1 of 7 and 1 of 6. Someone standing behind the chair was found in 5 of 5
+// either way, and the full and heavy models did no better.
+const MIN_POSE_CONFIDENCE = 0.7;
 const MIN_OBJECT_SCORE = 0.3;
 const HAVE_CURRENT_DATA = 2;
 
@@ -18,7 +22,15 @@ async function createWithFallback(create, modelAssetPath) {
 export async function createPerception(video) {
   const fileset = await FilesetResolver.forVisionTasks('/vendor/wasm');
   const poseLandmarker = await createWithFallback(
-    (baseOptions) => PoseLandmarker.createFromOptions(fileset, { baseOptions, runningMode: 'VIDEO', numPoses: MAX_POSES }),
+    (baseOptions) =>
+      PoseLandmarker.createFromOptions(fileset, {
+        baseOptions,
+        runningMode: 'VIDEO',
+        numPoses: MAX_POSES,
+        minPoseDetectionConfidence: MIN_POSE_CONFIDENCE,
+        minPosePresenceConfidence: MIN_POSE_CONFIDENCE,
+        minTrackingConfidence: MIN_POSE_CONFIDENCE,
+      }),
     '/vendor/pose_landmarker_lite.task',
   );
   const objectDetector = await createWithFallback(

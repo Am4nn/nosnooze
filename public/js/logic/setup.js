@@ -11,8 +11,10 @@ export function lieVerdict({ state, person }, bed) {
   return hipsInBed(person, bed) ? 'yes' : 'outside';
 }
 
-export function standVerdict({ state, person }, bed) {
+export function standVerdict({ state, person, legsHidden, blockedBy }, bed) {
   if (state === 'away') return 'away';
+  if (blockedBy === 'chair') return 'chair';
+  if (legsHidden) return 'legsHidden';
   if (state !== 'standing') return 'notUp';
   return bed && hipsInBed(person, bed) ? 'onBed' : 'yes';
 }

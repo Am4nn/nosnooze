@@ -80,6 +80,9 @@ export function nearestEdge(points, p) {
 
 export const nearPolygon = (p, points, margin) => Boolean(p) && (insidePolygon(p, points) || nearestEdge(points, p).distance <= margin);
 
+// Judged against the outline's bounds, which can only count more boxes as touching it, never fewer.
+export const boxTouchesOutline = (box, points) => iou(box, bounds(points)) > 0;
+
 const turn = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
 const segmentsCross = (a, b, c, d) => turn(a, b, c) !== turn(a, b, d) && turn(c, d, a) !== turn(c, d, b);
 const enclosed = (points) => Math.abs(points.reduce((sum, a, i) => sum + a.x * points[(i + 1) % points.length].y - points[(i + 1) % points.length].x * a.y, 0)) / 2;

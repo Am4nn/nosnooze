@@ -26,6 +26,12 @@ test('standing counts anywhere clear of the bed, never on it, and only standing 
   assert.equal(standVerdict(seen('standing', -0.3), null), 'yes');
 });
 
+test('upright with the legs hidden names what hides them, and still starts the hold over', () => {
+  assert.equal(standVerdict({ ...seen('sitting'), legsHidden: true, blockedBy: null }, BED), 'legsHidden');
+  assert.equal(standVerdict({ ...seen('sitting'), legsHidden: true, blockedBy: 'chair' }, BED), 'chair');
+  assert.equal(holdFor(1200, 'chair', 100), 0);
+});
+
 test('a hold grows on yes, waits while nobody is seen, starts over on anything else, and one late frame adds at most 1 s', () => {
   assert.equal(holdFor(1200, 'yes', 100), 1300);
   assert.equal(holdFor(1200, 'yes', 4000), 2200);
