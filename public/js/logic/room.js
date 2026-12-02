@@ -137,6 +137,9 @@ export function withDoors(room, boxes) {
 export const washroomDoor = (room) => (room && !room.moved && room.washroom !== null ? room.doors[room.washroom].points : null);
 export const bedZone = (room) => (room && !room.moved ? room.bed : null);
 
+// Where a pose may be someone in bed: the trusted outline or, with none, the bed the detector sees now (a smoothBed record).
+export const bedZoneOrSeen = (room, seen) => bedZone(room) ?? (seen?.box ? boxPolygon(seen.box) : null);
+
 const blend = (from, to) => Object.fromEntries(Object.keys(from).map((k) => [k, from[k] + (to[k] - from[k]) * BED_BLEND]));
 
 // The detector reaches past the picture's edge for a bed it sees only in part.

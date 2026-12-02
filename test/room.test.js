@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bedZone,
+  bedZoneOrSeen,
   boxPolygon,
   carryWashroom,
   confirmOutlines,
@@ -164,6 +165,16 @@ test('the routine trusts the bed outline only while the camera has not moved', (
   assert.deepEqual(bedZone(room), NOTCHED);
   assert.equal(bedZone({ ...room, moved: true }), null);
   assert.equal(bedZone(null), null);
+});
+
+test('a pose is judged against the trusted bed outline, or without one against the bed the detector sees now', () => {
+  const seen = smoothBed(null, [detection('bed', box(0.25, 0.5, 0.25, 0.25))]);
+  const room = { ...emptyRoom(), bed: NOTCHED, bedDetected: BED };
+  assert.deepEqual(bedZoneOrSeen(room, seen), NOTCHED);
+  assert.deepEqual(bedZoneOrSeen({ ...room, moved: true }, seen), boxPolygon(box(0.25, 0.5, 0.25, 0.25)));
+  assert.deepEqual(bedZoneOrSeen(emptyRoom(), seen), boxPolygon(box(0.25, 0.5, 0.25, 0.25)));
+  assert.equal(bedZoneOrSeen(null, smoothBed(null, [])), null);
+  assert.equal(bedZoneOrSeen(null, null), null);
 });
 
 test('doors found as boxes are kept as four-point outlines named Other, and the washroom door is carried', () => {

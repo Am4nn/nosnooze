@@ -5,7 +5,8 @@ import { EMPTY_CHECKLIST, updateChecklist } from '../camera-readings.js';
 import { CHECKS, fixFor, fixLine, summarize } from '../check-rows.js';
 import { hhmm, humanDate, sleepVerdict } from '../clock.js';
 import { isActive } from '../logic/active.js';
-import { classifyPose } from '../logic/pose.js';
+import { seePeople, startPresence } from '../logic/presence.js';
+import { bedZoneOrSeen, smoothBed } from '../logic/room.js';
 import { runWhen } from '../wording.js';
 
 const SOUND_MS = 3000;
@@ -234,9 +235,11 @@ export function mount(root, ctx) {
   }
 
   // The time limit runs on the wall clock: animation frames stop in a hidden window.
-  function watchForPerson(video, check) {
+  function watchForPerson(video, check, room) {
     return new Promise((resolve) => {
       let list = EMPTY_CHECKLIST;
+      let presence = startPresence(false);
+      let liveBed = null;
       let frame;
       let timer;
       const finish = (state) => {
@@ -245,7 +248,11 @@ export function mount(root, ctx) {
         resolve(state);
       };
       const step = (now) => {
-        list = updateChecklist(list, classifyPose(check.perception.detect(now).poses, video.videoWidth / video.videoHeight).state, true, now);
+        const { poses, objects } = check.perception.detect(now);
+        liveBed = smoothBed(liveBed, objects);
+        const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), nowMs: now });
+        presence = seen.tracker;
+        list = updateChecklist(list, seen.state, true, now);
         if (list.person) return finish(list.state);
         frame = requestAnimationFrame(step);
       };
@@ -264,6 +271,8 @@ export function mount(root, ctx) {
     };
     cameraCheck = check;
     try {
+      // Where the bed is, so a body the pose model finds on an empty bed is not taken for them.
+      const room = await api('GET', '/api/room').then(({ ok, data }) => (ok ? data : null), () => null);
       stillShown();
       check.stream = await openCamera(device);
       stillShown();
@@ -275,7 +284,7 @@ export function mount(root, ctx) {
       check.perception = await loadPerception(video, MODEL_TIMEOUT_MS);
       stillShown();
       show('cameraSees', 'run', 'Camera on · nothing saved · stand in view');
-      const state = await watchForPerson(video, check);
+      const state = await watchForPerson(video, check, room);
       stillShown();
       if (state) set('cameraSees', 'pass', `Saw you ${POSE_WORDS[state]} · ${cameraName}`);
       else set('cameraSees', 'fail', `Nobody seen in ${SEE_TIMEOUT_MS / 1000} s · ${cameraName}`);

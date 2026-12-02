@@ -66,22 +66,20 @@ function isStandingLeg(hip, knee, ankle, torsoLength) {
   );
 }
 
-export function classifyPose(poses, aspect = 1) {
-  const people = poses.filter((pose) => isVisible(pose, TORSO)).map((pose) => {
-    const space = toFrameSpace(pose, aspect);
-    const shoulders = midpoint(space[LEFT_SHOULDER], space[RIGHT_SHOULDER]);
-    const hips = midpoint(space[LEFT_HIP], space[RIGHT_HIP]);
-    return { pose, space, tilt: tiltFromUpDeg(hips, shoulders), torsoLength: distance(shoulders, hips) };
-  });
-  if (people.length === 0) return { state: 'away', person: null };
-
-  const { pose, space, tilt, torsoLength } = people.reduce((largest, p) => (p.torsoLength > largest.torsoLength ? p : largest));
+// One pose's posture, with its torso length in the frame to rank it by size; null when its torso is not seen.
+export function classifyPerson(pose, aspect = 1) {
+  if (!isVisible(pose, TORSO)) return null;
+  const space = toFrameSpace(pose, aspect);
+  const shoulders = midpoint(space[LEFT_SHOULDER], space[RIGHT_SHOULDER]);
+  const hips = midpoint(space[LEFT_HIP], space[RIGHT_HIP]);
+  const tilt = tiltFromUpDeg(hips, shoulders);
+  const torsoLength = distance(shoulders, hips);
   const legs = [[LEFT_HIP, LEFT_KNEE, LEFT_ANKLE], [RIGHT_HIP, RIGHT_KNEE, RIGHT_ANKLE]];
   if (tilt > LYING_MIN_TORSO_TILT_DEG) {
     // Bending over the bed tips the torso as far as lying does, but their thighs still stand upright under them.
     const thighs = legs.filter(([hip, knee]) => isVisible(pose, [hip, knee]));
     const bent = thighs.length > 0 && thighs.every(([hip, knee]) => isStandingThigh(space[hip], space[knee], torsoLength));
-    return { state: bent ? 'sitting' : 'lying', person: pose };
+    return { state: bent ? 'sitting' : 'lying', torsoLength };
   }
 
   // Upright thighs prove standing; feet are often out of a desk camera's view, but a visible ankle must still fit a straight leg.
@@ -93,5 +91,5 @@ export function classifyPose(poses, aspect = 1) {
         isStandingThigh(space[hip], space[knee], torsoLength) &&
         (!isVisible(pose, [ankle]) || isStandingLeg(space[hip], space[knee], space[ankle], torsoLength)),
     );
-  return { state: standing ? 'standing' : 'sitting', person: pose };
+  return { state: standing ? 'standing' : 'sitting', torsoLength };
 }

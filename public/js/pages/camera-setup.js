@@ -3,8 +3,9 @@
 import { loadStyles } from '../app-window.js';
 import { findCamera, frameLight, grabFrame, loadPerception, openCamera, stopStream } from '../camera-access.js';
 import { MIN_LIGHT } from '../camera-readings.js';
-import { classifyPose, hipCentre } from '../logic/pose.js';
-import { BED_SAMPLES, bedZone, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
+import { hipCentre } from '../logic/pose.js';
+import { seePeople, startPresence } from '../logic/presence.js';
+import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
 import { addBed, addDoor, areaPoints, areasOf, deleteArea, hitTest, insertPoint, movePoint, removePoint, splitEdge } from '../logic/room-edit.js';
 import { holdFor, lieVerdict, standVerdict, startWalk, stepWalk } from '../logic/setup.js';
 
@@ -295,10 +296,12 @@ function onFrame(p, now) {
     changed = true;
   }
   if ((wizard.step === 2 || wizard.step === 5) && p.perception) {
-    const seen = p.perception.detect(now);
-    const obs = classifyPose(seen.poses, p.video.videoWidth / p.video.videoHeight);
-    p.pose = obs.person ?? seen.poses[0] ?? null;
-    if (wizard.step === 2) observeRoom(seen, now);
+    const { poses, objects } = p.perception.detect(now);
+    p.liveBed = smoothBed(p.liveBed, objects);
+    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), nowMs: now });
+    p.presence = obs.tracker;
+    p.pose = obs.person;
+    if (wizard.step === 2) observeRoom(obs.person !== null, objects, now);
     else observeTask(obs, now);
     changed = true;
   }
@@ -307,10 +310,10 @@ function onFrame(p, now) {
 }
 
 // The bed is looked for only while nobody is in view, since a body on it changes its box.
-function observeRoom({ poses, objects }, now) {
+function observeRoom(someone, objects, now) {
   const map = wizard.map;
   if (map.phase !== 'empty' && map.phase !== 'bed') return;
-  map.seen = poses.length > 0;
+  map.seen = someone;
   if (map.seen) {
     map.emptySince = null;
     map.lastMs = null;
@@ -1125,7 +1128,7 @@ export function mount(container, ctx) {
     Object.entries({ back: '.cs-back', inst: '.cs-inst', sub: '.cs-sub', rows: '.cs-rows', acts: '.cs-acts', pic: '.cs-pic', frame: '.cs-frame', shapes: '.cs-shapes', bones: '.cs-bones', joints: '.cs-joints', marks: '.cs-marks', plate: '.cs-plate', count: '.cs-count', banner: '.cs-banner', msg: '.cs-msg', toast: '.cs-toast', text: '.cs-text', status: '.cs-status', bar: '.cs-bar', hints: '.cs-hints' }).map(([k, sel]) => [k, root.querySelector(sel)]),
   );
   el.steps = [...root.querySelectorAll('.cs-step')];
-  const p = { ctx, root, el, video: root.querySelector('video'), cam: 'idle', model: 'loading', light: 0, lightAt: -Infinity, fps: 0, frames: 0, framesSince: 0, pose: null, hover: null, drag: null, naming: null, note: null, toast: null, cameraMatch: '' };
+  const p = { ctx, root, el, video: root.querySelector('video'), cam: 'idle', model: 'loading', light: 0, lightAt: -Infinity, fps: 0, frames: 0, framesSince: 0, pose: null, presence: startPresence(false), liveBed: null, hover: null, drag: null, naming: null, note: null, toast: null, cameraMatch: '' };
   page = p;
   resetTask();
 

@@ -40,6 +40,7 @@ function rig(t, files, options = {}) {
   const reports = [];
   const fetched = [];
   const tones = [];
+  const gates = new Map();
   let clock = 0;
   const player = playSongs(Object.keys(files), {
     level: 0.4,
@@ -55,7 +56,8 @@ function rig(t, files, options = {}) {
       if (plan.load === 'missing') return Promise.reject(new Error('song 404'));
       return new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason));
-        if (plan.load !== 'hang') setTimeout(() => resolve(name), plan.delayMs ?? 0);
+        if (plan.load === 'gate') gates.set(name, () => resolve(name));
+        else if (plan.load !== 'hang') setTimeout(() => resolve(name), plan.delayMs ?? 0);
       });
     },
     open: (name) => {
@@ -82,7 +84,9 @@ function rig(t, files, options = {}) {
     clock += atSec * 1000;
     audios.findLast((audio) => audio.name === name && !audio.paused).end(atSec);
   };
-  return { player, audios, reports, fetched, tones, playing, until, loaded, ending };
+  // A gated song finishes loading only when let through, so a test can hold it back for as long as it needs.
+  const letThrough = (name) => gates.get(name)();
+  return { player, audios, reports, fetched, tones, playing, until, loaded, ending, letThrough };
 }
 
 const soundingTones = (tones) => tones.filter((tone) => tone.on).length;
@@ -144,10 +148,12 @@ test('with no songs, or none that loads, the beep sounds at once', async (t) => 
 });
 
 test('when a song ends before the next has loaded, the beep fills the gap until it starts', async (t) => {
-  const r = rig(t, { 'a.mp3': {}, 'b.mp3': { delayMs: 25 } });
+  const r = rig(t, { 'a.mp3': {}, 'b.mp3': { load: 'gate' } }, { loadTimeoutMs: 5000 });
   await r.until(() => r.playing()[0] === 'a.mp3', 'a plays');
   r.ending('a.mp3', 60);
   assert.equal(soundingTones(r.tones), 1);
+  await r.until(() => r.fetched.includes('b.mp3'), 'b is loading');
+  r.letThrough('b.mp3');
   await r.until(() => r.playing()[0] === 'b.mp3', 'b plays');
   assert.equal(soundingTones(r.tones), 0);
   r.player.stop();

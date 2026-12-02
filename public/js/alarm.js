@@ -5,8 +5,8 @@ import { darkness, darkSince } from './camera-readings.js';
 import { framePoints } from './framing.js';
 import { isActive, isRehearsal } from './logic/active.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
-import { classifyPose } from './logic/pose.js';
-import { BED_SAMPLES, bedZone, markMoved, smoothBed, washroomDoor } from './logic/room.js';
+import { seePeople, startPresence } from './logic/presence.js';
+import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
 import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
 import { playSongs } from './songs.js';
@@ -66,6 +66,10 @@ const alarm = {
   bed: { pending: false, lastAt: -Infinity, answer: undefined, notMade: false },
   room: null,
   bedSeen: null,
+  // They are taken to be in bed at the ring; a rehearsal starts by asking them to lie down. liveBed is the bed as the
+  // detector sees it on any frame, the zone a phantom is judged in while the map has no bed to trust.
+  presence: startPresence(true),
+  liveBed: null,
   moveChecked: false,
   lightAt: -Infinity,
   darkSince: null,
@@ -193,8 +197,8 @@ function fallback(reason) {
 // Once per alarm the bed is checked against the detector's reference, only while the light is on and nobody lies in it,
 // since a body under the covers changes the bed box. A move makes the routine distrust the map; the outlines themselves
 // are refreshed in Camera setup, never here.
-function checkForMove(poses, objects) {
-  if (alarm.darkSince !== null || poses.some((pose) => hipsInBed(pose, alarm.room.bed))) return;
+function checkForMove(person, objects) {
+  if (alarm.darkSince !== null || (person && hipsInBed(person, alarm.room.bed))) return;
   alarm.bedSeen = smoothBed(alarm.bedSeen, objects);
   if (alarm.bedSeen.samples < BED_SAMPLES) return;
   alarm.moveChecked = true;
@@ -208,11 +212,13 @@ function observe(now) {
   const video = view.video;
   const { poses, objects } = alarm.perception.detect(now);
   const aspect = video.videoWidth / video.videoHeight;
-  const { state, person } = classifyPose(poses, aspect);
-  if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(poses, objects);
+  alarm.liveBed = smoothBed(alarm.liveBed, objects);
+  const seen = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), nowMs: now });
+  const { state, person } = seen;
+  alarm.presence = seen.tracker;
+  if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(person, objects);
   alarm.obs = { state, person, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
-  const framed = person ?? poses[0];
-  alarm.points = framed ? framePoints(framed, { w: video.videoWidth, h: video.videoHeight }) : null;
+  alarm.points = person ? framePoints(person, { w: video.videoWidth, h: video.videoHeight }) : null;
   if (alarm.stage === 'routine') stepOnce(now);
 }
 
