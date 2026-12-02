@@ -18,14 +18,39 @@
   --red: #FF5B4A;
   --ink: #0C0C0B;
   --dirty: #16140E;
+  --camera-ground: #100F0E;
   --swap: cubic-bezier(.2, .8, .2, 1);
   --pop: cubic-bezier(.2, .9, .3, 1.3);
+
+  /* Everything sized in rem grows with the window's shorter side: 16px at 1100×768, about 20px at 1080p, 26px at 1440p. */
+  font-size: clamp(16px, 5px + 1.44vmin, 26px);
+  /* The two display sizes grow faster than the text, so a big window reads as bigger, not just wider. */
+  --t-hero: clamp(120px, 18vmin, 260px);
+  --t-title: clamp(40px, 6vmin, 84px);
+  /* The text scale: times and numbers, body, labels (also tabs, buttons and links), captions, and tags. */
+  --t-lead: 1.5rem;
+  --t-body: 1.0625rem;
+  --t-label: .9375rem;
+  --t-small: .8125rem;
+  --t-tag: .75rem;
+  /* Every button, field and segmented control is this tall, with this much room either side of its words. */
+  --control: 2.5rem;
+  --control-pad: 1rem;
+  --gutter: clamp(24px, 3.2vw, 72px);
+  /* The page rhythm: sections sit --group apart with a 1px rule halfway, and inside a section its heading and blocks
+     sit --inner apart. Half a section gap stays clearly more than --inner, so the rule always reads as the break. */
+  --group: clamp(36px, 5.2vmin, 84px);
+  --inner: .75rem;
+  --max: 80rem;
+  /* The side padding of a full-width block: the gutter, or what centres --max of content in a wider window. --max is in
+     rem so a big screen keeps the proportions of the default window: about 1640px at 1080p. */
+  --inline: max(var(--gutter), (100% - var(--max)) / 2);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html { background: var(--ground); }
-body { background: var(--ground); color: var(--chalk); font: 600 16px/1.35 "Sofia Sans", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+body { background: var(--ground); color: var(--chalk); font: 600 var(--t-body)/1.35 "Sofia Sans", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--yellow); color: var(--ink); }
 ::placeholder { color: var(--dim); opacity: 1; }
 :focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
@@ -42,60 +67,69 @@ h1[tabindex="-1"]:focus-visible { outline: 0; }
 svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lg { font-family: "Sofia Sans Extra Condensed", sans-serif; font-weight: 800; line-height: .9; text-transform: uppercase; }
 
-/* A group's label: icon or dot, then the name. */
-.st { display: flex; align-items: center; gap: 8px; color: var(--chalk-2); font-size: 15px; font-weight: 750; white-space: nowrap; }
-.st svg.i { font-size: 16px; }
-.small { display: flex; align-items: center; gap: 6px; color: var(--chalk-2); font-size: 13px; font-weight: 750; }
-.small svg.i { font-size: 15px; }
+/* A section: its heading, then its blocks. A section after a shown one is set off by the rule; a hidden one takes none. */
+.sec { display: grid; align-content: start; gap: var(--inner); min-width: 0; }
+.sec:not([hidden]) ~ .sec { margin-top: calc(var(--group) / 2); padding-top: calc(var(--group) / 2); box-shadow: inset 0 1px 0 var(--rule); }
+/* A section's heading: its name, then a "?" or one quiet action at the end at most. */
+.st { display: flex; align-items: center; gap: .5rem; color: var(--chalk); font-size: var(--t-body); font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.st small { color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
+.st .end { margin-left: auto; }
+/* A link in a heading reaches into the space around it, so every heading row is one line tall. */
+.st .lnk { margin-block: calc((1.2em - var(--control)) / 2); }
+.small { display: flex; align-items: center; gap: .375rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; }
+.small svg.i { font-size: 1.15em; }
 
-.fld { height: 40px; min-width: 0; padding: 0 12px; border: 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); color: var(--chalk); font-weight: 650; transition: box-shadow .2s, color .2s; }
-.fld.t { width: 72px; padding: 0; font: 800 24px/1 "Sofia Sans Extra Condensed", sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
-.fld.t.sm { width: 60px; height: 30px; font-size: 20px; }
+.fld { height: var(--control); min-width: 0; padding: 0 .75rem; border: 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); color: var(--chalk); font-weight: 650; transition: box-shadow .2s, color .2s; }
+.fld.t { width: 4.5rem; padding: 0; font: 800 var(--t-lead)/1 "Sofia Sans Extra Condensed", sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
 .fld:disabled { color: var(--dim); }
 .fld[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--red); color: var(--red); }
 
-.tgl { appearance: none; position: relative; flex: none; width: 46px; height: 26px; border-radius: 13px; background: var(--rule-strong); cursor: pointer; transition: background-color .22s; }
-.tgl::before { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--chalk-2); transition: transform .22s var(--swap), background-color .22s; }
+.tgl { appearance: none; position: relative; flex: none; width: 2.875rem; height: 1.625rem; border-radius: .8125rem; background: var(--rule-strong); cursor: pointer; transition: background-color .22s; }
+.tgl::before { content: ""; position: absolute; left: .1875rem; top: .1875rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--chalk-2); transition: transform .22s var(--swap), background-color .22s; }
 .tgl:checked { background: var(--chalk); }
-.tgl:checked::before { transform: translateX(20px); background: var(--ground); }
+.tgl:checked::before { transform: translateX(1.25rem); background: var(--ground); }
 
-/* Equal 72px choices; one yellow block slides under the chosen one. */
-.seg { position: relative; display: inline-grid; grid-auto-columns: 72px; grid-auto-flow: column; overflow: hidden; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule-strong); }
-.seg-ind { position: absolute; left: 0; top: 0; width: 72px; height: 100%; background: var(--yellow); transition: transform .28s var(--swap); }
-.seg label { position: relative; display: grid; place-items: center; height: 36px; color: var(--chalk-2); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: color .2s; }
-.seg label:hover { color: var(--chalk); }
-.seg label:has(input:checked) { color: var(--ink); }
-.seg label:has(input:focus-visible) { outline: 2px solid var(--yellow); outline-offset: -2px; }
+/* Choices of one width, the longest label's, inside a 3px track; the chosen one is filled yellow. */
+.seg { position: relative; display: inline-grid; grid-auto-columns: 1fr; grid-auto-flow: column; height: var(--control); padding: 3px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule-strong); }
+/* Placed in the first column, so it is exactly one choice wide; it slides by its own width. */
+.seg-ind { position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0; border-radius: 2px; background: var(--yellow); transition: transform .28s var(--swap); }
+.seg > label, .seg > button { position: relative; display: grid; place-items: center; padding: 0 var(--control-pad); border-radius: 2px; color: var(--chalk-2); font-size: var(--t-label); font-weight: 750; white-space: nowrap; cursor: pointer; transition: background-color .2s, color .2s; }
+.seg > :hover { color: var(--chalk); }
+.seg > label:has(input:checked), .seg > button[aria-pressed="true"] { color: var(--ink); }
+.seg > button[aria-pressed="true"] { background: var(--yellow); }
+.seg > label:has(input:focus-visible), .seg > button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 15px; border-radius: 4px; background: var(--yellow); color: var(--ink); font-size: 15px; font-weight: 750; white-space: nowrap; transition: box-shadow .15s, background-color .2s, color .2s; }
-.btn svg.i { font-size: 16px; stroke-width: 2.4; }
+/* Every button is one size. Primary, chalk, ghost and link differ only in fill, outline and colour. */
+.btn, .lnk { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: var(--control); padding: 0 var(--control-pad); border-radius: 4px; font-size: var(--t-label); font-weight: 750; white-space: nowrap; transition: box-shadow .15s, background-color .2s, color .2s; }
+.btn svg.i, .lnk svg.i { font-size: 1.07em; stroke-width: 2.4; }
+.btn { background: var(--yellow); color: var(--ink); }
 .btn.ghost { background: none; color: var(--chalk); box-shadow: inset 0 0 0 1px var(--rule-strong); }
 .btn.chalk { background: var(--chalk); }
-.btn.sm { height: 32px; padding: 0 11px; font-size: 14px; }
 .btn:not(.ghost):hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--yellow); }
 .btn.chalk:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--chalk-2); }
 .btn.ghost:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--chalk-2); }
 .btn:disabled { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--rule); cursor: default; }
 
-/* A text link: icon and words, filled on hover. */
-.lnk { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -10px; padding: 0 10px; border-radius: 4px; color: var(--chalk-2); font-size: 15px; font-weight: 750; white-space: nowrap; transition: background-color .15s, color .15s; }
-.lnk svg.i { font-size: 16px; stroke-width: 2.4; }
+/* A link is a button without a fill until hovered. At either end of a line, its words line up with the text around it. */
+.lnk { color: var(--chalk-2); }
+.lnk:first-child { margin-left: calc(-1 * var(--control-pad)); }
+.lnk:last-child { margin-right: calc(-1 * var(--control-pad)); }
 .lnk:hover:not(:disabled) { background: var(--panel); color: var(--chalk); }
 .lnk:disabled { color: var(--dim); cursor: default; }
 
-.hint { position: relative; display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--chalk-2); cursor: help; }
-.hint svg.i { font-size: 12px; stroke-width: 2.8; }
-.tip { position: absolute; z-index: 8; top: calc(100% + 10px); left: -12px; width: max-content; max-width: 260px; padding: 8px 10px; border-radius: 4px; background: var(--chalk); color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.3; white-space: normal; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s, visibility .15s; }
-.tip::before { content: ""; position: absolute; left: 16px; top: -5px; width: 10px; height: 10px; background: var(--chalk); transform: rotate(45deg); }
+.hint { position: relative; display: inline-grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--chalk-2); cursor: help; }
+.hint svg.i { font-size: .75rem; stroke-width: 2.8; }
+.tip { position: absolute; z-index: 8; top: calc(100% + .625rem); left: -.75rem; width: max-content; max-width: 16rem; padding: .5rem .625rem; border-radius: 4px; background: var(--chalk); color: var(--ink); font-size: var(--t-label); font-weight: 650; line-height: 1.3; white-space: normal; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s, visibility .15s; }
+.tip::before { content: ""; position: absolute; left: 1rem; top: -5px; width: 10px; height: 10px; background: var(--chalk); transform: rotate(45deg); }
 /* Near the bottom edge a tip opens upward; even hidden, one hanging below would make the page scroll. */
-.tip.up { top: auto; bottom: calc(100% + 10px); }
+.tip.up { top: auto; bottom: calc(100% + .625rem); }
 .tip.up::before { top: auto; bottom: -5px; }
 .hint:hover .tip, .hint:focus-visible .tip { opacity: 1; visibility: visible; }
 
 /* Result marks: chalk with a check for a pass, red with a cross for a fail, a yellow ring while it runs. */
-.mk { position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px; overflow: hidden; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ring); }
-.mk svg.i { grid-area: 1 / 1; font-size: 16px; stroke-width: 3.2; transform: scale(0); transition: transform .26s var(--pop); }
+.mk { position: relative; display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; overflow: hidden; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ring); }
+.mk svg.i { grid-area: 1 / 1; font-size: 1rem; stroke-width: 3.2; transform: scale(0); transition: transform .26s var(--pop); }
 .pass .mk { background: var(--chalk); box-shadow: none; }
 .pass .mk .ck, .fail .mk .xx { transform: none; }
 .fail .mk { background: var(--red); box-shadow: none; }
@@ -103,7 +137,7 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 
 /* One cell per check: chalk pass, red fail, yellow while running, outlined still to run. */
 .mstrip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
-.mstrip i { height: 10px; box-shadow: inset 0 0 0 1px var(--ring); transition: background-color .25s; }
+.mstrip i { height: .625rem; box-shadow: inset 0 0 0 1px var(--ring); transition: background-color .25s; }
 .mstrip i.pass { background: var(--chalk); box-shadow: none; }
 .mstrip i.fail { background: var(--red); box-shadow: none; }
 .mstrip i.run { background: var(--yellow); box-shadow: none; }

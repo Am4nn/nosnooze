@@ -9,7 +9,7 @@ export const CHECKS = [
   { id: 'wakeTimers', server: true, name: 'Wake timers', idle: 'Allowed in the power plan' },
   { id: 'signIn', server: true, name: 'Sign-in after sleep', idle: 'Off, so the camera starts at once' },
   { id: 'lid', server: true, name: 'Lid closed', idle: 'Keeps running when plugged in' },
-  { id: 'songs', server: true, name: 'Songs', idle: 'At least one mp3', fix: 'Put mp3 files in the songs folder, then retest.' },
+  { id: 'songs', server: true, name: 'Songs', idle: 'At least one song', fix: 'Put mp3, m4a, ogg or wav files in the songs folder, then retest.' },
   { id: 'volume', server: true, name: 'Volume and device', idle: 'Not muted, above 0%', fix: (detail) => VOLUME_FIXES.find(([found]) => found.test(detail))?.[1] ?? 'Turn the speakers on and check they are the default device, then retest.' },
   { id: 'vision', server: true, name: 'Vision model', idle: 'Checks that the bed is made', fix: 'Optional: set up Ollama and the model, then retest.' },
   { id: 'room', server: true, name: 'Room map', idle: 'Bed found, washroom door set', fix: 'Open Camera setup with the light on, then retest.' },

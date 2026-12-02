@@ -16,6 +16,18 @@ export async function api(method, path, body) {
 
 export const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
 
+// A page's own stylesheet is added once. Every later mount gets the same answer, so a sheet that already loaded, or
+// failed to, never keeps the page waiting.
+const sheets = new Map();
+export function loadStyles(href) {
+  if (!sheets.has(href)) {
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
+    sheets.set(href, new Promise((resolve) => ['load', 'error'].forEach((type) => link.addEventListener(type, resolve, { once: true }))));
+    document.head.append(link);
+  }
+  return sheets.get(href);
+}
+
 // Each page gets its own handle on the shell that goes dead once the page is left, so a late callback can never act for
 // the page shown after it: its requests are refused and everything else does nothing.
 export function pageContext(shell) {

@@ -103,9 +103,9 @@ test('an alarm more than 7 days away fails nextAlarm', async () => {
   assert.equal(nextAlarm.ok, false);
 });
 
-test('no mp3 fails songs', async () => {
-  assert.equal(byId(await runChecks(deps({ deps: { songs: () => ['notes.txt'] } })), 'songs').ok, false);
-  assert.equal(byId(await runChecks(deps({ deps: { songs: () => ['a.MP3', 'b.mp3'] } })), 'songs').detail, '2 songs');
+test('a folder without songs fails songs; mp3, m4a, ogg and wav files all count', async () => {
+  assert.deepEqual(byId(await runChecks(deps({ deps: { songs: () => ['notes.txt'] } })), 'songs'), { id: 'songs', ok: false, detail: 'No songs in the songs folder' });
+  assert.equal(byId(await runChecks(deps({ deps: { songs: () => ['a.MP3', 'b.m4a', 'c.ogg', 'd.wav'] } })), 'songs').detail, '4 songs');
 });
 
 test('volume names the device and fails when muted or silent', async () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
 import { AlarmController, STOP_PHRASE } from './alarm.js';
@@ -7,6 +7,7 @@ import { Arming, earlyRefusal, rehearsalRefusal } from './arming.js';
 import { liveChecks, runChecks } from './checks.js';
 import { createServer } from './http.js';
 import { awaitsAlarm, shouldExit } from './lifetime.js';
+import { listSongs, queue, readMusic, recordPlayed, saveMusic, skip, songsDir, update, view } from './music.js';
 import { createOllama, needsOllama, OllamaUnavailable } from './ollama.js';
 import { addOwn, readOwn, removeOwn } from './own-thoughts.js';
 import { addTrip, readRoom, saveRoom } from './room.js';
@@ -32,6 +33,7 @@ const SKIPPABLE_STEPS = ['drink', 'makeBed', 'washroom'];
 const REHEARSAL_COUNTDOWNS_SEC = [10, 30, 60];
 // A rehearsal is practice, so what the mornings note and learn about the room stays as it was.
 const KEPT_AS_IT_WAS = { status: 409, json: { error: 'A rehearsal keeps no records' } };
+const NO_SUCH_SONG = { status: 404, json: { error: 'no such song' } };
 
 const system = createSystem({ lampPort: () => store.read('settings', defaultSettings()).lampPort });
 const ollama = createOllama();
@@ -44,18 +46,6 @@ const liveTools = {
 };
 const askBed = needsOllama(ollama, askYesNo);
 
-const songsDir = () => join(store.dataDir(), 'songs');
-
-// Only plain files listed in the folder qualify, so a link or a crafted name cannot reach anything outside it.
-function listSongs() {
-  try {
-    return readdirSync(songsDir(), { withFileTypes: true }).filter((entry) => entry.isFile() && /\.mp3$/i.test(entry.name)).map((entry) => entry.name);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-}
-
 function randomSong() {
   const songs = listSongs();
   return songs.length ? join(songsDir(), songs[Math.floor(Math.random() * songs.length)]) : null;
@@ -65,6 +55,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
   // Settings saved before a setting existed lack it, so the defaults fill the gap.
   const loadSettings = () => ({ ...defaultSettings(), ...store.read('settings', defaultSettings()) });
   const rehearsing = () => isRehearsal(alarm.current());
+  const alarmOn = () => isActive(alarm.current());
   return new Map([
     ['GET /api/settings', async () => ({ status: 200, json: loadSettings() })],
     ['PUT /api/settings', async (req, body) => {
@@ -111,7 +102,40 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       const file = randomSong();
       return file ? { status: 200, file } : { status: 404, json: { error: 'no songs' } };
     }],
+    // Names arrive percent-encoded, and only a name listed in the folder is served.
+    ['GET /api/song/:id', async (req, body, id) => {
+      let name;
+      try {
+        name = decodeURIComponent(id);
+      } catch {
+        return NO_SUCH_SONG;
+      }
+      return listSongs().includes(name) ? { status: 200, file: join(songsDir(), name) } : NO_SUCH_SONG;
+    }],
     ['GET /api/songs', async () => ({ status: 200, json: { count: listSongs().length } })],
+    ['GET /api/music', async () => ({ status: 200, json: view(readMusic(alarmOn())) })],
+    ['PUT /api/music', async (req, body) => {
+      const { music, error } = update(readMusic(alarmOn()), body, Math.random);
+      return error ? { status: 400, json: { error } } : { status: 200, json: view(saveMusic(music)) };
+    }],
+    ['POST /api/music/skip', async (req, body) => {
+      const music = readMusic(alarmOn());
+      return music.order.includes(body?.name) ? { status: 200, json: view(saveMusic(skip(music, body.name))) } : NO_SUCH_SONG;
+    }],
+    ['POST /api/music/play-next', async (req, body) => {
+      const music = readMusic(alarmOn());
+      return music.order.includes(body?.name) ? { status: 200, json: view(saveMusic({ ...music, nextOnce: body.name })) } : NO_SUCH_SONG;
+    }],
+    ['GET /api/music/queue', async () => ({ status: 200, json: { queue: queue(readMusic(alarmOn())) } })],
+    // Only the alarm that is ringing moves the place, so a page left from an earlier one cannot, and a rehearsal plays
+    // from the place without moving it.
+    ['POST /api/music/played', async (req, body) => {
+      if (typeof body?.startedAt !== 'string' || body.startedAt !== alarm.current()?.startedAt) return { status: 409, json: { error: 'That alarm is over.' } };
+      if (rehearsing()) return KEPT_AS_IT_WAS;
+      if (typeof body.song !== 'string' || !Number.isFinite(body.atSec) || body.atSec < 0) return { status: 400, json: { error: 'song and atSec are required' } };
+      recordPlayed(body.song, body.atSec);
+      return { status: 200, json: {} };
+    }],
     // Created first, so there is a folder to drop the first songs into.
     ['POST /api/songs/open', async () => {
       try {
@@ -322,6 +346,14 @@ if (import.meta.main) {
       const onChange = (before, after) => {
         const notice = endNotice(before, after);
         if (notice) appWindow.sessionEnded(before.startedAt, notice);
+        // What the alarm played is drawn into the next pass once it is over, so the next alarm finds it ready. A songs
+        // folder that can't be read must not stand in the way of the alarm ending.
+        if (!isActive(before) || isActive(after)) return;
+        try {
+          readMusic(false);
+        } catch (error) {
+          console.error('settling the songs failed:', error.message);
+        }
       };
       const alarm = new AlarmController({ system, store, clock, vision, onChange });
       const arming = new Arming({ store, alarm, system, vision, clock });

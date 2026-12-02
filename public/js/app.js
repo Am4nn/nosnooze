@@ -1,12 +1,14 @@
-// The app window: one tab bar, four pages on hash routes. Each page is a module whose mount(container, ctx) returns
-// { unmount() }, and unmount stops anything it started (camera, timers, sound). ctx is the page's own:
-// { api(path, options) → Promise<Response>, navigate(hash), setCameraState('on'|'off'), toast(text, { error }),
-// setFixCount(n) }; api is fetch with the JSON content type, and a plain object body is sent as JSON. Once the page is
-// left its ctx goes dead: api rejects and the rest does nothing.
+// The app window: one tab bar over four pages, plus Music under Settings, all on hash routes. Each page is a module whose
+// mount(container, ctx) returns { unmount() }, and unmount stops anything it started (camera, timers, sound). ctx is the
+// page's own: { api(path, options) → Promise<Response>, navigate(hash), setCameraState('on'|'off'), toast(text,
+// { error }), setFixCount(n) }; api is fetch with the JSON content type, and a plain object body is sent as JSON. Once
+// the page is left its ctx goes dead: api rejects and the rest does nothing.
 import { api, icon, pageContext, request } from './app-window.js';
 import { lastStates } from './check-rows.js';
 
-const PAGES = { settings: 'settings', test: 'test', camera: 'camera-setup', thoughts: 'thoughts' };
+const PAGES = { settings: 'settings', music: 'music', test: 'test', camera: 'camera-setup', thoughts: 'thoughts' };
+// A sub-page has no tab of its own, so the tab of the page it belongs to stays current.
+const TAB_OF = { music: 'settings' };
 const ORDER = Object.keys(PAGES);
 const LOADING = { camera: 'Camera setup is loading' };
 // The app exits some minutes after its window stops beating.
@@ -99,7 +101,7 @@ async function show(name) {
   el.className = 'page';
   const handle = pageContext(shell);
   current = { name, el, page: null, handle };
-  markTab(name, leaving !== null);
+  markTab(TAB_OF[name] ?? name, leaving !== null);
   if (leaving) {
     leaving.page?.unmount();
     leaving.handle.close();
@@ -156,3 +158,5 @@ beat();
 setInterval(beat, UI_BEAT_MS);
 showFixCount();
 document.fonts.ready.then(() => placeTabLine(false));
+// The tabs grow with the window, so the underline follows them.
+addEventListener('resize', () => placeTabLine(false));

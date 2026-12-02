@@ -1,0 +1,73 @@
+/* Music: how the songs play beside what plays next and every song in the folder, as ruled sections like the other pages.
+   Under the title the page scrolls as a whole, with its scrollbar at the window edge. */
+.music { display: flex; flex-direction: column; height: 100%; padding-top: calc(var(--group) * .75); }
+.mhead { flex: none; padding: 0 var(--inline); }
+.mhead .phd { margin-top: .375rem; }
+.mcols { --split: clamp(48px, 4.4vw, 128px); display: grid; flex: 1; grid-template-columns: minmax(22rem, 2fr) minmax(0, 3fr); column-gap: var(--split); min-height: 0; padding: 0 var(--inline); overflow-y: auto; scrollbar-gutter: stable; }
+/* The rule runs the full height, in the middle of the gap. */
+.mhow { min-width: 0; margin-right: calc(var(--split) / -2); padding: var(--group) calc(var(--split) / 2) var(--group) 0; box-shadow: inset -1px 0 0 var(--rule); }
+.mnote { min-height: 1lh; margin-top: .5rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 650; }
+/* The start's line or its song picker, in one space of fixed height, so choosing one never moves Last time. */
+.mpick { display: flex; align-items: flex-start; gap: .75rem; min-height: var(--control); margin-top: .5rem; }
+.mpick .mnote { margin-top: 0; }
+.mpick .fld { flex: 1; min-width: 0; max-width: 18rem; }
+.mpick span.mnote { align-self: center; white-space: nowrap; }
+.mlast { overflow: hidden; color: var(--chalk-2); font-size: var(--t-body); font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.mlast b { color: var(--chalk); font-weight: 750; }
+.mlast.none { color: var(--dim); }
+
+.mlists { min-width: 0; padding: var(--group) 0; }
+
+/* A row: its place (a play button on hover), the name, the length, then pin and grip. The fill reaches past the column,
+   so the names line up with the labels. */
+.mrow { position: relative; display: grid; grid-template-columns: var(--control) minmax(0, 1fr) auto auto; align-items: center; column-gap: .5rem; height: var(--control); margin-inline: -.5rem; border-radius: 4px; transition: background-color .15s; }
+.mrow + .mrow { margin-top: 2px; }
+.mrow:hover, .mrow:focus-within, .mrow.playing { background: var(--panel); }
+
+.mplay { display: grid; place-items: center; width: var(--control); height: var(--control); border-radius: 4px; color: var(--dim); font: 800 var(--t-lead)/1 "Sofia Sans Extra Condensed", sans-serif; transition: background-color .15s; }
+.mplay > * { grid-area: 1 / 1; transition: opacity .15s; }
+.mplay svg.i { font-size: 1rem; color: var(--chalk); opacity: 0; }
+.mplay:hover { background: var(--panel-done); }
+.mrow:hover .mn, .mplay:focus-visible .mn, .mrow.playing .mn { opacity: 0; }
+.mrow:hover .ip, .mplay:focus-visible .ip { opacity: 1; }
+.mrow.playing .ip { opacity: 0; }
+.mrow.playing .is { opacity: 1; }
+
+.mname { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.mt { overflow: hidden; color: var(--chalk); font-size: var(--t-body); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.mtag { flex: none; padding: .125rem .375rem; background: var(--chalk); color: var(--ink); font-size: var(--t-tag); font-weight: 800; }
+.mlen { min-width: 2.75rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; text-align: right; white-space: nowrap; }
+.mlen.bad { color: var(--red); }
+
+.mtail { display: flex; }
+.mgrip, .mpin { display: grid; place-items: center; width: 2.5rem; height: var(--control); border-radius: 4px; color: var(--dim); transition: color .15s; }
+.mgrip svg.i { font-size: 1.1rem; stroke-width: 3.4; }
+button.mgrip { cursor: grab; touch-action: none; }
+.mgrip:hover, .mpin:hover, .mpin[aria-pressed="true"] { color: var(--chalk); }
+.mpin[aria-pressed="true"] svg.i { fill: currentColor; }
+.mrow button:focus-visible { outline-offset: -2px; }
+
+/* Play next and Skip cover the length on hover or focus, on the row's own fill, so names keep their room otherwise. */
+.macts { position: absolute; top: 0; right: 2.5rem; bottom: 0; display: flex; align-items: center; padding-left: .75rem; background: var(--panel); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.mrow:hover .macts, .mrow:focus-within .macts { opacity: 1; pointer-events: auto; }
+.macts .lnk { margin: 0; padding: 0 .75rem; }
+
+/* The lifted row follows the pointer; the rows it passes slide out of its way. */
+.mlist.sorting .mrow { transition: transform .2s var(--swap), background-color .15s; }
+.mlist.sorting .mrow.lift { z-index: 2; background: var(--panel-done); box-shadow: inset 0 0 0 1px var(--rule-strong); transition: none; }
+.mlist.sorting .mrow.lift .macts { display: none; }
+.mlist.sorting .mrow.lift .mgrip { color: var(--chalk); cursor: grabbing; }
+/* While sorting, every row shows the place it would take. */
+.mlist.sorting .mn { opacity: 1; }
+.mlist.sorting .ip { opacity: 0; }
+
+.mempty { max-width: 34rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; line-height: 1.4; }
+.mempty b { display: block; margin-bottom: .25rem; color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
+.mempty.err b { color: var(--red); }
+
+/* A narrow window gets one column: how it plays, then up next, then every song. */
+@media (max-width: 960px) {
+  .mcols { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .mhow { margin-right: 0; padding-right: 0; box-shadow: none; }
+  .mlists { padding-top: 0; }
+}

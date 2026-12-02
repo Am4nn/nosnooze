@@ -24,7 +24,7 @@ const CAMERA_ERRORS = {
 };
 const NO_MODEL_FIX = 'Reopen NoSnooze, then retest.';
 const BAD_SONG = "The song didn't play";
-const BAD_SONG_FIX = 'Put a working mp3 in the songs folder, then retest.';
+const BAD_SONG_FIX = 'Put a song that plays (mp3, m4a, ogg or wav) in the songs folder, then retest.';
 const HIDDEN = 'Stopped while the window was hidden';
 const CLOSED_FIX = 'Start NoSnooze again, then retest.';
 // The checks only they can judge: what each Yes and No means.
@@ -33,13 +33,15 @@ const ANSWERS = { sound: ['Heard at alarm volume', 'Not heard'], lamp: ['Came ba
 const LIVE = new Set(['cameraPermission', 'cameraSees', 'sound', 'lamp', 'sleep']);
 
 const TEMPLATE = `<div class="test">
-  <div class="phd"><h1 class="lg" tabindex="-1">Test tonight</h1><button type="button" class="btn" data-el="run-all">${icon('play')}Run all</button></div>
-  <p class="psub" data-el="sub">&nbsp;</p>
-  <div class="mstrip tstrip" data-el="strip">${CHECKS.map(() => '<i></i>').join('')}</div>
-  <div class="tbody">
-    <div class="tgroup" data-el="now" hidden><p class="gl">Checking</p><div class="rows" aria-live="polite"></div></div>
-    <div class="tgroup" data-el="fix" hidden><p class="gl r"><b></b></p><div class="rows" aria-live="polite"></div></div>
-    <div class="tgroup" data-el="quiet"><p class="gl"><b data-el="quiet-count"></b><button type="button" class="lnk end" data-el="details" aria-pressed="false">Show details</button></p><div class="okg"></div></div>
+  <div class="phead">
+    <div class="phd"><h1 class="lg" tabindex="-1">Test tonight</h1><button type="button" class="btn" data-el="run-all">${icon('play')}Run all</button></div>
+    <p class="psub" data-el="sub">&nbsp;</p>
+    <div class="mstrip tstrip" data-el="strip">${CHECKS.map(() => '<i></i>').join('')}</div>
+  </div>
+  <div class="pbody">
+    <section class="sec" data-el="now" hidden><h2 class="st">Checking</h2><div class="rows" aria-live="polite"></div></section>
+    <section class="sec" data-el="fix" hidden><h2 class="st r"><b></b></h2><div class="rows" aria-live="polite"></div></section>
+    <section class="sec" data-el="quiet"><div class="st"><h2 data-el="quiet-count"></h2><button type="button" class="lnk end" data-el="details" aria-pressed="false">Show details</button></div><div class="okg"></div></section>
   </div>
 </div>`;
 
@@ -63,7 +65,7 @@ export function mount(root, ctx) {
   function button(label, onClick, { kind = 'ghost', lead, trail } = {}) {
     const node = document.createElement('button');
     node.type = 'button';
-    node.className = `btn ${kind} sm`;
+    node.className = `btn ${kind}`;
     node.innerHTML = lead ? icon(lead) : '';
     node.append(label);
     if (trail) node.insertAdjacentHTML('beforeend', icon(trail));

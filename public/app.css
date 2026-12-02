@@ -1,46 +1,51 @@
-/* The shell: tab bar, the page frame and the toast. Pages keep a fixed frame; a bigger window only adds ground around it. */
-body { display: grid; grid-template-rows: 48px minmax(0, 1fr); height: 100vh; min-width: 1040px; min-height: 700px; }
+/* The shell: tab bar over one page at a time. A page fills the window, and its content grows with it up to --max. */
+body { display: grid; grid-template-rows: 3rem minmax(0, 1fr); height: 100vh; min-width: 840px; min-height: 560px; }
 
-.nav { position: relative; display: flex; align-items: stretch; padding: 0 16px 0 18px; box-shadow: inset 0 -1px 0 var(--rule); }
-.brand { display: flex; align-items: center; gap: 9px; width: 148px; flex: none; color: var(--chalk); font: 800 24px/1 "Sofia Sans Extra Condensed", sans-serif; text-transform: uppercase; }
-.brand i { width: 14px; height: 14px; background: var(--yellow); }
-.tab { display: flex; align-items: center; gap: 8px; padding: 0 17px; color: var(--chalk-2); font-size: 15px; font-weight: 750; white-space: nowrap; transition: color .2s, background-color .15s; }
-.tab svg.i { font-size: 18px; }
+.nav { position: relative; display: flex; align-items: stretch; padding: 0 var(--gutter); box-shadow: inset 0 -1px 0 var(--rule); }
+.brand { display: flex; align-items: center; gap: .5rem; margin-right: 1.25rem; color: var(--chalk); font: 800 var(--t-lead)/1 "Sofia Sans Extra Condensed", sans-serif; text-transform: uppercase; }
+.brand img { width: 1.75rem; height: 1.75rem; }
+.tab { display: flex; align-items: center; gap: .5rem; padding: 0 1.0625rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 750; white-space: nowrap; transition: color .2s, background-color .15s; }
+.tab svg.i { font-size: 1.2em; }
 .tab:hover { background: var(--panel); color: var(--chalk); }
 .tab[aria-current="page"] { color: var(--chalk); }
 .tab:focus-visible { outline-offset: -2px; }
-.badge { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 13px; background: var(--red); color: var(--ink); font-size: 12px; font-weight: 800; }
+.badge { display: grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 .3125rem; border-radius: .8125rem; background: var(--red); color: var(--ink); font-size: var(--t-tag); font-weight: 800; }
 /* One underline for all tabs, moved and stretched to the current one. */
 .tab-line { position: absolute; left: 0; bottom: 0; width: 1px; height: 3px; background: var(--yellow); transform-origin: 0 50%; transition: transform .32s var(--swap); }
 .tab-line.still { transition: none; }
-.cam-state { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--dim); font-size: 14px; font-weight: 700; white-space: nowrap; }
-.cam-state svg.i { font-size: 18px; }
+.cam-state { display: flex; align-items: center; gap: .5rem; margin-left: auto; color: var(--dim); font-size: var(--t-label); font-weight: 700; white-space: nowrap; }
+.cam-state svg.i { font-size: 1.2em; }
 .cam-state b { color: var(--chalk-2); font-weight: 800; }
 .cam-state.on { color: var(--chalk-2); }
 .cam-state.on b { color: var(--chalk); }
 .cam-state.on svg.i { color: var(--yellow); }
-
-/* Pages stack in one fixed cell, so the leaving and the arriving page can overlap while they slide. */
-.view { --frame-w: min(1100px, 100%); --frame-h: min(720px, 100%); position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
-.page { grid-area: 1 / 1; position: relative; width: var(--frame-w); height: var(--frame-h); }
-@media (min-width: 1240px) and (min-height: 868px) {
-  .view { --frame-w: 1240px; --frame-h: 820px; }
+/* A narrow window keeps the mark but not the word, so every tab and the camera state still fit. */
+@media (max-width: 960px) {
+  .brand span { display: none; }
+  .tab { padding: 0 .75rem; }
 }
 
-.loading { display: grid; place-content: center; justify-items: center; gap: 14px; height: 100%; color: var(--chalk-2); font-size: 17px; font-weight: 700; }
-.loading svg.i { font-size: 40px; stroke-width: 1.6; color: var(--dim); }
+/* Pages stack in one cell, so the leaving and the arriving page can overlap while they slide. */
+.view { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
+.page { grid-area: 1 / 1; position: relative; min-width: 0; min-height: 0; }
 
-/* Just above the page's footer, wherever the frame sits in the window. */
-.toast { position: absolute; z-index: 20; left: 50%; bottom: calc((100% - var(--frame-h)) / 2 + 76px); display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; background: var(--chalk); color: var(--ink); font-size: 15px; font-weight: 750; white-space: nowrap; opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity .3s, transform .35s var(--swap); }
+.loading { display: grid; place-content: center; justify-items: center; gap: .875rem; height: 100%; color: var(--chalk-2); font-size: var(--t-body); font-weight: 700; }
+.loading svg.i { font-size: 2.5rem; stroke-width: 1.6; color: var(--dim); }
+
+/* Just above the Settings footer. */
+.toast { position: absolute; z-index: 20; left: 50%; bottom: 4.75rem; display: flex; align-items: center; gap: .625rem; height: 2.75rem; padding: 0 1rem; background: var(--chalk); color: var(--ink); font-size: var(--t-label); font-weight: 750; white-space: nowrap; opacity: 0; transform: translate(-50%, 1rem); pointer-events: none; transition: opacity .3s, transform .35s var(--swap); }
 .toast svg.i { stroke-width: 3; }
 .toast.err svg.i { color: var(--red); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* A page title and the one line under it, for Test tonight and Thoughts. */
-.phd { display: flex; align-items: center; gap: 16px; }
-.phd h1 { color: var(--chalk); font-size: 46px; line-height: .92; }
+.phd { display: flex; align-items: center; gap: 1rem; }
+.phd h1 { color: var(--chalk); font-size: var(--t-title); line-height: .92; }
 .phd .btn { margin-left: auto; }
-.psub { margin-top: 10px; color: var(--chalk-2); font-size: 15px; font-weight: 650; }
-.gl { display: flex; align-items: center; gap: 8px; margin-top: 34px; color: var(--chalk-2); font-size: 15px; font-weight: 750; }
-.gl b { color: var(--chalk); font-weight: 800; }
-.gl .end { margin-left: auto; }
+.psub { margin-top: .625rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
+/* A titled page: its header stays put over a list of sections that scrolls. The header is the first section, so the
+   rule under it is a section rule, as wide as the content; --end is the content's right edge, the gutter unless a page
+   narrows it. */
+.phead { flex: none; margin: 0 var(--end, var(--inline)) 0 var(--inline); padding-bottom: calc(var(--group) / 2); box-shadow: inset 0 -1px 0 var(--rule); }
+/* The scrollbar takes 8px of the right padding, so rows keep their width when it appears and stay under the header. */
+.pbody { flex: 1; min-height: 0; padding: calc(var(--group) / 2) calc(var(--end, var(--inline)) - 8px) 2rem var(--inline); overflow-y: auto; scrollbar-gutter: stable; }

@@ -1,112 +1,134 @@
-/* Settings: two columns whose groups spread top to bottom, the 1px rule between them the only line, and a footer. */
-.settings { display: grid; grid-template-rows: minmax(0, 1fr) 56px; height: 100%; }
-.cols { display: grid; grid-template-columns: 420px minmax(0, 1fr); min-height: 0; }
-.col { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 30px 32px; }
-.when { box-shadow: inset -1px 0 0 var(--rule); }
+/* Settings: the alarm, tonight and your name beside everything else. Sections are ruled apart inside each side, the 1px
+   rule between the sides runs the full height, and the footer stays put. */
+.settings { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+/* Each side is its own column, so a line appearing on one side never moves the other. */
+.cols { --split: clamp(48px, 4.4vw, 128px); display: grid; grid-template-columns: minmax(26rem, 2fr) minmax(0, 3fr); column-gap: var(--split); padding: 0 var(--inline); overflow-y: auto; scrollbar-gutter: stable; }
+.col { display: flex; flex-direction: column; min-width: 0; padding: calc(var(--group) / 2) 0; }
+/* The rule runs the full height, in the middle of the gap. */
+.when { margin-right: calc(var(--split) / -2); padding-right: calc(var(--split) / 2); box-shadow: inset -1px 0 0 var(--rule); }
+/* The checks, thoughts and devices lay out by the room their side gives them, not by the window. */
+.cols, .rest { container-type: inline-size; }
+/* A narrow window gets one column in reading order. The week then follows a section, so it takes a rule like the rest. */
+@media (max-width: 960px) {
+  .cols { grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: calc(var(--group) / 2); }
+  .col { display: contents; }
+  .rest > .sec:first-child { margin-top: calc(var(--group) / 2); padding-top: calc(var(--group) / 2); box-shadow: inset 0 1px 0 var(--rule); }
+}
 
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); }
-.dot.off { background: var(--dim); }
-.hero { margin-top: 10px; color: var(--chalk); font-size: 140px; font-variant-numeric: tabular-nums; }
+.hero { color: var(--chalk); font-size: var(--t-hero); }
 .hero.off { color: var(--dim); }
-.hline { margin-top: 12px; overflow: hidden; color: var(--chalk-2); font-size: 17px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.hline { margin-top: .75rem; overflow: hidden; color: var(--chalk-2); font-size: var(--t-body); font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
 .hline b { color: var(--chalk); font-weight: 750; }
 
-.tomorrow { margin-top: 26px; }
-.tomorrow .small { margin-bottom: 6px; }
-.tm-row { display: flex; align-items: center; gap: 8px; }
-.other { height: 36px; opacity: 0; transform: translateX(-8px); transition: box-shadow .2s, color .2s, opacity .25s, transform .25s var(--swap); }
+.tomorrow .small { margin-bottom: .375rem; }
+.tm-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.other { opacity: 0; transform: translateX(-.5rem); transition: box-shadow .2s, color .2s, opacity .25s, transform .25s var(--swap); }
 .other.shown { opacity: 1; transform: none; }
 
-.entry { margin-top: 18px; }
-.rwrap { position: relative; display: flex; align-items: center; gap: 6px; }
-.why { margin-top: 2px; color: var(--dim); font-size: 13px; font-weight: 650; }
-.rpop { position: absolute; z-index: 6; left: -10px; top: 40px; width: 300px; padding: 14px 16px 16px; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 30px 0; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
+.rwrap { position: relative; display: flex; align-items: center; }
+.why { margin-top: .125rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; }
+.rpop { position: absolute; z-index: 6; left: calc(-1 * var(--control-pad)); top: calc(100% + .5rem); width: 19rem; padding: .875rem 1rem 1rem; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 2rem 0; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
 .rpop.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.rpop .small { margin-bottom: 8px; }
-.rsay { margin-top: 10px; color: var(--chalk-2); font-size: 13px; font-weight: 650; line-height: 1.4; }
+.rpop .small { margin-bottom: .5rem; }
+.rpop .acts { margin-top: .75rem; }
+.rsay { margin-top: .625rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 650; line-height: 1.4; }
 .rsay.err { color: var(--red); }
-.rnote { margin-top: 6px; color: var(--dim); font-size: 13px; font-weight: 650; }
-.rpop .acts { margin-top: 12px; gap: 8px; }
+.rnote { margin-top: .375rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; }
 
-/* Not to scale on purpose: three fixed stops can never collide, whatever the times. */
-.t3 { position: relative; height: 86px; margin-top: 30px; }
-.t3 .base { position: absolute; left: 0; right: 0; top: 7px; border-top: 3px dashed var(--rule-strong); }
-.t3 .stop { position: absolute; top: 0; display: flex; flex-direction: column; gap: 3px; transition: opacity .3s; }
-.t3 .stop > i { width: 16px; height: 16px; margin-bottom: 6px; border-radius: 50%; background: var(--ground); box-shadow: inset 0 0 0 3.5px var(--chalk-2); }
-.t3 .stop b { color: var(--chalk-2); font-size: 13px; font-weight: 750; }
-.t3 .v { color: var(--chalk); font-size: 24px; font-variant-numeric: tabular-nums; }
+/* Not to scale on purpose: three fixed stops can never collide, whatever the times. The margin is the room the sleep
+   line takes above the track. */
+.t3 { position: relative; height: 5.5rem; margin-top: 1.375rem; }
+.t3 .base { position: absolute; left: 0; right: 0; top: calc(.5rem - 1.5px); border-top: 3px dashed var(--rule-strong); }
+.t3 .stop { position: absolute; top: 0; display: flex; flex-direction: column; gap: .1875rem; transition: opacity .3s; }
+.t3 .stop > i { width: 1rem; height: 1rem; margin-bottom: .375rem; border-radius: 50%; background: var(--ground); box-shadow: inset 0 0 0 .22rem var(--chalk-2); }
+.t3 .stop b { color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; }
+.t3 .v { color: var(--chalk); font-size: var(--t-lead); font-variant-numeric: tabular-nums; }
 .t3 .s1 { left: 0; }
 .t3 .s2 { left: 62%; align-items: center; transform: translateX(-50%); }
 .t3 .s3 { right: 0; align-items: flex-end; }
-.t3 .ring > i { box-shadow: inset 0 0 0 3.5px var(--yellow); }
+.t3 .ring > i { box-shadow: inset 0 0 0 .22rem var(--yellow); }
 .t3 .ring b, .t3 .ring .v { color: var(--yellow); }
 .t3 .gone { opacity: 0; }
-.t3 .slp { position: absolute; left: 31%; top: -22px; color: var(--dim); font-size: 13px; font-weight: 650; white-space: nowrap; transform: translateX(-50%); transition: opacity .3s; }
-.t3 .skipnote { position: absolute; right: 0; top: -22px; color: var(--amber); font-size: 13px; font-weight: 750; opacity: 0; transition: opacity .3s; }
+.t3 .slp { position: absolute; left: 31%; top: -1.375rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; white-space: nowrap; transform: translateX(-50%); transition: opacity .3s; }
+.t3 .skipnote { position: absolute; right: 0; top: -1.375rem; color: var(--amber); font-size: var(--t-small); font-weight: 750; opacity: 0; transition: opacity .3s; }
 .t3 .skipnote.on { opacity: 1; }
 
-.wks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.wd { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 8px; border-radius: 4px; transition: background-color .2s; }
+.name { width: 16rem; max-width: 100%; }
+
+.wks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+.wd { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: .625rem 0 .5rem; border-radius: 4px; transition: background-color .2s; }
 .wd:hover, .wd:focus-within { background: var(--panel); }
+/* A narrow side shrinks the day fields rather than letting them run into each other. */
+.wd .fld.t { width: min(4.5rem, 100%); }
 .wd .d { color: var(--chalk); font-weight: 800; }
 .wd.next .d { color: var(--yellow); }
 .wd.off .d { color: var(--dim); }
-.wd .n { height: 16px; color: var(--dim); font-size: 12px; font-weight: 750; white-space: nowrap; }
+.wd .n { height: 1lh; color: var(--dim); font-size: var(--t-small); font-weight: 750; white-space: nowrap; }
 .wd .n.y { color: var(--yellow); }
 
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-.two .mstrip { margin-top: 12px; }
-.sum { margin-top: 9px; color: var(--chalk-2); font-size: 15px; font-weight: 700; }
+/* Side by side, each item's rows line up across: its heading or label, then its value, then its actions. The gaps are
+   the parent's, also once the pair stacks and stops being a grid. */
+.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--group); }
+.pair > *, .dv { display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: inherit; }
+.sum { margin-top: .5625rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 700; }
 .sum b { color: var(--chalk); }
 .sum .r { color: var(--red); }
-.acts { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
-.line { margin-top: 10px; color: var(--chalk); font-size: 17px; font-weight: 750; }
-.line small { margin-left: 6px; color: var(--chalk-2); font-size: 14px; font-weight: 650; }
-.greet { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--chalk-2); font-size: 15px; font-weight: 700; }
-.greet .fld { width: 150px; height: 32px; }
+.acts { display: flex; align-items: center; gap: .5rem; }
+.line { color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
+.line small { margin-left: .375rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
 
-.devs { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1fr); gap: 28px; margin-top: 14px; }
-.dv .small { margin-bottom: 6px; }
-.dv .acts { margin-top: 8px; }
-.dval, .pick.bare { display: flex; align-items: center; height: 40px; color: var(--chalk); font-size: 16px; font-weight: 750; }
+/* The songs column is never narrower than its two links; the camera and lamp share the rest. */
+.devs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); gap: .5rem 1.5rem; }
+.dv { align-items: center; }
+.dval, .pick.bare { display: flex; align-items: center; height: var(--control); color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
 .pick.bare, .dval.empty { color: var(--chalk-2); }
-.play { min-width: 92px; }
+/* Wide enough for "Play 3 s", so "Stop" never shifts the Folder link. */
+.play { min-width: 7rem; }
+/* Too narrow for side by side: the checks over the thoughts, and one device a line, its label, value and actions
+   still in columns. */
+@container (width < 34rem) {
+  .pair { display: block; }
+  .pair > * + * { margin-top: var(--group); }
+  .devs { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .dv { grid-row: auto; grid-column: span 3; grid-template-rows: none; grid-template-columns: subgrid; }
+}
 
-/* Device pickers open upward: they sit at the bottom of the page. */
+/* Device pickers open upward: they sit at the bottom of their column. */
 .pick { position: relative; }
-.pick .sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; }
+.pick .sel { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; }
 .pick .sel .v { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick .sel svg.i { color: var(--chalk-2); transition: transform .2s var(--swap); }
 .pick.open .sel svg.i { transform: rotate(180deg); }
 /* Visible at once when opened, so focus can move into it; hidden only after it has faded when closed. */
-.menu { position: absolute; z-index: 6; left: 0; bottom: 46px; width: 320px; padding: 6px 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 50% 100%; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
+.menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + .375rem); width: 20rem; padding: .375rem 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 50% 100%; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
 .pick.open .menu { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.menu .mh { padding: 4px 12px 6px; color: var(--chalk-2); font-size: 12px; font-weight: 750; }
-.menu .mi { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; font-size: 15px; font-weight: 700; text-align: left; transition: background-color .15s; }
+.menu .mh { padding: .25rem .75rem .375rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; }
+.menu .mi { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; gap: .625rem; width: 100%; padding: .5rem .75rem; font-size: var(--t-label); font-weight: 700; text-align: left; transition: background-color .15s; }
 .menu .mi:hover, .menu .mi:focus-visible { background: var(--panel-done); outline: 0; }
 .menu .mi svg.i { color: var(--yellow); stroke-width: 3; }
 .menu .mn { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.menu .tag { padding: 2px 6px; background: var(--chalk); color: var(--ink); font-size: 12px; font-weight: 800; }
-.menu .mempty { padding: 6px 12px 8px; color: var(--chalk-2); font-size: 14px; font-weight: 650; line-height: 1.35; }
+.menu .tag { padding: .125rem .375rem; background: var(--chalk); color: var(--ink); font-size: var(--t-tag); font-weight: 800; }
+.menu .mempty { padding: .375rem .75rem .5rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; line-height: 1.35; }
 
 /* The footer is one of three states, swapped in place: all saved, unsaved changes, or the emergency stop while it rings. */
-.foot { position: relative; overflow: hidden; box-shadow: inset 0 1px 0 var(--rule); }
-.fs { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: 0 24px; transition: opacity .25s, transform .3s var(--swap); }
-.fs.hide { opacity: 0; transform: translateY(12px); pointer-events: none; }
-.clean { color: var(--chalk-2); font-size: 15px; font-weight: 700; }
+.foot { position: relative; height: 3.5rem; overflow: hidden; box-shadow: inset 0 1px 0 var(--rule); }
+.fs { position: absolute; inset: 0; display: flex; align-items: center; gap: .75rem; padding: 0 var(--inline); font-size: var(--t-label); transition: opacity .25s, transform .3s var(--swap); }
+.fs.hide { opacity: 0; transform: translateY(.75rem); pointer-events: none; }
+.clean { color: var(--chalk-2); font-weight: 700; }
 .clean .ck { display: inline-flex; color: var(--chalk); }
 .clean svg.i { stroke-width: 3; }
 .clean.err, .clean.err .ck { color: var(--red); }
 .dirty { background: var(--dirty); box-shadow: inset 0 2px 0 var(--yellow); }
-.dirty .n { min-width: 0; overflow: hidden; color: var(--chalk); font-size: 15px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+.dirty .n { min-width: 0; overflow: hidden; color: var(--chalk); font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
 .dirty .n .err { color: var(--red); }
-.dirty .n small { margin-left: 8px; color: var(--chalk-2); font-size: 13px; font-weight: 650; }
+.dirty .n small { margin-left: .5rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 650; }
 .dirty .btn.ghost { margin-left: auto; }
-.savebtn { min-width: 150px; }
-.sv-bar { position: relative; display: inline-block; width: 48px; height: 4px; overflow: hidden; background: rgb(12 12 11 / .2); }
+/* Wide enough for "Saving…" and its bar, so the button never changes size. */
+.savebtn { min-width: 9.5rem; }
+.sv-bar { position: relative; display: inline-block; width: 3rem; height: 4px; overflow: hidden; background: rgb(12 12 11 / .2); }
 .sv-bar i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; animation: fill .7s var(--swap) forwards; }
 @keyframes fill { from { transform: scaleX(0); } }
-.halt { color: var(--chalk); font-size: 15px; font-weight: 750; box-shadow: inset 0 2px 0 var(--red); }
-.halt > svg.i { color: var(--red); font-size: 20px; }
-.halt .lg { font-size: 24px; text-transform: none; }
-.halt .fld { flex: 1; max-width: 280px; height: 32px; margin-left: auto; }
+.halt { color: var(--chalk); font-weight: 750; box-shadow: inset 0 2px 0 var(--red); }
+.halt > svg.i { color: var(--red); font-size: 1.25rem; }
+.halt .lg { font-size: var(--t-lead); text-transform: none; }
+.halt .fld { flex: 1; max-width: 17.5rem; margin-left: auto; }

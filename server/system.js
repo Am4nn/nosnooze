@@ -25,8 +25,8 @@ const HELPER_TIMEOUT_MS = 15_000;
 const execFileAsync = promisify(execFile);
 export const defaultRun = (cmd, args) => execFileAsync(cmd, args, { windowsHide: true, timeout: HELPER_TIMEOUT_MS });
 // Chrome must outlive a server restart; the keep-awake helper must not, so it stays attached and exits when its stdin closes.
-const defaultStart = (cmd, args, { detached }) => {
-  const child = spawn(cmd, args, { windowsHide: true, detached, stdio: [detached ? 'ignore' : 'pipe', 'ignore', 'ignore'] });
+const defaultStart = (cmd, args, { detached, visible = false }) => {
+  const child = spawn(cmd, args, { windowsHide: !visible, detached, stdio: [detached ? 'ignore' : 'pipe', 'ignore', 'ignore'] });
   if (detached) child.unref();
   return child;
 };
@@ -123,7 +123,8 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     },
     readVolume: async () => (await run(helper, ['volume', 'get'])).stdout,
     listPorts: async () => (await run(helper, ['ports'])).stdout.split(/\r?\n/).filter(Boolean),
-    openFolder: (dir) => spawned(start(explorer(), [dir], { detached: true })),
+    // Explorer is the one window the user asked to see; started hidden it would open invisibly.
+    openFolder: (dir) => spawned(start(explorer(), [dir], { detached: true, visible: true })),
     // After practice or an early check-in the alarm screen gives way to the app window, opened fresh so it is never a kiosk.
     openApp: async () => {
       const profile = alarmProfile();

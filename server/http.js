@@ -19,6 +19,8 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
   '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.task': 'application/octet-stream',
 };

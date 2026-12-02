@@ -244,7 +244,7 @@ export function createView() {
   const timeline = createTimeline($('track'));
   const meter = $('meter');
   const fullLayer = $('full');
-  stage.insertAdjacentHTML('beforeend', '<div class="label rtag" hidden><i></i><span>Rehearsal</span></div>');
+  stage.insertAdjacentHTML('beforeend', '<div class="label rtag" hidden><span>Rehearsal</span></div>');
   const rehearsalTag = stage.lastElementChild;
   let rowsKey = '';
   let targetPose = null;

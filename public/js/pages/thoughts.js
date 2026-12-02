@@ -6,7 +6,7 @@ const MAX_LENGTH = 220;
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 
 const TEMPLATE = `<div class="thoughts">
-  <div class="thead">
+  <div class="phead">
     <div class="phd"><h1 class="lg" tabindex="-1">Thoughts</h1></div>
     <p class="psub">One shows for 15 s the first time you stand. None repeats until all have shown.</p>
     <form class="addrow" data-el="form" novalidate>
@@ -18,11 +18,9 @@ const TEMPLATE = `<div class="thoughts">
     </form>
     <p class="msg" data-el="msg" role="status"></p>
   </div>
-  <div class="tlist" data-el="list">
-    <p class="gl"><span>Yours · <b data-el="own-count">0</b></span></p>
-    <div class="lines" data-el="own"></div>
-    <p class="gl"><span>Built in · <b data-el="lib-count">0</b></span><span class="hidn end" data-el="hidn">${icon('eyeoff')}Hidden <b data-el="hid-count"></b><button type="button" class="lnk" data-el="restore">Restore</button></span></p>
-    <div class="lines" data-el="lib"></div>
+  <div class="pbody" data-el="list">
+    <section class="sec"><h2 class="st"><span>Yours · <b data-el="own-count">0</b></span></h2><div class="lines" data-el="own"></div></section>
+    <section class="sec"><div class="st"><h2>Built in · <b data-el="lib-count">0</b></h2><span class="hidn end" data-el="hidn">${icon('eyeoff')}Hidden <b data-el="hid-count"></b><button type="button" class="lnk" data-el="restore">Restore</button></span></div><div class="lines" data-el="lib"></div></section>
   </div>
 </div>`;
 
@@ -54,7 +52,7 @@ export function mount(root) {
     const row = document.createElement('div');
     row.className = 'th';
     row.dataset.id = thought.id;
-    row.innerHTML = `<div><p class="q"></p>${thought.own ? '' : '<p class="s"></p>'}</div><button type="button" class="btn ghost sm act">${icon(thought.own ? 'x' : 'eyeoff')}${thought.own ? 'Delete' : 'Hide'}</button>`;
+    row.innerHTML = `<div><p class="q"></p>${thought.own ? '' : '<p class="s"></p>'}</div><button type="button" class="btn ghost act">${icon(thought.own ? 'x' : 'eyeoff')}${thought.own ? 'Delete' : 'Hide'}</button>`;
     row.querySelector('.q').textContent = thought.text;
     if (!thought.own) row.querySelector('.s').textContent = source(thought);
     const action = row.querySelector('.act');

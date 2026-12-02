@@ -1,5 +1,6 @@
 // Camera setup, the #/camera page: five steps that map the room the alarm watches. The camera is on for the whole
 // wizard, and only the outlines are kept, never a picture.
+import { loadStyles } from '../app-window.js';
 import { findCamera, frameLight, grabFrame, loadPerception, openCamera, stopStream } from '../camera-access.js';
 import { MIN_LIGHT } from '../camera-readings.js';
 import { classifyPose, hipCentre } from '../logic/pose.js';
@@ -34,8 +35,8 @@ const NUDGE_PX = 1;
 const NUDGE_FAR_PX = 10;
 // A tag sits on top of its outline, so near the picture's top edge it is held down by its own height; in the top-left
 // corner, which the Live plate holds, it is held below the plate.
-const TAG_TOP_PX = 26;
-const TAG_UNDER_PLATE_PX = 68;
+const TAG_TOP_REM = 1.625;
+const TAG_UNDER_PLATE_REM = 4.25;
 const PLATE_SHARE = 0.2;
 const MIN_VISIBILITY = 0.5;
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -80,7 +81,7 @@ const LAYOUT = `${SPRITE}
         </div>
         <div class="cs-marks"></div>
       </div>
-      <p class="cs-plate"><i></i><span></span></p>
+      <p class="cs-plate"><span></span></p>
       <div class="cs-count"><span>Starting in</span><b class="lg"></b></div>
       <p class="cs-banner">${icon('person')}<span>Still see you · step out</span></p>
       <div class="cs-msg"><svg class="i" aria-hidden="true"><use href="#cs-cam"/></svg><p></p><p></p></div>
@@ -139,15 +140,6 @@ const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000)
 const activeTask = () => TASKS.find((k) => wizard.tasks[k] === 'todo') ?? null;
 const nextStep = () => [1, 2, 3, 4, 5].find((s) => !wizard.done.has(s)) ?? SUMMARY;
 const badAreas = () => areasOf(wizard.room).filter((area) => outlineProblem(areaPoints(wizard.room, area)));
-
-function ensureStyles() {
-  let link = document.querySelector('link[href="/camera-setup.css"]');
-  if (!link) {
-    link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/camera-setup.css' });
-    document.head.append(link);
-  }
-  return link.sheet ? Promise.resolve() : new Promise((resolve) => ['load', 'error'].forEach((type) => link.addEventListener(type, resolve, { once: true })));
-}
 
 async function getJson(path) {
   try {
@@ -896,13 +888,13 @@ function makeButton() {
   return Object.assign(document.createElement('button'), { type: 'button' });
 }
 
-// Small buttons lead with their icon ("+ Door"); the step's actions end with it ("Next →").
+// Tools and row buttons lead with their icon ("+ Door"); the step's actions end with it ("Next →").
 function updateButton(node, spec) {
-  setClass(node, `btn${spec.kind === 'primary' ? '' : ' ghost'}${spec.small ? ' sm' : ''}`);
+  setClass(node, `btn${spec.kind === 'primary' ? '' : ' ghost'}`);
   node.dataset.act = spec.act;
   node.disabled = spec.disabled;
   const mark = spec.icon ? icon(spec.icon) : '';
-  const html = spec.small ? `${mark}${spec.label}` : `${spec.label}${mark}`;
+  const html = spec.tool ? `${mark}${spec.label}` : `${spec.label}${mark}`;
   if (node.dataset.html !== html) {
     node.innerHTML = html;
     node.dataset.html = html;
@@ -935,7 +927,7 @@ function updateRow(node, spec) {
   }
   const side = node.querySelector('.cs-side');
   if (spec.names !== undefined) return updateNames(side, spec.names);
-  keyed(side, spec.side?.buttons ?? [], makeButton, (b, s) => updateButton(b, { ...s, small: true }));
+  keyed(side, spec.side?.buttons ?? [], makeButton, (b, s) => updateButton(b, { ...s, tool: true }));
 }
 
 // A door's name: Balcony or Other in one tap, or a name they type, which the picture's tag follows as they type.
@@ -962,8 +954,8 @@ function updateNames(side, door) {
       input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
       input.addEventListener('blur', close);
     } else if (mode === 'pick') {
-      side.innerHTML = `<span class="cs-seg" role="group" aria-label="${label}">${[...NAMES, 'Name…'].map((n) => `<button type="button" data-act="name:${door}" aria-pressed="${n === name}">${n}</button>`).join('')}</span>`;
-    } else side.innerHTML = `<button type="button" class="btn ghost sm" data-act="name:${door}">Rename</button>`;
+      side.innerHTML = `<span class="seg" role="group" aria-label="${label}">${[...NAMES, 'Name…'].map((n) => `<button type="button" data-act="name:${door}" aria-pressed="${n === name}">${n}</button>`).join('')}</span>`;
+    } else side.innerHTML = `<button type="button" class="btn ghost" data-act="name:${door}">Rename</button>`;
   }
   const input = side.querySelector('input');
   if (input) setText(side.querySelector('small'), `${input.value.length} / ${MAX_DOOR_NAME}`);
@@ -993,7 +985,7 @@ function renderPanel(p, v) {
   setText(sub, v.sub);
   keyed(p.el.rows, v.rows, makeRow, updateRow);
   p.el.acts.classList.toggle('editing', Boolean(v.tools));
-  keyed(p.el.acts, [...(v.tools ?? []).map((t) => ({ ...t, key: `tool-${t.act}`, small: true })), ...v.acts], makeButton, updateButton);
+  keyed(p.el.acts, [...(v.tools ?? []).map((t) => ({ ...t, key: `tool-${t.act}`, tool: true })), ...v.acts], makeButton, updateButton);
 }
 
 function makeShape() {
@@ -1012,7 +1004,7 @@ function makeMark(spec) {
 
 function updateMark(node, spec) {
   node.style.left = `${spec.at.x * 100}%`;
-  node.style.top = spec.kind === 'tag' ? `max(${spec.at.x < PLATE_SHARE ? TAG_UNDER_PLATE_PX : TAG_TOP_PX}px, ${spec.at.y * 100}%)` : `${spec.at.y * 100}%`;
+  node.style.top = spec.kind === 'tag' ? `max(${spec.at.x < PLATE_SHARE ? TAG_UNDER_PLATE_REM : TAG_TOP_REM}rem, ${spec.at.y * 100}%)` : `${spec.at.y * 100}%`;
   if (spec.kind === 'tag') {
     setClass(node, `cs-tag ${spec.look ?? ''}`);
     const html = `${icon(spec.icon)}<span></span>`;
@@ -1170,7 +1162,7 @@ export function mount(container, ctx) {
   p.timer = setInterval(tick, TICK_MS);
 
   (async () => {
-    const [settings, room] = await Promise.all([getJson('/api/settings'), wizard.edited ? null : getJson('/api/room'), ensureStyles()]);
+    const [settings, room] = await Promise.all([getJson('/api/settings'), wizard.edited ? null : getJson('/api/room'), loadStyles('/camera-setup.css')]);
     if (page !== p) return;
     p.cameraMatch = settings?.cameraMatch ?? '';
     if (room) wizard.room = room;

@@ -23,7 +23,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 2. `npm run vendor` downloads the pose model and library into `public/vendor`.
 3. `windows\build.cmd` compiles the launcher and helper with the compiler that ships with Windows.
 4. Run `windows\setup.ps1` once from an elevated PowerShell. It prints each change before making it: no password on wake, wake timers on, lid action off, and shortcuts.
-5. Put your mp3 files in `data\songs`.
+5. Put your songs (mp3, m4a, ogg or wav) in `data\songs`.
 6. Open NoSnooze from the shortcut, set your times in Settings, then run Test tonight and Camera setup.
 
 ## Development

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOOR_MARGIN, nearPolygon } from '../public/js/logic/room.js';
+import { isSong } from './music.js';
 import { OLLAMA_URL } from './ollama.js';
 import { readRoom, readTrips } from './room.js';
 import { WAKE_LEAD_MS } from './schedule.js';
@@ -62,8 +63,8 @@ async function powerSetting({ run }, id, subgroup, setting, wanted) {
 }
 
 function songs({ songs: list }) {
-  const count = list().filter((name) => /\.mp3$/i.test(name)).length;
-  return count ? pass('songs', `${count} song${count === 1 ? '' : 's'}`) : fail('songs', 'No mp3 in the songs folder');
+  const count = list().filter(isSong).length;
+  return count ? pass('songs', `${count} song${count === 1 ? '' : 's'}`) : fail('songs', 'No songs in the songs folder');
 }
 
 async function volume({ readVolume }) {

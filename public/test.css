@@ -1,29 +1,28 @@
-/* Test tonight: no dividers; what to fix first, the rest folded into a quiet grid. */
-.test { display: flex; flex-direction: column; height: 100%; padding: 36px 48px 0; }
-.tstrip { flex: none; gap: 4px; margin-top: 24px; }
-.tstrip i { height: 12px; }
-/* Only a long list of fixes scrolls, inside the page, under the title. The scrollbar's room is kept outside the content,
-   so rows never narrow when it appears. */
-.tbody { flex: 1; min-height: 0; margin: 0 -20px 0 -12px; padding: 0 12px 32px; overflow-y: auto; scrollbar-gutter: stable; }
-.gl.r b { color: var(--red); }
+/* Test tonight: what to fix first, the rest folded into a quiet grid. */
+.test { display: flex; flex-direction: column; height: 100%; padding-top: var(--group); }
+.tstrip { gap: 4px; margin-top: var(--inner); }
+.tstrip i { height: .75rem; }
+.st.r { color: var(--red); }
 
-.fx { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: 16px; margin-top: 20px; }
-.fx .mk { margin-top: 1px; }
-.fx b { display: block; color: var(--chalk); font-size: 17px; font-weight: 750; }
-.fx p { margin-top: 2px; color: var(--chalk-2); font-size: 15px; font-weight: 600; }
+.rows { display: grid; gap: 1.25rem; }
+.fx { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+.fx .mk { align-self: start; }
+.fx b { display: block; color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
+.fx p { max-width: 70ch; margin-top: .125rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 600; }
 .fx.run p, .fx.ask p { color: var(--yellow); }
-.fx .act { display: flex; gap: 8px; }
+.fx .act { display: flex; gap: .5rem; }
 
-.okg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 24px; margin-top: 18px; }
-.ok { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 24px; color: var(--chalk-2); font-size: 15px; font-weight: 650; }
-.ok .cm { display: grid; place-items: center; width: 16px; height: 16px; color: var(--chalk); }
-.ok .cm svg.i { font-size: 16px; stroke-width: 3; }
+.okg { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .875rem 1.5rem; }
+.ok { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: center; column-gap: .625rem; min-height: 1.5rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
+.ok .cm { display: grid; place-items: center; width: 1rem; height: 1rem; color: var(--chalk); }
+.ok .cm svg.i { font-size: 1rem; stroke-width: 3; }
 .ok.fresh .cm svg.i { animation: pop .26s var(--pop); }
-.ok.todo .cm { width: 14px; height: 14px; box-shadow: inset 0 0 0 2px var(--ring); }
-.ok.run .cm { width: 14px; height: 14px; box-shadow: inset 0 0 0 3px var(--yellow); }
+.ok.todo .cm { width: .875rem; height: .875rem; box-shadow: inset 0 0 0 2px var(--ring); }
+.ok.run .cm { width: .875rem; height: .875rem; box-shadow: inset 0 0 0 3px var(--yellow); }
 .ok.run .nm { color: var(--yellow); }
 .ok .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ok .dt { display: none; grid-column: 2 / -1; overflow: hidden; color: var(--dim); font-size: 13px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.ok .dt { display: none; grid-column: 2 / -1; overflow: hidden; color: var(--dim); font-size: var(--t-small); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
 .details .ok .dt { display: block; }
-.ok .go { height: 24px; margin: 0; padding: 0 8px; font-size: 13px; }
+/* A link here keeps the one button size; it reaches into the row gap instead of making its row taller. */
+.ok .go { margin-block: calc((1.5rem - var(--control)) / 2); }
 @keyframes pop { from { transform: scale(0); } }

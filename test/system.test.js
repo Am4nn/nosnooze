@@ -346,7 +346,7 @@ test('openFolder shows the folder in the Windows Explorer, detached', async () =
   const { system, started } = setup();
   await system.openFolder(String.raw`C:\data\songs`);
   assert.deepEqual(started[0].slice(0, 2), [join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'explorer.exe'), String.raw`C:\data\songs`]);
-  assert.deepEqual(started[0].options, { detached: true });
+  assert.deepEqual(started[0].options, { detached: true, visible: true });
 });
 
 test('openApp closes the alarm profile, then opens the app window on Settings with the same flags as the launcher', async () => {

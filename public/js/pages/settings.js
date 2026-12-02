@@ -1,4 +1,5 @@
-// Settings: when it rings on the left, everything else on the right, and a footer that saves, or stops a ringing alarm.
+// Settings: the alarm, tonight and your name beside the week, checks, thoughts and devices, and a footer that saves, or
+// stops a ringing alarm.
 import { api, icon } from '../app-window.js';
 import { lastStates, summarize } from '../check-rows.js';
 import { hhmm, humanDate, parseTime } from '../clock.js';
@@ -24,11 +25,13 @@ const hint = (text, place = '') => `<span class="hint" tabindex="0">${icon('q')}
 const TEMPLATE = `<form class="settings" novalidate>
   <h1 class="vh" tabindex="-1">Settings</h1>
   <div class="cols">
-    <section class="col when">
-      <div>
-        <p class="st"><i class="dot" data-el="dot"></i>Next alarm</p>
-        <p class="lg hero" data-el="hero">&nbsp;</p>
-        <p class="hline" data-el="line">&nbsp;</p>
+    <div class="col when">
+      <section class="sec">
+        <h2 class="st">Next alarm</h2>
+        <div>
+          <p class="lg hero" data-el="hero">&nbsp;</p>
+          <p class="hline" data-el="line">&nbsp;</p>
+        </div>
         <div class="tomorrow">
           <p class="small" data-el="word">Tomorrow</p>
           <div class="tm-row">
@@ -41,7 +44,7 @@ const TEMPLATE = `<form class="settings" novalidate>
             <input class="fld t other" data-el="other" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Other time">
           </div>
         </div>
-        <div class="entry" data-el="entry" hidden>
+        <div data-el="entry" hidden>
           <div class="rwrap" data-el="rehearse">
             <button type="button" class="lnk" data-el="rehearse-open" aria-haspopup="dialog" aria-expanded="false">${icon('play')}Rehearse a morning</button>
             ${hint('Runs the real alarm now, after a short count. Nothing is saved or counted.')}
@@ -53,51 +56,56 @@ const TEMPLATE = `<form class="settings" novalidate>
               </div>
               <p class="rsay" data-el="rsay">Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved.</p>
               <p class="rnote">This window closes while it runs.</p>
-              <div class="acts"><button type="button" class="btn chalk sm" data-el="rehearse-start">${icon('play')}Start</button><button type="button" class="btn ghost sm" data-el="rehearse-cancel">Cancel</button></div>
+              <div class="acts"><button type="button" class="btn chalk" data-el="rehearse-start">${icon('play')}Start</button><button type="button" class="btn ghost" data-el="rehearse-cancel">Cancel</button></div>
             </div>
           </div>
           <p class="why" data-el="why" hidden></p>
           <button type="button" class="btn up" data-el="early" hidden>${icon('up')}I'm up · do it now</button>
         </div>
-      </div>
-      <div class="tonight">
-        <p class="st">Tonight ${hint('The reminder is a notification to leave the laptop on. A re-check rings 30 min after you finish.', 'up')}</p>
+      </section>
+      <section class="sec">
+        <div class="st"><h2>Tonight</h2>${hint('The reminder is a notification to leave the laptop on. A re-check rings 30 min after you finish.', 'up')}</div>
         <div class="t3" data-el="t3">
           <i class="base"></i>
           <span class="slp" data-el="sleep"></span>
           <span class="skipnote" data-el="skipnote"></span>
-          <span class="stop s1"><i></i><b>Reminder</b><input class="fld t sm" data-el="reminder" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Reminder time"></span>
+          <span class="stop s1"><i></i><b>Reminder</b><input class="fld t" data-el="reminder" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Reminder time"></span>
           <span class="stop s2 ring" data-el="ring"><i></i><b>Ring</b><span class="lg v" data-el="ring-t"></span></span>
           <span class="stop s3" data-el="recheck"><i></i><b>Re-check</b><span class="lg v" data-el="recheck-t"></span></span>
         </div>
-      </div>
-    </section>
-    <section class="col rest">
-      <div>
-        <p class="st">Every week ${hint('Switch a day off and it never rings.')}</p>
+      </section>
+      <section class="sec">
+        <h2 class="st"><span><label for="settings-name">Your name</label> <small>· used in the morning greeting</small></span></h2>
+        <input class="fld name" id="settings-name" data-el="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Optional">
+      </section>
+    </div>
+    <div class="col rest">
+      <section class="sec">
+        <div class="st"><h2>Every week</h2>${hint('Switch a day off and it never rings.')}</div>
         <div class="wks">${Object.entries(DAYS).map(([day, label]) => `<div class="wd" data-day="${day}">
           <span class="d">${label}</span>
           <input class="fld t" data-time="${day}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="${label} time">
           <input type="checkbox" class="tgl" role="switch" data-on="${day}" aria-label="${label} alarm">
           <span class="n" data-note="${day}"></span>
         </div>`).join('')}</div>
-      </div>
-      <div class="two">
-        <div>
-          <p class="st">${icon('task')}Check it works</p>
-          <div class="mstrip" data-el="strip"></div>
-          <p class="sum" data-el="sum">Not run yet</p>
-          <div class="acts"><a class="btn ghost sm" href="#/test?run">${icon('retry')}Run the checks</a><a class="lnk" href="#/test">Details${icon('arrow')}</a></div>
-        </div>
-        <div>
-          <p class="st">${icon('sun')}After you stand</p>
-          <p class="line" data-el="thoughts"><b>Thoughts</b></p>
-          <label class="greet">Good morning,<input class="fld" data-el="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="your name" aria-label="Your name, optional"></label>
+      </section>
+      <div class="sec pair">
+        <section>
+          <h2 class="st">Check it works</h2>
+          <div>
+            <div class="mstrip" data-el="strip"></div>
+            <p class="sum" data-el="sum">Not run yet</p>
+          </div>
+          <div class="acts"><a class="btn ghost" href="#/test?run">${icon('retry')}Run the checks</a><a class="lnk" href="#/test">Details${icon('arrow')}</a></div>
+        </section>
+        <section>
+          <h2 class="st">Thoughts</h2>
+          <p class="line" data-el="thoughts">&nbsp;</p>
           <div class="acts"><a class="lnk" href="#/thoughts">Manage${icon('arrow')}</a></div>
-        </div>
+        </section>
       </div>
-      <div>
-        <p class="st">Devices</p>
+      <section class="sec">
+        <h2 class="st">Devices</h2>
         <div class="devs">
           <div class="dv">
             <p class="small">${icon('cam')}Camera</p>
@@ -111,23 +119,23 @@ const TEMPLATE = `<form class="settings" novalidate>
           <div class="dv">
             <p class="small">${icon('music')}Songs</p>
             <p class="dval" data-el="songs">&nbsp;</p>
-            <div class="acts"><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button><button type="button" class="lnk" data-el="folder">${icon('folder')}Folder</button></div>
+            <div class="acts"><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button><a class="lnk" href="#/music">Manage${icon('arrow')}</a></div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
   <footer class="foot">
     <div class="fs clean" data-el="clean"><span class="ck" data-el="ck">${icon('check')}</span><span data-el="saved">All saved</span></div>
     <div class="fs dirty hide" data-el="dirty" inert>
       <p class="n"><span data-el="count"></span><small data-el="what"></small></p>
-      <button type="button" class="btn ghost sm" data-el="discard">Discard</button>
+      <button type="button" class="btn ghost" data-el="discard">Discard</button>
       <button type="submit" class="btn savebtn" data-el="save">Save changes</button>
     </div>
     <div class="fs halt hide" data-el="halt" inert>
       ${icon('halt')}<span>Emergency stop · type</span><b class="lg" data-el="phrase"></b>
       <input class="fld" data-el="stop-phrase" autocomplete="off" spellcheck="false" aria-label="Stop phrase">
-      <button type="button" class="btn ghost sm" data-el="stop">Stop</button>
+      <button type="button" class="btn ghost" data-el="stop">Stop</button>
     </div>
   </footer>
 </form>`;
@@ -229,7 +237,6 @@ export function mount(root, ctx) {
   function renderNext(draft, dirty) {
     const now = new Date();
     const next = dirty ? nextAlarm(draft, now) : serverNext;
-    el('dot').classList.toggle('off', !next);
     el('hero').classList.toggle('off', !next);
     swapText(el('hero'), next ? hhmm(next) : 'Off', 30);
     const [first, ...rest] = alarmLine(next, draft.override, now);
@@ -268,11 +275,11 @@ export function mount(root, ctx) {
   }
 
   function renderModes() {
-    el('seg').querySelector('.seg-ind').style.transform = `translateX(${MODES.indexOf(mode()) * 72}px)`;
+    el('seg').querySelector('.seg-ind').style.transform = `translateX(${MODES.indexOf(mode()) * 100}%)`;
     el('other').classList.toggle('shown', mode() === 'time');
     el('other').disabled = mode() !== 'time';
     const countSeg = el('count-seg');
-    countSeg.querySelector('.seg-ind').style.transform = `translateX(${COUNTDOWNS.indexOf(Number(form.elements.count.value)) * 72}px)`;
+    countSeg.querySelector('.seg-ind').style.transform = `translateX(${COUNTDOWNS.indexOf(Number(form.elements.count.value)) * 100}%)`;
   }
 
   function renderFooter(changes) {
@@ -446,15 +453,6 @@ export function mount(root, ctx) {
     }
   }
 
-  async function openFolder() {
-    try {
-      const { ok, data } = await api('POST', '/api/songs/open', {});
-      if (!ok) ctx.toast(`Couldn't open the folder: ${data.error}`, { error: true });
-    } catch {
-      ctx.toast(CLOSED, { error: true });
-    }
-  }
-
   // ---- check it works and after you stand ----
 
   async function loadChecks() {
@@ -481,7 +479,7 @@ export function mount(root, ctx) {
       const shown = data.filter((thought) => !thought.hidden).length;
       el('thoughts').innerHTML = `<b>${plural(shown, 'thought')}</b><small>one shows for 15 s</small>`;
     } catch {
-      // The line keeps its plain label.
+      // The line stays blank; Manage still opens the page.
     }
   }
 
@@ -656,7 +654,6 @@ export function mount(root, ctx) {
   });
   el('early').addEventListener('click', startEarly);
   el('play').addEventListener('click', play);
-  el('folder').addEventListener('click', openFolder);
   el('stop').addEventListener('click', stopAlarm);
   // Enter in the stop field stops, rather than saving the form.
   el('stop-phrase').addEventListener('keydown', (event) => {

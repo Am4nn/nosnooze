@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageContext, request } from '../public/js/app-window.js';
+import { loadStyles, pageContext, request } from '../public/js/app-window.js';
 import { restoreDraft } from '../public/js/settings-draft.js';
 import { fixFor } from '../public/js/check-rows.js';
 
@@ -56,6 +56,23 @@ test('a failed check suggests the fix for the problem it found', () => {
   assert.equal(fixFor('volume', 'Speakers (Realtek) is muted'), 'Unmute it, then retest.');
   assert.equal(fixFor('volume', 'Speakers (Realtek) is at 0%'), 'Turn it up, then retest.');
   assert.equal(fixFor('volume', 'no audio device'), 'Turn the speakers on and check they are the default device, then retest.');
-  assert.equal(fixFor('songs', 'No mp3 in the songs folder'), 'Put mp3 files in the songs folder, then retest.');
+  assert.equal(fixFor('songs', 'No songs in the songs folder'), 'Put mp3, m4a, ogg or wav files in the songs folder, then retest.');
   assert.equal(fixFor('wakeTimers', String.raw`Run windows\setup.ps1 as admin`), undefined);
+});
+
+test('a page stylesheet is added once, and showing the page again never waits on it, even after it failed to load', async () => {
+  const added = [];
+  const realDocument = globalThis.document;
+  globalThis.document = { createElement: () => new EventTarget(), head: { append: (link) => added.push(link) } };
+  const settled = (promise) => Promise.race([promise.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 50))]);
+  try {
+    const first = loadStyles('/page.css');
+    assert.deepEqual(added.map(({ rel, href }) => [rel, href]), [['stylesheet', '/page.css']]);
+    added[0].dispatchEvent(new Event('error'));
+    assert.equal(await settled(first), true);
+    assert.equal(await settled(loadStyles('/page.css')), true);
+    assert.equal(added.length, 1);
+  } finally {
+    globalThis.document = realDocument;
+  }
 });

@@ -30,7 +30,7 @@ const song = async (path = '/api/song') => {
   return { status: res.status, type: res.headers.get('content-type'), text: await res.text() };
 };
 
-test('no songs folder, or one without mp3 files, is a 404', async () => {
+test('no songs folder, or one without songs in it, is a 404', async () => {
   assert.equal((await song()).status, 404);
   mkdirSync(join(songs, 'nested.mp3'), { recursive: true });
   writeFileSync(join(songs, 'notes.txt'), 'not a song');
@@ -46,10 +46,10 @@ test('an mp3 in the folder is streamed as audio', async () => {
   assert.equal(res.text, 'ID3 morning');
 });
 
-test('each request picks at random among the mp3 files', async () => {
+test('each request picks at random among the songs', async () => {
   mkdirSync(songs);
   writeFileSync(join(songs, 'a.mp3'), 'song a');
-  writeFileSync(join(songs, 'b.mp3'), 'song b');
+  writeFileSync(join(songs, 'b.wav'), 'song b');
   const heard = new Set();
   for (let i = 0; i < 40 && heard.size < 2; i++) heard.add((await song()).text);
   assert.deepEqual([...heard].sort(), ['song a', 'song b']);
@@ -67,14 +67,17 @@ test('nothing outside the songs folder is ever served', async (t) => {
   for (let i = 0; i < 20; i++) assert.equal((await song(`/api/song?file=..%2Foutside.mp3&i=${i}`)).text, 'inside');
 });
 
-test('the song count takes mp3 files only, and a missing folder has none', async () => {
+test('the song count takes mp3, m4a, ogg and wav files only, and a missing folder has none', async () => {
   const count = async () => (await (await fetch(`${base}/api/songs`)).json()).count;
   assert.equal(await count(), 0);
   mkdirSync(join(songs, 'nested.mp3'), { recursive: true });
   writeFileSync(join(songs, 'a.mp3'), 'a');
   writeFileSync(join(songs, 'B.MP3'), 'b');
+  writeFileSync(join(songs, 'c.m4a'), 'c');
+  writeFileSync(join(songs, 'd.ogg'), 'd');
+  writeFileSync(join(songs, 'e.wav'), 'e');
   writeFileSync(join(songs, 'notes.txt'), 'not a song');
-  assert.equal(await count(), 2);
+  assert.equal(await count(), 5);
 });
 
 test('the songs folder is created if missing, then opened', async () => {

@@ -9,6 +9,7 @@ import { classifyPose } from './logic/pose.js';
 import { BED_SAMPLES, bedZone, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
 import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
+import { playSongs } from './songs.js';
 
 const HEARTBEAT_MS = 2000;
 const PASS_RETRY_MS = 2000;
@@ -26,6 +27,8 @@ const VISION_TIMEOUT_MS = 30_000;
 // The model enlarges smaller pictures to its minimum anyway, so a bigger frame would only cost upload time.
 const BED_FRAME_WIDTH = 960;
 const LIGHT_EVERY_MS = 500;
+// The order of the songs is a small local answer; one that doesn't come in time leaves the beep to wake them.
+const QUEUE_TIMEOUT_MS = 5000;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const CAMERA_STAGES = ['countdown', 'ring', 'up', 'thought', 'routine'];
 // Long enough to read how the alarm ended.
@@ -110,19 +113,19 @@ function tone() {
   return { set: (v) => (level.gain.value = v), stop: () => ctx.close() };
 }
 
-// No song in the folder must still wake them, so a plain beep takes its place.
-async function startSound() {
+async function songQueue() {
   try {
-    const res = await fetch('/api/song');
-    if (!res.ok) throw new Error('no song');
-    const audio = new Audio(URL.createObjectURL(await res.blob()));
-    audio.loop = true;
-    audio.volume = alarm.level;
-    await audio.play();
-    return { set: (v) => (audio.volume = v), stop: () => audio.pause() };
+    const res = await fetch('/api/music/queue', { signal: AbortSignal.timeout(QUEUE_TIMEOUT_MS) });
+    return res.ok ? (await res.json()).queue : [];
   } catch {
-    return tone();
+    return [];
   }
+}
+
+// The server hears how far each song got, so the next alarm carries on from there.
+async function startSound() {
+  const report = (song, atSec) => quietly(call('POST', '/api/music/played', { song, atSec, startedAt: alarm.session.startedAt }));
+  return playSongs(await songQueue(), { level: alarm.level, report, beep: tone });
 }
 
 function stopCamera() {
