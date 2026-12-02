@@ -74,6 +74,18 @@ async function readJsonBody(req) {
   return size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
 }
 
+// A route registered with one ":id" segment takes any value in that place, which it gets as its third argument.
+function findRoute(routes, method, pathname) {
+  const exact = routes.get(`${method} ${pathname}`);
+  if (exact) return { route: exact };
+  const segments = pathname.split('/');
+  for (let i = 1; i < segments.length; i++) {
+    const route = segments[i] && routes.get(`${method} ${[...segments.slice(0, i), ':id', ...segments.slice(i + 1)].join('/')}`);
+    if (route) return { route, id: segments[i] };
+  }
+  return {};
+}
+
 export function createServer({ routes }) {
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Security-Policy', CSP);
@@ -82,9 +94,7 @@ export function createServer({ routes }) {
       const mutating = req.method !== 'GET' && req.method !== 'HEAD';
       const refused = refusal(req, mutating);
       if (refused) return send(res, refused.status, refused.json);
-      // A route registered with a trailing "/:id" takes any last path segment, which it gets as its third argument.
-      const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
-      const route = routes.get(`${req.method} ${pathname}`) ?? (lastSegment && routes.get(`${req.method} ${pathname.slice(0, -lastSegment.length)}:id`));
+      const { route, id } = findRoute(routes, req.method, pathname);
       if (!route) {
         const file = req.method === 'GET' && publicFile(pathname);
         return file ? await sendFile(res, file) : send(res, 404, { error: 'not found' });
@@ -95,7 +105,7 @@ export function createServer({ routes }) {
       } catch {
         return send(res, 400, { error: 'invalid JSON body' });
       }
-      const result = await route(req, body, lastSegment);
+      const result = await route(req, body, id);
       return result.file ? await sendFile(res, result.file) : send(res, result.status, result.json);
     } catch {
       return send(res, 500, { error: 'server error' });

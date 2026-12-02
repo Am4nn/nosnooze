@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOOR_MARGIN, nearBox } from '../public/js/logic/room.js';
+import { DOOR_MARGIN, nearPolygon } from '../public/js/logic/room.js';
 import { OLLAMA_URL } from './ollama.js';
 import { readRoom, readTrips } from './room.js';
 import { WAKE_LEAD_MS } from './schedule.js';
@@ -37,7 +37,7 @@ async function nextAlarm({ loadArmedAt, now }) {
   if (Number.isNaN(armedAt.getTime())) return fail('nextAlarm', 'The armed alarm time is unreadable');
   if (armedAt <= now) return fail('nextAlarm', 'Next alarm time has already passed');
   if (armedAt - now > NEXT_ALARM_WINDOW_MS) return fail('nextAlarm', 'Next alarm is more than 7 days away');
-  return pass('nextAlarm', armedAt.toLocaleString());
+  return pass('nextAlarm', 'Armed, within the next 7 days');
 }
 
 async function ringTask({ loadArmedAt, run }) {
@@ -103,7 +103,7 @@ async function room({ loadRoom, loadTrips }) {
   if (map.moved) return fail('room', 'The camera moved since the room was mapped');
   if (map.washroom === null) return fail('room', 'Washroom door not set');
   const exits = (await loadTrips()).slice(-RECENT_TRIPS).map((trip) => trip.exit).filter(Boolean);
-  const missed = exits.filter((spot) => !nearBox(spot, map.doors[map.washroom], DOOR_MARGIN)).length;
+  const missed = exits.filter((spot) => !nearPolygon(spot, map.doors[map.washroom].points, DOOR_MARGIN)).length;
   if (exits.length >= MIN_TRIPS && missed > exits.length / 2) return fail('room', `${missed} of your last ${exits.length} exits were away from the washroom door`);
   return pass('room', 'Bed found, washroom door set');
 }

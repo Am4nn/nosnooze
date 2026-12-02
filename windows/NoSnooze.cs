@@ -1,5 +1,5 @@
 // NoSnooze launcher and tray icon. It makes sure the server is running, shows a tray icon while it is, and leaves when
-// the server does. The server never depends on this process. No arguments: also open the settings window.
+// the server does. The server never depends on this process. No arguments: also open the app window on Settings.
 // --ring: the scheduled task that wakes the laptop.
 using System;
 using System.Diagnostics;
@@ -53,6 +53,32 @@ static class NoSnooze
     [DllImport("kernel32.dll")]
     static extern bool CloseHandle(IntPtr handle);
 
+    delegate bool WindowVisitor(IntPtr window, IntPtr param);
+
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(WindowVisitor visit, IntPtr param);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr window, StringBuilder text, int max);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr window);
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -68,7 +94,7 @@ static class NoSnooze
             if (!first)
             {
                 if (!WaitUntilUp() && !(StartServer() && WaitUntilUp())) return Fail(NoServer);
-                return mode == "--ring" ? 0 : OpenSettings();
+                return mode == "--ring" ? 0 : OpenApp("settings");
             }
             if (!IsUp() && !(StartServer() && WaitUntilUp())) return Fail(NoServer);
             return RunTray(mode);
@@ -87,8 +113,8 @@ static class NoSnooze
         try
         {
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Open settings", null, (s, e) => OpenSettings());
-            menu.Items.Add("Test tonight", null, (s, e) => OpenTest());
+            menu.Items.Add("Open settings", null, (s, e) => OpenApp("settings"));
+            menu.Items.Add("Test tonight", null, (s, e) => OpenApp("test"));
             menu.Items.Add("Quit", null, (s, e) => Quit());
             icon.ContextMenuStrip = menu;
 
@@ -96,7 +122,7 @@ static class NoSnooze
             timer.Tick += (s, e) => Refresh();
             timer.Start();
             Refresh();
-            if (mode == "") OpenSettings();
+            if (mode == "") OpenApp("settings");
             Application.Run();
             return 0;
         }
@@ -206,25 +232,46 @@ static class NoSnooze
         }
     }
 
-    // The server opens it in the alarm's Chrome profile, where the camera grant has to live, and not while an alarm has the camera.
-    static void OpenTest()
+    // Chrome titles an app window after its page. The alarm's kiosk window has the same title but no caption.
+    static IntPtr FindAppWindow()
     {
-        int status;
-        Send("POST", "/api/open", "{\"page\":\"test\"}", out status);
-        if (status == 409) Tell("An alarm is ringing. Test tonight opens once it is over.");
-        else if (status == 0) Tell("Couldn't reach the server, so Test tonight didn't open.");
-        else if (status != 200) Tell("Test tonight didn't open (" + status + ").");
+        const int Style = -16, Caption = 0x00C00000;
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((window, param) =>
+        {
+            var title = new StringBuilder(32);
+            var kind = new StringBuilder(32);
+            GetWindowText(window, title, title.Capacity);
+            GetClassName(window, kind, kind.Capacity);
+            if (!IsWindowVisible(window) || title.ToString() != "NoSnooze" || kind.ToString() != "Chrome_WidgetWin_1" || (GetWindowLong(window, Style) & Caption) != Caption) return true;
+            found = window;
+            return false;
+        }, IntPtr.Zero);
+        return found;
     }
 
-    // A standalone window rather than a tab, with its own profile so it never shares flags with the alarm's kiosk window.
-    static int OpenSettings()
+    // One app window, in the alarm's Chrome profile so the camera grant made there is the one the morning uses. An open
+    // window is brought to the front and gets the page it was asked for with its next heartbeat.
+    static int OpenApp(string route)
     {
+        const int Restore = 9;
+        // The window size counts Windows' invisible resize borders and the title bar; this one leaves the 1100×768 page area.
+        const string Size = "1116,807";
+        IntPtr window = FindAppWindow();
+        if (window != IntPtr.Zero)
+        {
+            int status;
+            Send("POST", "/api/ui/route", "{\"route\":\"" + route + "\"}", out status);
+            if (IsIconic(window)) ShowWindow(window, Restore);
+            SetForegroundWindow(window);
+            return 0;
+        }
         string data = Environment.GetEnvironmentVariable("DATA_DIR") ?? Path.Combine(repo, "data");
-        string profile = Path.Combine(Path.GetFullPath(data), "chrome-app");
+        string profile = Path.Combine(Path.GetFullPath(data), "chrome-alarm");
         string chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe");
         try
         {
-            Process.Start(new ProcessStartInfo(chrome, "--app=" + Origin + "/settings.html --user-data-dir=\"" + profile + "\" --autoplay-policy=no-user-gesture-required") { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(chrome, "--app=" + Origin + "/app.html#/" + route + " --user-data-dir=\"" + profile + "\" --window-size=" + Size + " --autoplay-policy=no-user-gesture-required") { UseShellExecute = false });
         }
         catch (Exception e) { return Fail("Couldn't start Chrome: " + e.Message); }
         return 0;

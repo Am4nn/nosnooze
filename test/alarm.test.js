@@ -61,6 +61,89 @@ test('start prepares everything once and persists the session', async () => {
   assert.equal(alarm.current().phase, 'ringing');
 });
 
+test('an early check-in rings like a morning and keeps the alarm time it stands in for', async () => {
+  const alarm = build();
+  const alarmAt = new Date(time + 30 * MIN).toISOString();
+  await alarm.start('early', { alarmAt });
+  assert.equal(alarm.current().kind, 'early');
+  assert.equal(alarm.current().alarmAt, alarmAt);
+  for (const name of ['prepareAudio', 'openAlarmPage', 'keepAwake(true)', 'keepDisplayOn(true)', 'lamp(true)', 'warm']) assert.equal(count(name), 1, name);
+});
+
+test('the alarm time arriving while an early check-in still rings starts no second session', async () => {
+  const alarm = build();
+  await alarm.start('early', { alarmAt: new Date(time + 30 * MIN).toISOString() });
+  const early = alarm.current();
+  time += 30 * MIN;
+  await alarm.start('morning');
+  assert.deepEqual(alarm.current(), early);
+  assert.equal(count('openAlarmPage'), 1);
+});
+
+test('a rehearsal rings like a morning, and its demo re-check one minute after the pass is a rehearsal too', async () => {
+  const alarm = build();
+  await alarm.start('rehearsal', { ringsAt: new Date(time + 30_000).toISOString() });
+  for (const name of ['prepareAudio', 'openAlarmPage', 'keepAwake(true)', 'keepDisplayOn(true)', 'lamp(true)', 'warm']) assert.equal(count(name), 1, name);
+  time += 5 * MIN;
+  await alarm.pass();
+  time += MIN - 1000;
+  await alarm.tick();
+  assert.equal(alarm.current().kind, 'rehearsal');
+  time += 1000;
+  await alarm.tick();
+  assert.deepEqual(alarm.current(), { kind: 'recheck', phase: 'ringing', startedAt: new Date(time).toISOString(), rehearsal: true });
+  assert.equal(count('openAlarmPage'), 2);
+  await alarm.pass();
+  assert.equal(count('keepAwake(false)'), 1);
+});
+
+test('a rehearsal, or its re-check, still ringing when the real alarm starts gives way to the morning', async () => {
+  for (const rehearse of [async () => {}, async (alarm) => {
+    await alarm.pass();
+    time += MIN;
+    await alarm.tick();
+  }]) {
+    rmSync(join(dataDir, 'session.json'), { force: true });
+    const alarm = build();
+    await alarm.start('rehearsal', { ringsAt: new Date(time + 10_000).toISOString() });
+    await rehearse(alarm);
+    time += 5 * MIN;
+    await alarm.start('morning');
+    assert.deepEqual(alarm.current(), { kind: 'morning', phase: 'ringing', startedAt: new Date(time).toISOString() });
+  }
+});
+
+test('Esc ends a rehearsal at any point, its wait and its re-check included, and lets go of what it held', async () => {
+  for (const reach of [async () => {}, (alarm) => alarm.pass(), async (alarm) => {
+    await alarm.pass();
+    time += MIN;
+    await alarm.tick();
+  }]) {
+    rmSync(join(dataDir, 'session.json'), { force: true });
+    calls = [];
+    const alarm = build();
+    await alarm.start('rehearsal', { ringsAt: new Date(time + 10_000).toISOString() });
+    await reach(alarm);
+    const ended = await alarm.endRehearsal(alarm.current().startedAt);
+    assert.equal(ended.phase, 'stopped');
+    assert.equal(count('keepAwake(false)'), 1);
+  }
+});
+
+test('Esc never ends a real alarm, nor the morning that took the place of a rehearsal', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  await assert.rejects(alarm.endRehearsal(alarm.current().startedAt), /rehearsal/);
+  rmSync(join(dataDir, 'session.json'));
+  const replaced = build();
+  await replaced.start('rehearsal', { ringsAt: new Date(time + 10_000).toISOString() });
+  const leftover = replaced.current().startedAt;
+  time += 5 * MIN;
+  await replaced.start('morning');
+  await assert.rejects(replaced.endRehearsal(leftover), /rehearsal/);
+  assert.equal(replaced.current().phase, 'ringing');
+});
+
 test('a second start while ringing changes nothing', async () => {
   const alarm = build();
   await alarm.start('morning');
@@ -341,4 +424,14 @@ test('ending a session never touches the lamp', async () => {
   await alarm.start('morning');
   await alarm.stop(STOP_PHRASE);
   assert.equal(count('lamp(false)'), 0);
+});
+
+test('each change of the session is reported with what it was before and what it became', async () => {
+  const changes = [];
+  const alarm = new AlarmController({ system, store, clock, vision, onChange: (before, after) => changes.push([before.phase, after.phase]) });
+  await alarm.start('rehearsal', { ringsAt: new Date(time).toISOString() });
+  await alarm.pass();
+  await alarm.tick();
+  await alarm.stop(STOP_PHRASE);
+  assert.deepEqual(changes, [['ringing', 'passed'], ['passed', 'stopped']]);
 });

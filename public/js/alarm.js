@@ -1,14 +1,14 @@
-import { ENDED, screenModel } from './alarm-screen.js';
+import { countdownLeft, ENDED, ringTime, screenModel } from './alarm-screen.js';
 import { createView } from './alarm-view.js';
 import { findCamera, frameLight, grabFrame, openCamera, stopStream } from './camera-access.js';
 import { darkness, darkSince } from './camera-readings.js';
 import { framePoints } from './framing.js';
-import { isActive } from './logic/active.js';
+import { isActive, isRehearsal } from './logic/active.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
 import { classifyPose } from './logic/pose.js';
 import { BED_SAMPLES, bedZone, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
-import { FULL_VOLUME, nextVolume, START_VOLUME } from './logic/volume.js';
+import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
 
 const HEARTBEAT_MS = 2000;
 const PASS_RETRY_MS = 2000;
@@ -27,7 +27,7 @@ const VISION_TIMEOUT_MS = 30_000;
 const BED_FRAME_WIDTH = 960;
 const LIGHT_EVERY_MS = 500;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
-const CAMERA_STAGES = ['ring', 'up', 'thought', 'routine'];
+const CAMERA_STAGES = ['countdown', 'ring', 'up', 'thought', 'routine'];
 // Long enough to read how the alarm ended.
 const CLOSE_AFTER_MS = 5000;
 
@@ -50,6 +50,7 @@ const alarm = {
   unsteadySince: null,
   lyingSince: null,
   level: START_VOLUME,
+  absence: { since: null, flipAt: null },
   thought: undefined,
   thoughtUsed: false,
   steps: [],
@@ -187,8 +188,8 @@ function fallback(reason) {
 }
 
 // Once per alarm the bed is checked against the detector's reference, only while the light is on and nobody lies in it,
-// since a body under the covers changes the bed box. A move makes the routine distrust the map; the boxes themselves are
-// refreshed in Camera setup, never here.
+// since a body under the covers changes the bed box. A move makes the routine distrust the map; the outlines themselves
+// are refreshed in Camera setup, never here.
 function checkForMove(poses, objects) {
   if (alarm.darkSince !== null || poses.some((pose) => hipsInBed(pose, alarm.room.bed))) return;
   alarm.bedSeen = smoothBed(alarm.bedSeen, objects);
@@ -257,13 +258,22 @@ async function finish() {
   enter('done', performance.now());
   stopCamera();
   alarm.sound?.stop();
-  // The pass has to reach the server, or it keeps the morning ringing; it is retried until it does.
+  // The pass has to reach the server, or it keeps the morning ringing; it is retried until it does. A refusal means
+  // another session took this one's place, and that one opens a page of its own.
   for (;;) {
-    const session = await quietly(call('POST', '/api/alarm/pass', {}));
-    if (session) return void settle(session);
+    const res = await fetch('/api/alarm/pass', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ startedAt: alarm.session.startedAt }) }).catch(() => null);
+    if (res?.ok) return void settle(await res.json());
+    if (res?.status === 409) return void window.close();
     await new Promise((resolve) => setTimeout(resolve, PASS_RETRY_MS));
   }
 }
+
+// Esc ends a rehearsal at any point; a real alarm still needs the stop phrase, and the server checks which this is.
+addEventListener('keydown', async (event) => {
+  if (event.key !== 'Escape' || !isRehearsal(alarm.session)) return;
+  const session = await quietly(call('POST', '/api/alarm/rehearse/end', { startedAt: alarm.session.startedAt }));
+  if (session) settle(session);
+});
 
 // The alarm ended on the server side: passed here, stopped with the phrase, or a re-check that gave up. Once nothing
 // is left to come, the full-screen window closes; a morning waiting for its re-check stays up with the countdown.
@@ -285,10 +295,24 @@ async function heartbeat() {
   if (session && session.phase !== 'ringing' && alarm.stage !== 'done') settle(session);
 }
 
+// A page waiting for the re-check sends no beats, so it asks how the session stands: a stop made in Settings or the
+// tray has to reach it. A server that is gone has nothing left to run, so the page closes then too. Until the pass has
+// landed the page waits for it instead.
+async function watchWait() {
+  if (alarm.session?.phase !== 'passed' || !isActive(alarm.session)) return;
+  const session = await quietly(call('GET', '/api/alarm'));
+  if (!session) window.close();
+  else if (!isActive(session)) settle(session);
+}
+
 function advance(now, dt) {
+  if (alarm.stage === 'countdown' && countdownLeft(alarm.session, Date.now()) === 0) enter('ring', now);
+  const ringing = alarm.stage !== 'countdown' && !ENDED.includes(alarm.stage);
   const state = alarm.obs?.state;
   alarm.unsteadySince = state === 'standing' ? null : alarm.unsteadySince ?? now;
   alarm.lyingSince = liesInBed(state, alarm.obs?.person, alarm.obs?.bed) ? alarm.lyingSince ?? now : null;
+  // Darkness hides the user as well as an empty room does, so only a lit picture with nobody in it counts, from the ring on.
+  alarm.absence = trackAbsence(alarm.absence, ringing && state === 'away' && alarm.darkSince === null, now);
   const elapsed = now - alarm.stageAt;
   if (alarm.stage === 'ring' && state === 'standing') {
     enter('up', now);
@@ -307,8 +331,8 @@ function advance(now, dt) {
     enter('routine', now);
   }
   if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
-  else if (!ENDED.includes(alarm.stage)) alarm.level = nextVolume(alarm.level, state === 'standing', dt);
-  alarm.sound?.set(alarm.level);
+  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing', dt);
+  alarm.sound?.set(roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level);
 }
 
 // Same rule as a camera that stops: what a hidden page saw last must not keep the song quiet. Back in front, the camera
@@ -329,8 +353,9 @@ function frame() {
   lastAt = now;
   const stalled = alarm.camera !== 'off' && alarm.lastFrameAt !== null && !document.hidden && now - alarm.lastFrameAt > NO_FRAMES_MS;
   if (stalled) fallback(alarm.sawFrame ? 'stalled' : 'camera');
-  // A camera that sends only darkness cannot see them stand, so it first asks for a light, then gives way to typing.
-  if (alarm.stream && alarm.sawFrame && !document.hidden && now - alarm.lightAt >= LIGHT_EVERY_MS) {
+  // A camera that sends only darkness cannot see them stand, so it first asks for a light, then gives way to typing. As on
+  // a real morning, the dark is timed from the ring, not from a rehearsal's countdown.
+  if (alarm.stream && alarm.sawFrame && !document.hidden && alarm.stage !== 'countdown' && now - alarm.lightAt >= LIGHT_EVERY_MS) {
     alarm.lightAt = now;
     alarm.darkSince = darkSince(alarm.darkSince, frameLight(view.video), now);
     if (darkness(alarm.darkSince, now) === 'fallback') fallback('dark');
@@ -349,15 +374,19 @@ function frame() {
 
 const session = await quietly(call('GET', '/api/alarm'));
 alarm.session = session;
+setInterval(() => (ENDED.includes(alarm.stage) ? watchWait() : heartbeat()), HEARTBEAT_MS);
 if (session?.phase === 'ringing') {
   alarm.steps = buildRoutine(session.kind, Math.random);
+  const countdownMs = countdownLeft(session, Date.now());
+  alarm.level = ringingVolume(Date.now() - ringTime(session));
   if (session.kind === 'recheck') enter('routine', performance.now());
-  startSound().then((sound) => {
+  else if (countdownMs > 0) enter('countdown', performance.now());
+  // A rehearsal's song waits for the end of its countdown; the camera starts at once, so it is ready by then.
+  setTimeout(() => startSound().then((sound) => {
     alarm.sound = sound;
     if (ENDED.includes(alarm.stage)) sound.stop();
-  });
+  }), countdownMs);
   heartbeat();
-  setInterval(() => !ENDED.includes(alarm.stage) && heartbeat(), HEARTBEAT_MS);
   const [settings, room] = await Promise.all([quietly(call('GET', '/api/settings')), quietly(call('GET', '/api/room'))]);
   alarm.lamp = Boolean(settings?.lampPort);
   alarm.name = settings?.name ?? '';

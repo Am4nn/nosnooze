@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { darkness, darkSince, EMPTY_CHECKLIST, MIN_LIGHT, meanLuminance, updateChecklist } from '../public/js/camera-readings.js';
-import { parseTime, sleepVerdict, tonightMarks } from '../public/js/clock.js';
+import { humanDate, parseTime, sleepVerdict } from '../public/js/clock.js';
 import { CHECKS, summarize } from '../public/js/check-rows.js';
 
 test('typed times are read as 24-hour HH:MM, and anything else is refused', () => {
@@ -10,18 +10,10 @@ test('typed times are read as 24-hour HH:MM, and anything else is refused', () =
   for (const typed of ['', '24:00', '6:60', '12345', 'six', '6:3', '-1:00']) assert.equal(parseTime(typed), null, typed);
 });
 
-test('tonight shows now, the reminder still to come, the ring and the re-check', () => {
-  const ring = new Date(2026, 11, 3, 6, 30);
-  const marks = (now, reminder) => tonightMarks(now, ring, reminder).map((m) => `${m.kind} ${m.time}`);
-  assert.deepEqual(marks(new Date(2026, 11, 2, 22, 5), '23:30'), ['now 22:05', 'reminder 23:30', 'ring 06:30', 'recheck +30 min']);
-  assert.deepEqual(marks(new Date(2026, 11, 2, 23, 45), '23:30'), ['now 23:45', 'ring 06:30', 'recheck +30 min']);
-  assert.deepEqual(marks(new Date(2026, 11, 3, 1, 0), '05:00'), ['now 01:00', 'reminder 05:00', 'ring 06:30', 'recheck +30 min']);
-  assert.deepEqual(tonightMarks(new Date(), null, '23:30'), []);
-});
-
-test('a ring more than a day away names its weekday', () => {
-  const ring = tonightMarks(new Date(2026, 11, 2, 22, 0), new Date(2026, 11, 5, 8, 0), '23:30').find((m) => m.kind === 'ring');
-  assert.equal(ring.time, 'Sat 08:00');
+test('a date reads as weekday, day, month and 24-hour time', () => {
+  assert.equal(humanDate(new Date(2026, 11, 3, 6, 30)), 'Thu 3 Dec, 06:30');
+  assert.equal(humanDate(new Date(2027, 0, 11, 21, 5)), 'Mon 11 Jan, 21:05');
+  assert.equal(humanDate(new Date(2026, 8, 3, 7, 0)), 'Thu 3 Sep, 07:00');
 });
 
 test('a jump in wall-clock time between two looks means the laptop slept', () => {

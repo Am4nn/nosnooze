@@ -11,17 +11,22 @@ const store = await import('../server/store.js');
 const { defaultSettings } = await import('../server/schedule.js');
 const { OllamaUnavailable } = await import('../server/ollama.js');
 const { liveChecks } = await import('../server/checks.js');
+const { boxPolygon } = await import('../public/js/logic/room.js');
 
 const BED = { x: 0.1, y: 0.5, w: 0.4, h: 0.3 };
 const DOOR = { x: 0.45, y: 0.2, w: 0.1, h: 0.4 };
-const map = (over = {}) => ({ bed: BED, bedDetected: BED, doors: [DOOR], washroom: 0, moved: false, source: 'auto', ...over });
+const shape = (...pairs) => pairs.map(([x, y]) => ({ x, y }));
+// The bed in perspective, as traced by hand.
+const OUTLINE = shape([0.1, 0.5], [0.4, 0.48], [0.55, 0.7], [0.15, 0.8]);
+const door = (points = boxPolygon(DOOR), name = 'Washroom') => ({ points, name });
+const map = (over = {}) => ({ bed: OUTLINE, bedDetected: BED, doors: [door()], washroom: 0, moved: false, source: 'auto', ...over });
 let found;
 
 function routes(findDoors = async (args) => {
   found.push(args);
   return [DOOR];
 }) {
-  return createRoutes({}, {}, {}, undefined, { system: {}, collectChecks: async () => [], findDoors });
+  return createRoutes({ current: () => null }, {}, {}, undefined, { system: {}, collectChecks: async () => [], findDoors });
 }
 const call = (key, body, r = routes()) => r.get(key)({}, body);
 
@@ -35,11 +40,18 @@ test('GET /api/room is an empty map before anything is found', async () => {
   assert.deepEqual(await call('GET /api/room'), { status: 200, json: { bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', updatedAt: null } });
 });
 
-test('a map saved before the detector reference existed still reads with every key', async () => {
-  store.write('room', { bed: BED, doors: [DOOR], washroom: 0, moved: false, source: 'auto', updatedAt: null });
+test('a map saved with boxes and before the detector reference existed reads as outlines with every key', async () => {
+  store.write('room', { bed: BED, doors: [DOOR, { x: 0.7, y: 0.2, w: 0.1, h: 0.4 }], washroom: 0, moved: false, source: 'auto', updatedAt: null });
   const { json } = await call('GET /api/room');
   assert.equal(json.bedDetected, null);
+  assert.deepEqual(json.bed, boxPolygon(BED));
+  assert.deepEqual(json.doors, [{ points: boxPolygon(DOOR), name: 'Other' }, { points: boxPolygon({ x: 0.7, y: 0.2, w: 0.1, h: 0.4 }), name: 'Other' }]);
   assert.equal((await call('PUT /api/room', json)).status, 200);
+});
+
+test('a map saved with outlines reads back unchanged', async () => {
+  store.write('room', { ...map(), updatedAt: null });
+  assert.deepEqual((await call('GET /api/room')).json, { ...map(), updatedAt: null });
 });
 
 test('PUT /api/room saves a valid map with its own time stamp and GET returns it', async () => {
@@ -50,16 +62,38 @@ test('PUT /api/room saves a valid map with its own time stamp and GET returns it
   assert.deepEqual({ ...json, updatedAt: null }, { ...map(), updatedAt: null });
 });
 
-test('PUT /api/room refuses boxes off the picture, stray doors and unknown keys', async () => {
+test('PUT /api/room refuses outlines off the picture, with too few or too many points, crossing or flat', async () => {
+  const many = Array.from({ length: 25 }, (_, i) => ({ x: 0.5 + 0.3 * Math.cos(i / 4), y: 0.5 + 0.3 * Math.sin(i / 4) }));
+  const bad = [
+    map({ bed: BED }),
+    map({ bed: shape([0.1, 0.5], [0.4, 0.5]) }),
+    map({ bed: many }),
+    map({ bed: shape([0.1, 0.5], [1.2, 0.5], [0.4, 0.8]) }),
+    map({ bed: shape([0.1, 0.5], [0.5, 0.9], [0.5, 0.5], [0.1, 0.9]) }),
+    map({ bed: shape([0.1, 0.5], [0.3, 0.6], [0.5, 0.7]) }),
+    map({ bed: [...OUTLINE.slice(0, 3), { x: 0.1, y: 0.8, z: 0 }] }),
+    map({ bed: [...OUTLINE.slice(0, 3), [0.1, 0.8]] }),
+    map({ doors: [door([0, 2, 1, 3].map((i) => boxPolygon(DOOR)[i]))] }),
+  ];
+  for (const body of bad) assert.equal((await call('PUT /api/room', body)).status, 400, JSON.stringify(body));
+  assert.equal((await call('PUT /api/room', map({ bed: many.slice(0, 24) }))).status, 200);
+});
+
+test('PUT /api/room refuses doors without a short name, stray doors and unknown keys', async () => {
   const bad = [
     null,
     [],
-    map({ bed: { x: 0.8, y: 0.5, w: 0.4, h: 0.3 } }),
-    map({ bed: { x: 0.1, y: 0.5, w: 0, h: 0.3 } }),
-    map({ bed: { x: 0.1, y: 0.5, w: 0.4, h: 0.3, label: 'bed' } }),
     map({ bedDetected: { x: -0.1, y: 0.5, w: 0.4, h: 0.3 } }),
-    map({ doors: [DOOR, 'door'] }),
-    map({ doors: Array(9).fill(DOOR), washroom: null }),
+    map({ bedDetected: { x: 0.1, y: 0.5, w: 0, h: 0.3 } }),
+    map({ doors: [DOOR] }),
+    map({ doors: [{ points: boxPolygon(DOOR) }] }),
+    map({ doors: [door(undefined, '')] }),
+    map({ doors: [door(undefined, ' Balcony')] }),
+    map({ doors: [door(undefined, 'A name that runs long')] }),
+    map({ doors: [door(undefined, 7)] }),
+    map({ doors: [{ ...door(), kind: 'door' }] }),
+    map({ doors: [door(), 'door'] }),
+    map({ doors: Array(9).fill(door()), washroom: null }),
     map({ washroom: 1 }),
     map({ washroom: 0.5 }),
     map({ doors: null, washroom: 0 }),
@@ -69,6 +103,7 @@ test('PUT /api/room refuses boxes off the picture, stray doors and unknown keys'
     { bed: null },
   ];
   for (const body of bad) assert.equal((await call('PUT /api/room', body)).status, 400, JSON.stringify(body));
+  assert.equal((await call('PUT /api/room', map({ doors: [door(undefined, 'A name of twenty ch.')] }))).status, 200);
   assert.equal((await call('PUT /api/room', map({ bed: null, bedDetected: null, doors: null, washroom: null }))).status, 200);
 });
 
@@ -108,12 +143,13 @@ test('POST /api/room/trips keeps the last 20 exit and return spots, numbers only
   }
 });
 
-test('exits are measured against the current washroom door, so changing that door starts them over', async () => {
+test('exits are measured against the current washroom door outline, so moving that door starts them over', async () => {
   await call('PUT /api/room', map());
   await call('POST /api/room/trips', { exit: { x: 0.5, y: 0.4 }, back: { x: 0.5, y: 0.4 } });
-  await call('PUT /api/room', map({ bed: { x: 0.12, y: 0.5, w: 0.4, h: 0.3 } }));
+  await call('PUT /api/room', map({ bed: boxPolygon(BED) }));
+  await call('PUT /api/room', map({ doors: [door(undefined, 'Bathroom')] }));
   assert.equal(store.read('room-stats').trips.length, 1);
-  await call('PUT /api/room', map({ doors: [{ ...DOOR, x: 0.5 }] }));
+  await call('PUT /api/room', map({ doors: [door(boxPolygon({ ...DOOR, x: 0.5 }))] }));
   assert.deepEqual(store.read('room-stats').trips, []);
 });
 

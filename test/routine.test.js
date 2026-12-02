@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRoutine, startRoutine, stepRoutine, swapForStretch } from '../public/js/logic/routine.js';
+import { boxPolygon } from '../public/js/logic/room.js';
 import { PROMPTS } from '../public/js/logic/gestures.js';
 import { body, seededRng, SHOULDER_WIDTH } from './helpers/body.js';
 
@@ -30,6 +31,10 @@ test('morning routine holds 3 distinct stretches, drink, makeBed, washroom', () 
     assert.ok(promptIds(steps).every((id) => PROMPTS.some((p) => p.id === id)));
     for (const type of ['drink', 'makeBed', 'washroom']) assert.equal(typeCount(steps, type), 1);
   }
+});
+
+test('an early check-in runs the full morning routine', () => {
+  assert.deepEqual(buildRoutine('early', seededRng(7)), buildRoutine('morning', seededRng(7)));
 });
 
 test('recheck is two distinct stretches', () => {
@@ -287,9 +292,19 @@ test('after a no the bed is not checked again until they have been back to it, s
   rs = run(rs, standingObs(), 11_000, 200_000, 1000, () => 0);
   assert.equal(rs.wantsBedCheck, false);
   assert.equal(rs.bedNos, 1);
-  rs = stepRoutine(rs, standingObs(body({ 11: { x: 0.51 }, 12: { x: 0.49 }, 0: { x: 0.53 } })), 201_000);
-  rs = stepRoutine(rs, standingObs(), 202_000);
+  rs = run(rs, away, 201_000, 203_000, 2000, () => 0);
+  rs = stepRoutine(rs, standingObs(), 204_000);
   assert.equal(rs.wantsBedCheck, true);
+});
+
+test('after a no, turning on the spot is not going back to the bed', () => {
+  let rs = begin([{ type: 'makeBed' }, { type: 'drink' }]);
+  rs = run(rs, away, 100, 2100, 2000);
+  rs = stepRoutine(rs, standingObs(), 5000);
+  rs = stepRoutine(rs, notMade, 10_000, () => 0);
+  rs = stepRoutine(rs, standingObs(body({ 11: { x: 0.51 }, 12: { x: 0.49 }, 0: { x: 0.53 } })), 11_000);
+  rs = stepRoutine(rs, standingObs(), 12_000);
+  assert.equal(rs.wantsBedCheck, false);
 });
 
 test('an away spell before the washroom step does not count toward it', () => {
@@ -326,10 +341,10 @@ test('a bed check that cannot run swaps the step for an unused stretch', () => {
 
 const shifted = (dx, dy = 0) => body().map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
 // Their hips sit at (0.5, 0.5) in the fixture.
-const BED = { x: 0.3, y: 0.4, w: 0.4, h: 0.3 };
+const BED = boxPolygon({ x: 0.3, y: 0.4, w: 0.4, h: 0.3 });
 const lyingAt = (dx, bed) => ({ state: 'lying', person: shifted(dx), objects: [], aspect: 1, bed });
 
-test('with a bed box, lying restarts the routine only when their hips are in the bed', () => {
+test('with a bed outline, lying restarts the routine only when their hips are in the bed', () => {
   let rs = begin([{ type: 'prompt', id: 'handsOnHips' }, { type: 'prompt', id: 'armsOut' }]);
   rs = run(rs, standingObs(onHips), 100, 1600);
   rs = run(rs, lyingAt(0.35, BED), 1700, 3000);
@@ -348,13 +363,19 @@ test('lying outside the bed is no restart, but it is no standing either', () => 
   assert.equal(rs.restarts, 0);
 });
 
-test('without a bed box, lying anywhere restarts as before', () => {
+test('without a bed outline, lying anywhere restarts as before', () => {
   const rs = run(begin([{ type: 'drink' }]), lyingAt(0.35, null), 100, 3100);
   assert.equal(rs.restarts, 1);
 });
 
+test('a bed seen in perspective counts lying on the bed itself, not in the empty corner beside it', () => {
+  const slanted = [{ x: 0.1, y: 0.4 }, { x: 0.4, y: 0.4 }, { x: 0.9, y: 0.8 }, { x: 0.6, y: 0.8 }];
+  assert.equal(run(begin([{ type: 'drink' }]), lyingAt(0.25, slanted), 100, 3100).restarts, 0);
+  assert.equal(run(begin([{ type: 'drink' }]), lyingAt(-0.15, slanted), 100, 3100).restarts, 1);
+});
+
 // The washroom is the door on the right of the camera's own picture, the balcony the one on the left.
-const DOOR = { x: 0.8, y: 0.2, w: 0.1, h: 0.5 };
+const DOOR = boxPolygon({ x: 0.8, y: 0.2, w: 0.1, h: 0.5 });
 const AT_DOOR = 0.35;
 const AT_BALCONY = -0.4;
 const roomObs = (obs) => ({ ...obs, door: DOOR });
@@ -536,4 +557,37 @@ test('a routine that starts while they already lie in bed counts that time towar
   const steps = [{ type: 'prompt', id: 'handsOnHips' }];
   assert.equal(stepRoutine(startRoutine(steps, 5000, 2000), lying, 5000).restarts, 1);
   assert.equal(stepRoutine(startRoutine(steps, 5000, 2500), lying, 5000).restarts, 0);
+});
+
+// A bed off to the user's right: their hips are clear of it at the desk and inside it once they walk over.
+const SIDE_BED = boxPolygon({ x: 0.75, y: 0.3, w: 0.2, h: 0.4 });
+const atDesk = (extra = {}) => standingObs(body(), { bed: SIDE_BED, ...extra });
+const atTheBed = standingObs(shifted(0.35), { bed: SIDE_BED });
+// To the first bed check, then a no.
+function judgedNotMade(obs) {
+  let rs = begin([{ type: 'makeBed' }, { type: 'drink' }]);
+  rs = run(rs, away, 100, 2100, 2000);
+  rs = stepRoutine(rs, obs(), 5000);
+  assert.equal(rs.wantsBedCheck, true);
+  return stepRoutine(rs, obs({ bedMade: false }), 10_000, () => 0);
+}
+
+test('after a no, standing at the bed and coming back clear of it asks again, without leaving the picture', () => {
+  let rs = judgedNotMade(atDesk);
+  rs = run(rs, atDesk(), 11_000, 30_000, 1000, () => 0);
+  assert.equal(rs.wantsBedCheck, false);
+  rs = run(rs, atTheBed, 31_000, 40_000, 1000, () => 0);
+  assert.equal(rs.wantsBedCheck, false);
+  rs = run(rs, atDesk(), 41_000, 42_000, 1000, () => 0);
+  assert.equal(rs.wantsBedCheck, true);
+});
+
+test('where the desk spot lies inside the bed outline, standing there is no visit, and leaving the picture still asks again', () => {
+  const overlap = (extra = {}) => standingObs(body(), { bed: BED, ...extra });
+  let rs = judgedNotMade(overlap);
+  rs = run(rs, overlap(), 11_000, 30_000, 1000, () => 0);
+  assert.equal(rs.wantsBedCheck, false);
+  rs = run(rs, { ...away, bed: BED }, 31_000, 33_000, 2000, () => 0);
+  rs = stepRoutine(rs, overlap(), 35_000, () => 0);
+  assert.equal(rs.wantsBedCheck, true);
 });

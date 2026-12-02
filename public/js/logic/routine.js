@@ -1,7 +1,7 @@
 import { PROMPTS } from './gestures.js';
 import { isDrinking } from './drink.js';
 import { LEFT_SHOULDER, RIGHT_SHOULDER, bodyCentre, distance, hipCentre, toFrameSpace } from './pose.js';
-import { DOOR_MARGIN, nearBox } from './room.js';
+import { DOOR_MARGIN, nearPolygon } from './room.js';
 
 export const PROMPT_HOLD_MS = 1500;
 export const DRINK_MS = 3000;
@@ -12,13 +12,14 @@ const STEP_BACKSTOP_MS = 600_000;
 const PROMPT_STUCK_MS = 20000;
 export const WASHROOM_AWAY_MS = 180000;
 // Pose-detector dropouts and ghost detections last a frame or two; a change of presence must persist this long to count.
-const PRESENCE_DEBOUNCE_MS = 2000;
-const STRETCH_COUNT = { morning: 3, recheck: 2 };
+export const PRESENCE_DEBOUNCE_MS = 2000;
+const MORNING_STRETCHES = 3;
+const RECHECK_STRETCHES = 2;
 // A stalled camera loop must not let one late frame fill a hold.
-const MAX_FRAME_GAP_MS = 1000;
-// The bed box hugs the mattress, and lying on its edge puts their hips just outside it.
+export const MAX_FRAME_GAP_MS = 1000;
+// The bed outline hugs the mattress, and lying on its edge puts their hips just outside it.
 const BED_MARGIN = 0.08;
-// A door box that is off must never hold them: after this many long trips that missed it, time away alone counts.
+// A door outline that is off must never hold them: after this many long trips that missed it, time away alone counts.
 const MAX_DOOR_MISSES = 2;
 // Bending over the bed can look like lying for a moment, so only lying that lasts this long counts as going back to bed.
 export const LYING_RESTART_MS = 3000;
@@ -35,16 +36,18 @@ function shuffle(items, rng) {
   return out;
 }
 
+// Every kind but the re-check runs the whole morning routine.
 export function buildRoutine(kind, rng) {
+  const recheck = kind === 'recheck';
   const stretches = shuffle(PROMPTS.map((p) => p.id), rng)
-    .slice(0, STRETCH_COUNT[kind])
+    .slice(0, recheck ? RECHECK_STRETCHES : MORNING_STRETCHES)
     .map((id) => ({ type: 'prompt', id }));
-  if (kind === 'recheck') return stretches;
+  if (recheck) return stretches;
   return shuffle([...stretches, { type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }], rng);
 }
 
 // Everything a step tracks starts over with each new step.
-const freshStep = (nowMs) => ({ heldMs: 0, stepStartedMs: nowMs, awaySinceMs: null, awayFlipMs: null, awayMs: null, leftDesk: false, wantsBedCheck: false, baseline: null, seenMs: 0, drinkMissMs: 0 });
+const freshStep = (nowMs) => ({ heldMs: 0, stepStartedMs: nowMs, awaySinceMs: null, awayFlipMs: null, awayMs: null, leftDesk: false, bedVisited: false, wantsBedCheck: false, baseline: null, seenMs: 0, drinkMissMs: 0 });
 
 // lyingSinceMs carries over lying in bed that began before the routine did.
 export function startRoutine(steps, nowMs, lyingSinceMs = null) {
@@ -69,10 +72,13 @@ export function startRoutine(steps, nowMs, lyingSinceMs = null) {
   };
 }
 
-export const hipsInBed = (pose, bed) => nearBox(hipCentre(pose), bed, BED_MARGIN);
+export const hipsInBed = (pose, bed) => nearPolygon(hipCentre(pose), bed, BED_MARGIN);
 
 // Lying only means back in bed where the bed is; with no bed found, any lying does.
 export const liesInBed = (state, person, bed) => state === 'lying' && (!bed || hipsInBed(person, bed));
+
+// A trip went by the washroom door when they left and came back near it; with no door known, any door will do.
+export const wentThrough = (exitAt, backAt, door) => !door || (nearPolygon(exitAt, door, DOOR_MARGIN) && nearPolygon(backAt, door, DOOR_MARGIN));
 
 // A long enough trip counts when it went by the washroom door, or on time alone once the door has missed too often.
 export const tripCounted = (rs) => rs.awayMs !== null && rs.awayMs >= WASHROOM_AWAY_MS && (rs.trip.through || rs.doorMisses > MAX_DOOR_MISSES);
@@ -110,7 +116,7 @@ function giveUp(rs, nowMs, rng) {
 // awaySinceMs is the start of a confirmed absence. The span is judged once they are back (awayMs), so sitting down on
 // return does not erase it, and a flicker either way is ignored until it lasts PRESENCE_DEBOUNCE_MS. exitAt and backAt
 // are where they were as the absence began and ended: their last spot before vanishing and their first one on coming back.
-function trackAway(rs, state, nowMs, spot) {
+export function trackAway(rs, state, nowMs, spot) {
   const rawAway = state === 'away';
   const seen = { ...rs, seenAt: spot ?? rs.seenAt };
   if (rawAway === (rs.awaySinceMs !== null)) return { ...seen, awayFlipMs: null, leftDesk: rs.leftDesk || rawAway };
@@ -166,7 +172,7 @@ export function stepRoutine(rs, obs, nowMs, rng) {
   if (step.type === 'washroom') {
     const long = next.awayMs !== null && next.awayMs >= WASHROOM_AWAY_MS;
     if (long && rs.awayMs === null) {
-      const through = !door || (nearBox(next.exitAt, door, DOOR_MARGIN) && nearBox(next.backAt, door, DOOR_MARGIN));
+      const through = wentThrough(next.exitAt, next.backAt, door);
       next = { ...next, trip: { exit: next.exitAt, back: next.backAt, through }, doorMisses: next.doorMisses + (through ? 0 : 1) };
     }
     return standing && tripCounted(next) ? advance(next, nowMs) : next;
@@ -177,11 +183,17 @@ export function stepRoutine(rs, obs, nowMs, rng) {
     const bedNos = next.bedNos + 1;
     if (bedNos >= MAX_BED_NOS && nowMs - bedNoSinceMs >= BED_NO_SPAN_MS) return giveUp(next, nowMs, rng);
     // They have to go back to the bed before it is checked again, so standing still never adds up to the skip.
-    next = { ...next, bedNos, bedNoSinceMs, leftDesk: false };
+    next = { ...next, bedNos, bedNoSinceMs, leftDesk: false, bedVisited: false };
   }
 
   const turned = standing && isTurned(person, next.baseline, aspect);
+  // Standing at the bed and then clear of it is a visit without leaving the picture. Where the desk spot lies inside the
+  // bed outline the user is never clear of it, so there only leaving the picture counts.
+  const atBed = standing && Boolean(bed) && hipsInBed(person, bed);
+  const bedVisited = next.bedVisited || atBed;
+  const backFromBed = standing && !atBed && bedVisited;
   const atDeskAfterLeaving = standing && !turned && next.leftDesk;
   if (rs.wantsBedCheck && bedMade === true && atDeskAfterLeaving) return advance(next, nowMs);
-  return { ...next, leftDesk: next.leftDesk || turned, wantsBedCheck: atDeskAfterLeaving };
+  // Turning around can be going to a bed in view, but once the bed was judged not made, turning on the spot is no visit.
+  return { ...next, bedVisited, leftDesk: next.leftDesk || backFromBed || (turned && next.bedNos === 0), wantsBedCheck: atDeskAfterLeaving };
 }

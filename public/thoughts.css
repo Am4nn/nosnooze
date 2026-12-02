@@ -1,0 +1,28 @@
+/* Thoughts: one 720px column for a comfortable line length; the title and add row stay put while long lists scroll. */
+.thoughts { display: flex; flex-direction: column; height: 100%; padding: 36px 48px 0; }
+.thead { flex: none; width: 720px; }
+.addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 26px; }
+.addfield { position: relative; }
+.addfield .fld { width: 100%; padding-right: 84px; }
+.addfield .cnt { position: absolute; top: 0; right: 12px; display: flex; align-items: center; height: 40px; color: var(--dim); font-size: 13px; font-weight: 700; pointer-events: none; }
+.addfield .cnt.over { color: var(--red); }
+.msg { display: flex; align-items: center; gap: 6px; min-height: 22px; margin-top: 4px; color: var(--red); font-size: 14px; font-weight: 700; }
+.msg svg.i { font-size: 14px; stroke-width: 3; }
+
+/* Room for hover fills on both sides and for the scrollbar, outside the 720px column. */
+.tlist { flex: 1; min-height: 0; width: 752px; margin-left: -12px; padding: 0 12px 32px; overflow-y: auto; scrollbar-gutter: stable; }
+.tlist > .gl:first-child { margin-top: 12px; }
+.hidn { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.hidn svg.i { font-size: 16px; }
+.hidn .lnk { margin-left: 2px; }
+.hidn.none .lnk { opacity: .4; }
+.hidn b { display: inline-block; }
+
+.th { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; margin: 6px -12px 0; padding: 10px 12px; border-radius: 4px; transition: background-color .15s; }
+.th:hover, .th:focus-within { background: var(--panel); }
+.th .q { color: var(--chalk); font-size: 17px; font-weight: 650; line-height: 1.4; }
+.th .s { margin-top: 3px; color: var(--chalk-2); font-size: 13px; font-weight: 700; }
+.th .act { opacity: 0; transition: opacity .15s, box-shadow .15s; }
+.th:hover .act, .th:focus-within .act { opacity: 1; }
+.lines .empty, .tlist > .empty { padding: 10px 0; color: var(--dim); font-size: 15px; font-weight: 650; }
+.tlist > .empty.err { color: var(--red); }

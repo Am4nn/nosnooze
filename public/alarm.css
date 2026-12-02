@@ -160,6 +160,10 @@ svg.fig.cup .cup { opacity: 1; }
 
 .label { position: absolute; left: 28px; top: 24px; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; background: var(--ground); font-size: 24px; font-weight: 750; color: var(--chalk-2); white-space: nowrap; }
 .label i { width: 14px; height: 14px; background: var(--chalk-2); }
+/* On top of every view, so a rehearsal never passes for a real morning. */
+.rtag { top: auto; left: auto; right: 28px; bottom: 176px; z-index: 4; }
+.rtag[hidden] { display: none; }
+.stage.full-on .rtag { right: 64px; bottom: 44px; }
 .tbox { position: absolute; top: 0; right: 0; z-index: 2; padding: 16px 18px 12px; background: var(--ground); opacity: 0; transition: opacity .3s; }
 .tbox.on { opacity: 1; }
 .tbox svg.fig { display: block; width: 120px; height: 140px; color: var(--chalk); }

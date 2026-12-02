@@ -86,3 +86,9 @@ test('the live GET /api/checks still returns every row with corrupt settings, ar
   assert.equal(json.find((c) => c.id === 'nextAlarm').ok, false);
   assert.equal(json.find((c) => c.id === 'vision').ok, false);
 });
+
+test('GET /api/lamp/ports lists the serial ports the helper finds', async () => {
+  const listing = (listPorts) => createRoutes({ current: () => null }, {}, {}, undefined, { system: { listPorts } }).get('GET /api/lamp/ports')();
+  assert.deepEqual(await listing(async () => ['COM3', 'COM10']), { status: 200, json: { ports: ['COM3', 'COM10'] } });
+  assert.deepEqual(await listing(async () => { throw new Error('helper missing'); }), { status: 502, json: { error: 'helper missing' } });
+});

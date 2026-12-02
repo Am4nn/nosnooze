@@ -31,7 +31,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 `npm run check` runs the tests (`node --test`) and knip.
 
 - `server/`: HTTP API, alarm state, scheduling, Windows integration
-- `public/`: alarm, Settings, Test tonight and Camera setup pages; `public/js/logic/` holds the pure routine and pose logic
+- `public/`: the alarm page and the app window (`app.html`: Settings, Test tonight, Camera setup and Thoughts, one module each in `public/js/pages/`); `public/js/logic/` holds the pure routine, pose and schedule logic
 - `windows/`: launcher, helper, scheduled-task templates, setup script
 - `content/`: starter library of daily thoughts
 - `tools/`: vendoring and vision benchmarks

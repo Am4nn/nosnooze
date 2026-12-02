@@ -72,7 +72,7 @@ const putSettings = (body, overrides = {}) =>
   });
 
 test('every response carries the exact CSP', async () => {
-  for (const path of ['/api/settings', '/settings.html', '/nope']) {
+  for (const path of ['/api/settings', '/app.html', '/nope']) {
     assert.equal((await request('GET', path)).headers['content-security-policy'], CSP, path);
   }
   assert.equal((await putSettings(defaultSettings(), { Origin: 'http://evil.test' })).headers['content-security-policy'], CSP);
@@ -87,7 +87,7 @@ test('rejects a foreign Host', async () => {
 });
 
 test('refuses a foreign Host on every request, reads and files too', async () => {
-  for (const path of ['/api/settings', '/api/stop-phrase', '/settings.html']) {
+  for (const path of ['/api/settings', '/api/stop-phrase', '/app.html']) {
     assert.equal((await request('GET', path, { headers: { Host: 'attacker.test:4748' } })).status, 403, path);
   }
   assert.equal((await request('GET', '/api/settings', { headers: { Host: `localhost:${port}` } })).status, 200);
@@ -139,7 +139,7 @@ test('next alarm is an ISO time', async () => {
 });
 
 test('serves public files', async () => {
-  const res = await request('GET', '/settings.html');
+  const res = await request('GET', '/app.html');
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /text\/html/);
 });
@@ -218,6 +218,13 @@ test('the page heartbeat is recorded', async () => {
   assert.equal(lifetime.beats, before + 1);
 });
 
+test('a page asked for by the tray reaches the open app window once, with its next heartbeat', async () => {
+  assert.equal((await post('/api/ui/route', { route: 'test' })).status, 200);
+  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: 'test', notice: null });
+  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: null, notice: null });
+  for (const body of [{ route: 'alarm' }, { route: '../x' }, {}, undefined]) assert.equal((await post('/api/ui/route', body)).status, 400, JSON.stringify(body));
+});
+
 test('quit exits at once when no alarm is pending', async () => {
   const before = lifetime.exits;
   assert.equal((await post('/api/quit', {})).status, 200);
@@ -237,7 +244,7 @@ test('quit during a ringing alarm needs the stop phrase and stops the alarm firs
 
 test('quit with a re-check pending needs the stop phrase', async () => {
   await alarm.start('morning');
-  await post('/api/alarm/pass', {});
+  assert.equal((await post('/api/alarm/pass', { startedAt: alarm.current().startedAt })).status, 200);
   const before = lifetime.exits;
   assert.equal((await post('/api/quit', {})).status, 400);
   assert.equal((await post('/api/quit', { phrase: 'i am awake and i choose to stop this alarm' })).status, 200);
@@ -300,9 +307,24 @@ test('only their own thoughts can be deleted', async () => {
   assert.ok(listed.some((t) => t.id === library.id));
 });
 
+test('a built-in thought can be hidden and restored, and only a built-in one', async () => {
+  const builtIn = (await getJson('/api/thoughts')).find((t) => !t.own);
+  const hiddenOf = async (id) => (await getJson('/api/thoughts')).find((t) => t.id === id).hidden;
+  assert.equal(await hiddenOf(builtIn.id), false);
+  assert.equal((await post(`/api/thoughts/${builtIn.id}/hide`, {})).status, 200);
+  assert.equal(await hiddenOf(builtIn.id), true);
+  assert.equal((await post(`/api/thoughts/${builtIn.id}/restore`, {})).status, 200);
+  assert.equal(await hiddenOf(builtIn.id), false);
+  const mine = JSON.parse((await post('/api/thoughts', { text: 'Not one to hide.' })).text);
+  for (const id of [mine.id, 'no-such-line']) assert.equal((await post(`/api/thoughts/${id}/hide`, {})).status, 404, id);
+  const foreign = await request('POST', `/api/thoughts/${builtIn.id}/hide`, { headers: { ...sameOriginHeaders(), Origin: 'http://evil.test' }, body: '{}' });
+  assert.equal(foreign.status, 403);
+  assert.equal(await hiddenOf(builtIn.id), false);
+});
+
 test('the last Test tonight results are stored with their time and read back', async () => {
   assert.equal(await getJson('/api/checks/last'), null);
-  const results = [{ id: 'songs', state: 'pass' }, { id: 'sound', state: 'fail' }, { id: 'sleep', state: 'todo' }];
+  const results = [{ id: 'songs', state: 'pass', detail: '5 songs' }, { id: 'sound', state: 'fail', detail: 'Not heard' }, { id: 'sleep', state: 'todo' }];
   assert.equal((await putLast({ results })).status, 200);
   const last = await getJson('/api/checks/last');
   assert.deepEqual(last.results, results);
@@ -310,6 +332,40 @@ test('the last Test tonight results are stored with their time and read back', a
 });
 
 test('stored Test tonight results must be a short list of known states', async () => {
-  const bad = [{}, { results: 'x' }, { results: [{ id: 'songs', state: 'great' }] }, { results: [{ id: 5, state: 'pass' }] }, { results: Array(41).fill({ id: 'a', state: 'pass' }) }];
+  const bad = [{}, { results: 'x' }, { results: [{ id: 'songs', state: 'great' }] }, { results: [{ id: 5, state: 'pass' }] }, { results: Array(41).fill({ id: 'a', state: 'pass' }) },
+    { results: [{ id: 'songs', state: 'pass', detail: 5 }] }];
   for (const body of bad) assert.equal((await putLast(body)).status, 400, JSON.stringify(body).slice(0, 60));
+});
+
+test('a long result line is cut to 200 characters rather than losing the whole run', async () => {
+  const res = await putLast({ results: [{ id: 'volume', state: 'fail', detail: 'y'.repeat(250) }, { id: 'songs', state: 'pass', detail: '5 songs' }] });
+  assert.equal(res.status, 200);
+  const last = await getJson('/api/checks/last');
+  assert.equal(last.results[0].detail, 'y'.repeat(200));
+  assert.equal(last.results[1].detail, '5 songs');
+});
+
+test('a pass names its session, so a page left over from another one cannot pass this one', async () => {
+  await alarm.stop(STOP_PHRASE);
+  await alarm.start('morning');
+  for (const body of [{}, { startedAt: '2026-12-03T06:00:00.000Z' }]) {
+    assert.equal((await post('/api/alarm/pass', body)).status, 409, JSON.stringify(body));
+  }
+  assert.equal(alarm.current().phase, 'ringing');
+  const passed = await post('/api/alarm/pass', { startedAt: alarm.current().startedAt });
+  assert.equal(JSON.parse(passed.text).phase, 'passed');
+  await alarm.stop(STOP_PHRASE);
+});
+
+test('Esc ends only the rehearsal the page belongs to; a real alarm keeps its stop phrase', async () => {
+  await alarm.start('morning');
+  assert.equal((await post('/api/alarm/rehearse/end', { startedAt: alarm.current().startedAt })).status, 409);
+  await alarm.stop(STOP_PHRASE);
+  await alarm.start('rehearsal', { ringsAt: new Date(Date.now() + 10_000).toISOString() });
+  assert.equal((await post('/api/alarm/rehearse/end', { startedAt: '2026-12-03T06:00:00.000Z' })).status, 409);
+  const ended = await post('/api/alarm/rehearse/end', { startedAt: alarm.current().startedAt });
+  assert.equal(ended.status, 200);
+  assert.equal(JSON.parse(ended.text).phase, 'stopped');
+  const foreign = await request('POST', '/api/alarm/rehearse/end', { headers: { Host: `127.0.0.1:${port}`, Origin: 'http://evil.test', 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(foreign.status, 403);
 });

@@ -1,0 +1,61 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { pageContext, request } from '../public/js/app-window.js';
+import { restoreDraft } from '../public/js/settings-draft.js';
+import { fixFor } from '../public/js/check-rows.js';
+
+const realFetch = globalThis.fetch;
+afterEach(() => (globalThis.fetch = realFetch));
+
+test('a page acts through the shell only while it is shown; once left, its handle does nothing', async () => {
+  const calls = [];
+  const shell = {
+    api: async (path) => (calls.push(['api', path]), 'response'),
+    navigate: (hash) => calls.push(['navigate', hash]),
+    setCameraState: (state) => calls.push(['camera', state]),
+    toast: (text) => calls.push(['toast', text]),
+    setFixCount: (count) => calls.push(['fixes', count]),
+  };
+  const page = pageContext(shell);
+  assert.equal(await page.ctx.api('/api/x'), 'response');
+  page.ctx.setCameraState('on');
+  page.close();
+  page.ctx.setCameraState('off');
+  page.ctx.navigate('#/test');
+  page.ctx.toast('late');
+  page.ctx.setFixCount(3);
+  await assert.rejects(page.ctx.api('/api/y'));
+  assert.deepEqual(calls, [['api', '/api/x'], ['camera', 'on']]);
+});
+
+test('requests carry JSON, and only a plain object body is encoded', async () => {
+  const sent = [];
+  globalThis.fetch = async (path, options) => sent.push([path, options.headers['Content-Type'], options.body]);
+  const blob = new Blob(['raw']);
+  await request('/a', { method: 'PUT', body: { on: true } });
+  await request('/b', { method: 'PUT', body: '{"text":"as is"}' });
+  await request('/c', { method: 'PUT', body: blob });
+  await request('/d');
+  assert.deepEqual(sent.map(([path, type, body]) => [path, type, body]), [
+    ['/a', 'application/json', '{"on":true}'],
+    ['/b', 'application/json', '{"text":"as is"}'],
+    ['/c', 'application/json', blob],
+    ['/d', 'application/json', undefined],
+  ]);
+});
+
+test('unsaved Settings come back after a page change only while the saved settings are the ones they were made against', () => {
+  const saved = { weekdays: { mon: '06:30' }, reminderTime: '23:30' };
+  const draft = { weekdays: { mon: '07:00' }, reminderTime: '23:30' };
+  assert.deepEqual(restoreDraft({ saved, draft }, { ...saved }), { draft, stale: false });
+  assert.deepEqual(restoreDraft({ saved, draft }, { ...saved, reminderTime: '22:00' }), { draft: null, stale: true });
+  assert.deepEqual(restoreDraft(null, saved), { draft: null, stale: false });
+});
+
+test('a failed check suggests the fix for the problem it found', () => {
+  assert.equal(fixFor('volume', 'Speakers (Realtek) is muted'), 'Unmute it, then retest.');
+  assert.equal(fixFor('volume', 'Speakers (Realtek) is at 0%'), 'Turn it up, then retest.');
+  assert.equal(fixFor('volume', 'no audio device'), 'Turn the speakers on and check they are the default device, then retest.');
+  assert.equal(fixFor('songs', 'No mp3 in the songs folder'), 'Put mp3 files in the songs folder, then retest.');
+  assert.equal(fixFor('wakeTimers', String.raw`Run windows\setup.ps1 as admin`), undefined);
+});

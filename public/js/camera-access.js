@@ -19,17 +19,19 @@ export async function findCamera(match) {
   return pickCamera(devices, match);
 }
 
-// A model that arrives after the timeout is closed at once, so a slow load never leaves one running.
+// A model that arrives after the timeout is closed at once, so a slow load never leaves one running. A slow load and a
+// failed one need different fixes, so a slow one is named as such.
 export async function loadPerception(video, timeoutMs) {
   const { createPerception } = await import('./perception.js');
   const loading = createPerception(video);
   let timer;
-  const timeout = new Promise((resolve, reject) => (timer = setTimeout(() => reject(new Error('timed out')), timeoutMs)));
+  const slow = Object.assign(new Error('The pose model took too long to load'), { name: 'TimeoutError' });
+  const timeout = new Promise((resolve, reject) => (timer = setTimeout(() => reject(slow), timeoutMs)));
   try {
     return await Promise.race([loading, timeout]);
-  } catch {
+  } catch (error) {
     loading.then((late) => late.close(), () => {});
-    throw new Error('The pose model did not load');
+    throw error === slow ? slow : new Error('The pose model did not load');
   } finally {
     clearTimeout(timer);
   }

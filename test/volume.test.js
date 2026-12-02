@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextVolume, START_VOLUME } from '../public/js/logic/volume.js';
+import { nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from '../public/js/logic/volume.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -20,4 +20,45 @@ test('standing brings it back down to 40% within 2 s, never lower', () => {
   near(ramp(1, true, 1000), 0.7);
   near(ramp(1, true, 5000), 0.4);
   near(nextVolume(0.3, true, 1000), 0.3);
+});
+
+test('a page opened again mid-alarm starts where the rise would be by now, full once it has rung a minute', () => {
+  near(ringingVolume(0), 0.4);
+  near(ringingVolume(30_000), 0.7);
+  near(ringingVolume(60_000), 1);
+  near(ringingVolume(20 * 60_000), 1);
+  near(ringingVolume(-5000), 0.4);
+});
+
+const MIN = 60_000;
+const NOBODY = { since: null, flipAt: null };
+const watch = (absence, away, from, to, every = 1000) => {
+  for (let t = from; t <= to; t += every) absence = trackAbsence(absence, away, t);
+  return absence;
+};
+
+test('the song drops low after 45 minutes with nobody seen, and never stops', () => {
+  const empty = watch(NOBODY, true, 0, 45 * MIN);
+  assert.equal(roomQuiet(empty, 45 * MIN), true);
+  assert.equal(roomQuiet(empty, 45 * MIN - 1), false);
+  near(QUIET_VOLUME, 0.15);
+});
+
+test('a ghost or a dropped frame changes nothing: empty and seen each have to last 2 s', () => {
+  let absence = watch(NOBODY, true, 0, 30 * MIN);
+  absence = trackAbsence(absence, false, 30 * MIN + 500);
+  absence = watch(absence, true, 30 * MIN + 1000, 45 * MIN);
+  assert.equal(roomQuiet(absence, 45 * MIN), true);
+  absence = watch(absence, false, 45 * MIN + 1000, 45 * MIN + 2500, 500);
+  assert.equal(roomQuiet(absence, 45 * MIN + 2500), true);
+  absence = trackAbsence(absence, false, 45 * MIN + 3000);
+  assert.equal(roomQuiet(absence, 45 * MIN + 3000), false);
+});
+
+test('once they are seen the 45 minutes start over', () => {
+  let absence = watch(NOBODY, true, 0, 44 * MIN);
+  absence = watch(absence, false, 44 * MIN + 1000, 44 * MIN + 5000);
+  absence = watch(absence, true, 44 * MIN + 6000, 50 * MIN);
+  assert.equal(roomQuiet(absence, 50 * MIN), false);
+  assert.equal(roomQuiet(absence, 89 * MIN + 6000), true);
 });

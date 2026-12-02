@@ -10,6 +10,11 @@ const helper = join(root, 'windows', 'nosnooze-helper.exe');
 const launcher = join(root, 'windows', 'NoSnooze.exe');
 const ORIGIN = 'http://127.0.0.1:4748';
 const ALARM_URL = `${ORIGIN}/alarm.html`;
+const APP_URL = `${ORIGIN}/app.html#/settings`;
+// The same size the launcher opens it at: Windows counts invisible borders and the title bar, which leaves the 1100×768 page area.
+const APP_WINDOW_SIZE = '1116,807';
+// From the Windows folder, so an explorer.exe placed earlier on the path is never the one started.
+const explorer = () => join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'explorer.exe');
 // Hearing-safety cap for the alarm sound.
 const ALARM_VOLUME = '0.8';
 
@@ -108,17 +113,23 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
       } else await deleteTask('Remind');
     },
     prepareAudio: () => run(helper, ['volume', 'set', ALARM_VOLUME]),
-    // The alarm has its own profile because a profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on it (such as the test page) is closed first.
+    // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
+    // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first.
     openAlarmPage: async () => {
       const profile = alarmProfile();
       // Failing to tidy up must not stop the alarm from opening.
       await closeChromeOnProfile(profile).catch(() => {});
       return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--kiosk', '--autoplay-policy=no-user-gesture-required', ALARM_URL], { detached: true }));
     },
-    // Test tonight and Camera setup share the alarm's profile, so the camera grant they store is the one the morning uses.
-    // Nothing is closed: a Chrome already running on that profile just gets one more window.
-    openPage: (path) => spawned(start(chromePath(), [`--user-data-dir=${alarmProfile()}`, `--app=${ORIGIN}${path}`, '--window-size=1100,800', '--autoplay-policy=no-user-gesture-required'], { detached: true })),
     readVolume: async () => (await run(helper, ['volume', 'get'])).stdout,
+    listPorts: async () => (await run(helper, ['ports'])).stdout.split(/\r?\n/).filter(Boolean),
+    openFolder: (dir) => spawned(start(explorer(), [dir], { detached: true })),
+    // After practice or an early check-in the alarm screen gives way to the app window, opened fresh so it is never a kiosk.
+    openApp: async () => {
+      const profile = alarmProfile();
+      await closeChromeOnProfile(profile).catch(() => {});
+      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, `--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`, '--autoplay-policy=no-user-gesture-required'], { detached: true }));
+    },
     // The wake test only shows a notification, so it can never start the alarm. Sleeping runs detached because the helper blocks until the laptop wakes.
     sleepTest: async () => {
       await deleteTask('SleepTest');

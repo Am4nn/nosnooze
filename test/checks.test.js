@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { liveChecks, runChecks } from '../server/checks.js';
+import { boxPolygon } from '../public/js/logic/room.js';
 import { defaultSettings } from '../server/schedule.js';
 
 const NOW = new Date(2026, 11, 2, 22, 0);
 const ALARM = new Date(2026, 11, 3, 6, 30);
 
 const powercfg = (ac) => `  Power Setting GUID: 1234\n    Current AC Power Setting Index: 0x${ac.toString(16).padStart(8, '0')}\n    Current DC Power Setting Index: 0x00000000\n`;
-const DOOR = { x: 0.45, y: 0.2, w: 0.1, h: 0.4 };
-const MAPPED = { bed: { x: 0.1, y: 0.5, w: 0.4, h: 0.3 }, doors: [{ x: 0.05, y: 0.2, w: 0.1, h: 0.4 }, DOOR], washroom: 1, moved: false, source: 'auto', updatedAt: null };
+const DOOR = { points: boxPolygon({ x: 0.45, y: 0.2, w: 0.1, h: 0.4 }), name: 'Other' };
+const MAPPED = { bed: boxPolygon({ x: 0.1, y: 0.5, w: 0.4, h: 0.3 }), doors: [{ points: boxPolygon({ x: 0.05, y: 0.2, w: 0.1, h: 0.4 }), name: 'Balcony' }, DOOR], washroom: 1, moved: false, source: 'auto', updatedAt: null };
 const ringXml = (start, wake = true, enabled = true) => `<Task><Triggers><TimeTrigger><StartBoundary>${start}</StartBoundary><Enabled>${enabled}</Enabled></TimeTrigger></Triggers><Settings><WakeToRun>${wake}</WakeToRun></Settings></Task>`;
 
 function deps(overrides = {}) {
@@ -42,6 +43,8 @@ test('a healthy setup passes every check, in order, with the lamp skipped', asyn
   assert.deepEqual(results.map((c) => c.id), ['nextAlarm', 'ringTask', 'wakeTimers', 'signIn', 'lid', 'songs', 'volume', 'vision', 'room', 'lamp']);
   assert.ok(results.every((c) => c.ok), JSON.stringify(results));
   assert.match(byId(results, 'lamp').detail, /no lamp/i);
+  // The page shows the time itself, as a human date; a locale-formatted stamp here would contradict it.
+  assert.equal(byId(results, 'nextAlarm').detail, 'Armed, within the next 7 days');
 });
 
 test('sign-in required after wake (CONSOLELOCK 0x00000001) fails with the setup hint', async () => {

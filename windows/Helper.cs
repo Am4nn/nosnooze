@@ -84,7 +84,8 @@ static class Helper
             if (args.Length == 1 && args[0] == "sleep") return Sleep();
             if (args.Length == 3 && args[0] == "notify") return Notify(args[1], args[2]);
             if (args.Length == 3 && args[0] == "relay" && (args[2] == "on" || args[2] == "off")) return Relay(args[1], args[2] == "on");
-            Fail("usage: volume set <0..1> | volume get | keepawake | display | sleep | notify <title> <text> | relay <COMx> on|off");
+            if (args.Length == 1 && args[0] == "ports") return Ports();
+            Fail("usage: volume set <0..1> | volume get | keepawake | display | sleep | notify <title> <text> | relay <COMx> on|off | ports");
         }
         catch (Exception error)
         {
@@ -181,6 +182,12 @@ static class Helper
             Application.Run();
             icon.Visible = false;
         }
+        return 0;
+    }
+
+    static int Ports()
+    {
+        foreach (string port in SerialPort.GetPortNames()) Console.WriteLine(port);
         return 0;
     }
 

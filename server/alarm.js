@@ -1,4 +1,4 @@
-import { isActive } from '../public/js/logic/active.js';
+import { isActive, isRehearsal } from '../public/js/logic/active.js';
 import { dueRecheck, reduce, startSession } from './session.js';
 
 export const STOP_PHRASE = 'i am awake and i choose to stop this alarm';
@@ -16,13 +16,16 @@ export class AlarmController {
   #session;
   // When the page must next be heard from, or it counts as lost.
   #pageDueAt = null;
+  // Told of each change a pass, stop, Esc or give-up makes, so the app window can follow how the session ended.
+  #onChange;
 
-  // The vision model only checks the bed, which only the morning asks for, so only a ringing morning keeps it loaded.
-  constructor({ system, store, clock, vision }) {
+  // The vision model only checks the bed, which the re-check never asks for, so only a ringing morning routine keeps it loaded.
+  constructor({ system, store, clock, vision, onChange = () => {} }) {
     this.#system = system;
     this.#vision = vision;
     this.#store = store;
     this.#clock = clock;
+    this.#onChange = onChange;
     this.#session = store.readSafely('session', null);
     // A restart drops the sleep block and the loaded model, so a session still in progress has to claim them again.
     if (isActive(this.#session)) this.#system.keepAwake(true);
@@ -34,11 +37,12 @@ export class AlarmController {
     return this.#session;
   }
 
-  async start(kind) {
+  async start(kind, details) {
     // A session left over from while the laptop was off is settled first, so a stale re-check cannot take this start's place.
+    // A rehearsal gives way, so practice can never take the place of the real alarm.
     this.#apply({ type: 'tick' });
-    if (this.#session?.phase === 'ringing') return this.#session;
-    this.#save(startSession(kind, this.#clock.now()));
+    if (this.#session?.phase === 'ringing' && !isRehearsal(this.#session)) return this.#session;
+    this.#save(startSession(kind, this.#clock.now(), details));
     // Counted as alive from here, so a tick during the slow steps below does not open a second page.
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
     this.#system.keepAwake(true);
@@ -65,10 +69,17 @@ export class AlarmController {
     return this.#apply({ type: 'stop' });
   }
 
+  // Practice ends with Esc, no phrase. Only the session the page names can end, so a page left over from a rehearsal
+  // cannot end the morning that took its place.
+  async endRehearsal(startedAt) {
+    if (!isRehearsal(this.#session) || this.#session.startedAt !== startedAt) throw new Error('Only a rehearsal ends with Esc; this alarm needs the stop phrase.');
+    return this.#apply({ type: 'stop' });
+  }
+
   async tick() {
     const now = this.#clock.now();
     if (!this.#session) return;
-    if (dueRecheck(this.#session, now)) return void (await this.start('recheck'));
+    if (dueRecheck(this.#session, now)) return void (await this.start('recheck', isRehearsal(this.#session) ? { rehearsal: true } : undefined));
     this.#apply({ type: 'tick' });
     if (this.#session.phase !== 'ringing') return;
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.
@@ -88,6 +99,7 @@ export class AlarmController {
       this.#system.keepDisplayOn(false);
     }
     if (isActive(before) && !isActive(after)) this.#system.keepAwake(false);
+    this.#onChange(before, after);
     return after;
   }
 
@@ -114,7 +126,7 @@ export class AlarmController {
   }
 
   #ringingMorning() {
-    return this.#session?.kind === 'morning' && this.#session.phase === 'ringing';
+    return this.#session?.phase === 'ringing' && this.#session.kind !== 'recheck';
   }
 
   #save(session) {

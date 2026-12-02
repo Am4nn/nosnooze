@@ -1,6 +1,6 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -65,4 +65,23 @@ test('nothing outside the songs folder is ever served', async (t) => {
     t.diagnostic('symlinks need extra rights here; checked without one');
   }
   for (let i = 0; i < 20; i++) assert.equal((await song(`/api/song?file=..%2Foutside.mp3&i=${i}`)).text, 'inside');
+});
+
+test('the song count takes mp3 files only, and a missing folder has none', async () => {
+  const count = async () => (await (await fetch(`${base}/api/songs`)).json()).count;
+  assert.equal(await count(), 0);
+  mkdirSync(join(songs, 'nested.mp3'), { recursive: true });
+  writeFileSync(join(songs, 'a.mp3'), 'a');
+  writeFileSync(join(songs, 'B.MP3'), 'b');
+  writeFileSync(join(songs, 'notes.txt'), 'not a song');
+  assert.equal(await count(), 2);
+});
+
+test('the songs folder is created if missing, then opened', async () => {
+  const opened = [];
+  const routes = createRoutes({ current: () => null }, {}, {}, undefined, { system: { openFolder: async (dir) => opened.push([dir, existsSync(dir)]) } });
+  assert.deepEqual(await routes.get('POST /api/songs/open')({}, {}), { status: 200, json: {} });
+  assert.deepEqual(opened, [[songs, true]]);
+  const failing = createRoutes({ current: () => null }, {}, {}, undefined, { system: { openFolder: async () => { throw new Error('spawn ENOENT'); } } });
+  assert.deepEqual(await failing.get('POST /api/songs/open')({}, {}), { status: 502, json: { error: 'spawn ENOENT' } });
 });

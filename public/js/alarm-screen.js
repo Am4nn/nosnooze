@@ -1,7 +1,9 @@
 // What the alarm screen shows for a moment of the alarm: pure, so every state can be checked without a browser.
 import { darkness } from './camera-readings.js';
+import { humanDate } from './clock.js';
+import { isRehearsal } from './logic/active.js';
 import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
-import { FULL_VOLUME } from './logic/volume.js';
+import { FULL_VOLUME, QUIET_VOLUME, roomQuiet } from './logic/volume.js';
 
 const THOUGHT_PROGRESS_MS = 14_000;
 const BAND_MS = 2000;
@@ -12,6 +14,7 @@ const SETTLE_MS = 1000;
 const MINUTE = 60_000;
 // The server gives a re-check up after this long.
 const RECHECK_GIVE_UP_MS = 10 * MINUTE;
+const LABELLED_WAIT_MS = 10 * MINUTE;
 export const KNEES = [25, 26];
 
 const MOVES = { armsOut: 'Arms out', handsOnHips: 'Hands on hips', handsOnHead: 'Hands on head', turnLeft: 'Turn left', turnRight: 'Turn right', stepBack: 'Step back' };
@@ -22,7 +25,14 @@ const TASKS = {
 };
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
+const QUIET_LINE = "Quiet while nobody's here";
 export const ENDED = ['done', 'ended'];
+// Every kind but the re-check runs the morning: the ring, the thought and the whole routine.
+const runsMorning = (session) => Boolean(session) && session.kind !== 'recheck';
+// A rehearsal rings once its countdown is over; every other session rings as it starts.
+export const ringTime = (session) => Date.parse(session.ringsAt ?? session.startedAt);
+// Only a session with a countdown counts down, so a real morning rings at once even if the clock has jumped.
+export const countdownLeft = (session, wallMs) => (session.ringsAt ? Math.max(0, Date.parse(session.ringsAt) - wallMs) : 0);
 
 const describe = (step) => (step.type === 'prompt' ? { name: MOVES[step.id], pose: step.id, command: MOVES[step.id], sub: 'Match the target and hold.' } : TASKS[step.type]);
 
@@ -33,8 +43,9 @@ const mmss = (ms) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-function songState(alarm) {
-  if (ENDED.includes(alarm.stage)) return { level: 0, mode: 'off' };
+function songState(alarm, now) {
+  if (ENDED.includes(alarm.stage) || alarm.stage === 'countdown') return { level: 0, mode: 'off' };
+  if (roomQuiet(alarm.absence, now)) return { level: QUIET_VOLUME, mode: 'quiet' };
   if (alarm.level >= FULL_VOLUME) return { level: alarm.level, mode: 'max' };
   const rising = alarm.stage !== 'thought' && alarm.obs?.state !== 'standing';
   return { level: alarm.level, mode: rising ? 'rising' : 'steady' };
@@ -43,7 +54,8 @@ function songState(alarm) {
 function volumeMeter(alarm, song) {
   const max = song.mode === 'max';
   const rising = alarm.stage === 'typing' ? 'Louder until it matches' : 'Louder until you stand';
-  return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label: max ? 'Full volume' : rising, red: max };
+  const label = song.mode === 'quiet' ? QUIET_LINE : max ? 'Full volume' : rising;
+  return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label, red: max };
 }
 
 const isDark = (alarm, now) => alarm.camera !== 'off' && darkness(alarm.darkSince, now) !== 'lit';
@@ -101,7 +113,7 @@ function routineScreen(alarm, now, song) {
   if (step.type === 'drink') return { ...screen, target: 'drink', meter: holdMeter(rs.heldMs, DRINK_MS, 'Drinking') };
   if (step.type === 'makeBed') {
     if (alarm.bed.pending) return { ...screen, command: ['Checking the bed', ''], sub: 'Stay at the desk.', meter: { kind: 'work', label: 'Looking at the bed' } };
-    return alarm.bed.notMade ? { ...screen, sub: 'Not made yet. Fix it and come back.' } : screen;
+    return alarm.bed.notMade ? { ...screen, command: ['Fix the bed', ''], sub: 'Walk over to it, then come back.' } : screen;
   }
   if (rs.awaySinceMs !== null) {
     const away = now - rs.awaySinceMs;
@@ -114,11 +126,16 @@ function routineScreen(alarm, now, song) {
   return screen;
 }
 
-// While the pass is still on its way the session reads ringing, but the screen already says done.
+// While the pass is still on its way the session reads ringing, but the screen already says done. A stop or give-up
+// after the pass is how the session ended, so it reads before the pass does.
 function endedScreen(alarm, wallMs) {
   const session = alarm.session;
-  const next = alarm.nextAt ? `Next alarm ${new Date(alarm.nextAt).toLocaleDateString([], { weekday: 'short' })} ${hhmm(alarm.nextAt)}.` : alarm.nextAt === null ? 'No alarm is set.' : '';
+  const next = alarm.nextAt ? `Next alarm ${humanDate(new Date(alarm.nextAt))}.` : alarm.nextAt === null ? 'No alarm is set.' : '';
   const finished = { meter: NO_METER, phase: ['Finished', ''] };
+  if (session?.phase === 'stopped') {
+    return isRehearsal(session) ? { ...finished, command: ['Rehearsal over', 'c'], sub: 'Your real alarm is unchanged.' } : { ...finished, command: ['Stopped', 'c'], sub: 'Stopped with the stop phrase.' };
+  }
+  if (session?.phase === 'gaveUp') return { ...finished, command: ['Re-check over', 'c'], sub: 'It stops after 10 minutes.' };
   if (alarm.stage === 'done' || session?.phase === 'passed') {
     if (session.kind === 'recheck') return { ...finished, command: ['All done', 'c'], sub: next };
     const waiting = { command: ['Done', 'c'], sub: "You're up.", meter: NO_METER, phase: ['Waiting', 'amber'] };
@@ -127,15 +144,13 @@ function endedScreen(alarm, wallMs) {
     const from = Date.parse(session.passedAt);
     return { ...waiting, meter: { kind: 'count', p: Math.min(1, (wallMs - from) / (due - from)), value: mmss(due - wallMs), label: 'Re-check in' } };
   }
-  if (session?.phase === 'stopped') return { ...finished, command: ['Stopped', 'c'], sub: 'Stopped with the stop phrase.' };
-  if (session?.phase === 'gaveUp') return { ...finished, command: ['Re-check over', 'c'], sub: 'It stops after 10 minutes.' };
   return { ...finished, command: ['No alarm', 'c'], sub: next };
 }
 
 function timeline(alarm) {
   const session = alarm.session;
   if (!session) return { origin: alarm.pageOpenedAt, nodes: [], restarts: [], wait: null };
-  const start = Date.parse(session.startedAt);
+  const start = ringTime(session);
   const passed = session.passedAt ? Date.parse(session.passedAt) : null;
   if (session.kind === 'recheck') {
     const node = passed ? { at: start, label: `Passed ${hhmm(passed)}`, kind: '' } : { at: start, label: `Re-check ${hhmm(start)}`, kind: 'now' };
@@ -146,15 +161,17 @@ function timeline(alarm) {
   if (passed) {
     const due = Date.parse(session.recheckDueAt);
     nodes.push({ at: passed, label: `Done ${hhmm(passed)}`, kind: '' }, { at: due, label: `Re-check ${hhmm(due)}`, kind: 'next' });
-    wait = { at: (passed + due) / 2, label: `${Math.round((due - passed) / MINUTE)} min` };
+    // A wait as short as a rehearsal's has no room for its label between the times on the hour-long line.
+    if (due - passed >= LABELLED_WAIT_MS) wait = { at: (passed + due) / 2, label: `${Math.round((due - passed) / MINUTE)} min` };
   }
   return { origin: start, nodes, restarts: alarm.restartTimes, wait };
 }
 
 function stageScreen(alarm, now, wallMs, song) {
-  const morning = alarm.session?.kind === 'morning';
+  const morning = runsMorning(alarm.session);
   const ringing = { phase: morning ? ['Ringing', 'amber'] : ['Re-check', 'yellow'], meter: volumeMeter(alarm, song), target: null };
   switch (alarm.stage) {
+    case 'countdown':
     case 'ring':
     case 'up':
     case 'thought':
@@ -180,13 +197,20 @@ function typedProgress(input, phrase) {
   return { typedWords, wrong: !phrase.startsWith(typed) };
 }
 
+function ringLines(alarm, now, wallMs, song) {
+  if (alarm.stage === 'countdown') return ["Rehearsal · go lie in bed like you're asleep.", `Starts in ${mmss(countdownLeft(alarm.session, wallMs))}`, ''];
+  if (alarm.stage === 'up') return ['Up.', alarm.name ? `Good morning, ${alarm.name}.` : 'Good.', 'c'];
+  if (isDark(alarm, now)) return ['Too dark to see you.', 'Turn a light on.', ''];
+  return [song.mode === 'quiet' ? `${QUIET_LINE}.` : 'You set this.', 'Get up.', ''];
+}
+
 function sourceLine({ work, locator, translator }) {
   return [[work, locator].filter(Boolean).join(', '), translator && `tr. ${translator}`].filter(Boolean).join(' · ');
 }
 
 // `now` is the page's monotonic clock that the routine runs on; `wallMs` is the time of day.
 export function screenModel(alarm, now, wallMs) {
-  const song = songState(alarm);
+  const song = songState(alarm, now);
   const screen = stageScreen(alarm, now, wallMs, song);
   const elapsed = now - alarm.stageAt;
   const thinking = alarm.stage === 'thought';
@@ -194,8 +218,8 @@ export function screenModel(alarm, now, wallMs) {
   const holding = alarm.stage === 'routine' && screen.meter.kind === 'hold';
   return {
     ...screen,
-    full: alarm.session?.kind === 'morning' && ['ring', 'up', 'thought'].includes(alarm.stage) ? (thinking ? 'thought' : 'ring') : null,
-    ring: alarm.stage === 'up' ? ['Up.', alarm.name ? `Good morning, ${alarm.name}.` : 'Good.', 'c'] : isDark(alarm, now) ? ['Too dark to see you.', 'Turn a light on.', ''] : ['You set this.', 'Get up.', ''],
+    full: runsMorning(alarm.session) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
+    ring: ringLines(alarm, now, wallMs, song),
     thought: thinking && alarm.thought && {
       text: alarm.thought.text,
       author: alarm.thought.author ?? '',
@@ -204,6 +228,7 @@ export function screenModel(alarm, now, wallMs) {
       secondsLeft: Math.max(0, Math.ceil((THOUGHT_PROGRESS_MS - elapsed) / 1000)),
     },
     clock: hhmm(wallMs),
+    rehearsal: isRehearsal(alarm.session),
     song,
     lamp: alarm.lamp,
     camera: alarm.camera,

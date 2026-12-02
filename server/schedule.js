@@ -1,8 +1,8 @@
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export { nextAlarm } from '../public/js/logic/next-alarm.js';
+
 const WEEK_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SCAN_DAYS = 8;
 const MAX_NAME_LENGTH = 40;
 // The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
 export const WAKE_LEAD_MS = 2 * 60_000;
@@ -17,24 +17,6 @@ export function defaultSettings() {
     lampPort: null,
     name: '',
   };
-}
-
-function localDateKey(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-export function nextAlarm(settings, now) {
-  for (let offset = 0; offset < SCAN_DAYS; offset++) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-    const overridden = settings.override?.date === localDateKey(day);
-    const time = overridden ? settings.override.time : settings.weekdays[DAYS[day.getDay()]];
-    if (!time) continue;
-    const [hours, minutes] = time.split(':').map(Number);
-    day.setHours(hours, minutes, 0, 0);
-    if (day > now) return day;
-  }
-  return null;
 }
 
 const isTime = (v) => typeof v === 'string' && TIME.test(v);

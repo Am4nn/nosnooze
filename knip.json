@@ -1,5 +1,5 @@
 {
-  "entry": ["test/*.test.js", "public/js/*.js"],
+  "entry": ["test/*.test.js", "public/js/*.js", "public/js/pages/*.js"],
   "project": ["server/**/*.js", "public/js/**/*.js", "test/**/*.js", "tools/**/*.js"],
   "ignoreDependencies": ["@mediapipe/tasks-vision"],
   "ignoreUnresolved": ["^/vendor/"]

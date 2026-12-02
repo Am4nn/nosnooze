@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-arming-'));
 process.env.DATA_DIR = dataDir;
 const store = await import('../server/store.js');
-const { Arming } = await import('../server/arming.js');
+const { Arming, earlyRefusal, rehearsalRefusal } = await import('../server/arming.js');
 const { defaultSettings } = await import('../server/schedule.js');
 
 const MIN = 60_000;
@@ -162,7 +162,7 @@ test('boot after a missed alarm within 2 hours still rings', async () => {
   assert.deepEqual(started, ['morning']);
 });
 
-test('the laptop is kept awake and the vision model warmed from two minutes before the alarm, once', async () => {
+test('from two minutes before the alarm every tick claims keep-awake, and the vision model is warmed once', async () => {
   const arming = build();
   await arming.rearm();
   time = at(ALARM) - 3 * MIN;
@@ -172,7 +172,7 @@ test('the laptop is kept awake and the vision model warmed from two minutes befo
   time = at(ALARM) - 2 * MIN;
   await arming.tick();
   await arming.tick();
-  assert.deepEqual(awake, [true]);
+  assert.deepEqual(awake, [true, true]);
   assert.equal(warmed, 1);
 });
 
@@ -282,4 +282,101 @@ test('an alarm that is stopped while its start is still pending does not ring ag
   assert.deepEqual(started, ['morning']);
   assert.equal(store.read('armed').at, new Date(2026, 11, 4, 6, 30).toISOString());
   assert.equal(synced.at(-1)[0].getTime(), new Date(2026, 11, 4, 6, 30).getTime());
+});
+
+test("I'm up is offered only in the hour before the armed alarm, and only while nothing else runs", () => {
+  const armed = { at: ALARM.toISOString() };
+  const before = (ms) => new Date(at(ALARM) - ms);
+  assert.equal(earlyRefusal(armed, null, before(HOUR)), null);
+  assert.equal(earlyRefusal(armed, { phase: 'stopped' }, before(1000)), null);
+  assert.match(earlyRefusal(armed, null, before(HOUR + 1000)), /hour before/);
+  assert.match(earlyRefusal(armed, null, ALARM), /already due/);
+  assert.match(earlyRefusal(armed, null, new Date(at(ALARM) + MIN)), /already due/);
+  assert.match(earlyRefusal({ at: null }, null, before(MIN)), /No alarm/);
+  assert.match(earlyRefusal(null, null, before(MIN)), /No alarm/);
+  for (const running of [{ phase: 'ringing' }, { phase: 'passed', recheckDueAt: ALARM.toISOString() }]) {
+    assert.match(earlyRefusal(armed, running, before(MIN)), /already running/);
+  }
+});
+
+test('an early check-in that passed was its alarm: the next one is armed and that alarm never rings, even if they stop the wait', async () => {
+  for (const phase of ['passed', 'stopped']) {
+    rmSync(join(dataDir, 'armed.json'), { force: true });
+    started = [];
+    const arming = build();
+    time = at(ALARM) - 8 * HOUR;
+    await arming.rearm();
+    time = at(ALARM) - 20 * MIN;
+    session = { kind: 'early', phase, alarmAt: ALARM.toISOString(), passedAt: new Date(time).toISOString(), recheckDueAt: new Date(time + 30 * MIN).toISOString() };
+    synced = [];
+    await arming.tick();
+    const next = new Date(2026, 11, 4, 6, 30);
+    assert.equal(store.read('armed').at, next.toISOString(), phase);
+    assert.deepEqual(synced, [[next, '23:30']], phase);
+    time = at(ALARM);
+    await arming.tick();
+    assert.deepEqual(started, [], phase);
+  }
+});
+
+test('an early check-in stopped before it passed leaves its alarm to ring', async () => {
+  const arming = build();
+  await arming.rearm();
+  time = at(ALARM) - 20 * MIN;
+  session = { kind: 'early', phase: 'stopped', alarmAt: ALARM.toISOString(), endedAt: new Date(time).toISOString() };
+  await arming.tick();
+  assert.equal(store.read('armed').at, ALARM.toISOString());
+  time = at(ALARM);
+  await arming.tick();
+  assert.deepEqual(started, ['morning']);
+});
+
+test('a session that ends inside the wait lets go of keep-awake, and the next tick claims it again', async () => {
+  const arming = build();
+  await arming.rearm();
+  time = at(ALARM) - 2 * MIN;
+  await arming.tick();
+  // The helper holds one claim for everyone, so the session's release drops the wait's too.
+  session = { kind: 'early', phase: 'stopped' };
+  system.keepAwake(false);
+  time += 5000;
+  await arming.tick();
+  assert.equal(awake.at(-1), true);
+  assert.equal(warmed, 1);
+  time = at(ALARM);
+  await arming.tick();
+  assert.deepEqual(started, ['morning']);
+});
+
+test('a rehearsal is refused while anything runs and in the 10 minutes before the armed alarm', () => {
+  const armed = { at: ALARM.toISOString() };
+  const before = (ms) => new Date(at(ALARM) - ms);
+  assert.equal(rehearsalRefusal(armed, null, before(10 * MIN)), null);
+  assert.equal(rehearsalRefusal(armed, { phase: 'gaveUp' }, before(HOUR)), null);
+  assert.equal(rehearsalRefusal({ at: null }, null, before(MIN)), null);
+  assert.equal(rehearsalRefusal(null, null, before(MIN)), null);
+  assert.match(rehearsalRefusal(armed, null, before(10 * MIN - 1000)), /under 10 minutes/);
+  assert.match(rehearsalRefusal(armed, null, new Date(at(ALARM) + MIN)), /under 10 minutes/);
+  for (const running of [{ phase: 'ringing' }, { phase: 'passed', recheckDueAt: ALARM.toISOString() }]) {
+    assert.match(rehearsalRefusal(armed, running, before(HOUR)), /already running/);
+  }
+});
+
+test('a rehearsal, passed or ringing, never moves the armed alarm, and the alarm still rings at its time', async () => {
+  for (const phase of ['passed', 'ringing']) {
+    rmSync(join(dataDir, 'armed.json'), { force: true });
+    started = [];
+    const arming = build();
+    time = at(ALARM) - 8 * HOUR;
+    await arming.rearm();
+    time = at(ALARM) - 30 * MIN;
+    session = { kind: 'rehearsal', phase, startedAt: new Date(time).toISOString(), ringsAt: new Date(time + 10_000).toISOString(), passedAt: new Date(time + 5 * MIN).toISOString() };
+    synced = [];
+    await arming.tick();
+    assert.equal(store.read('armed').at, ALARM.toISOString(), phase);
+    assert.deepEqual(synced, [], phase);
+    time = at(ALARM);
+    await arming.tick();
+    assert.deepEqual(started, ['morning'], phase);
+  }
 });

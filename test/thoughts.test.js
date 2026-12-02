@@ -1,13 +1,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { seededRng } from './helpers/body.js';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-'));
 process.env.DATA_DIR = dataDir;
-const { nextThought, pickThought } = await import('../server/thoughts.js');
+const { loadLibrary, nextThought, pickThought, readHidden, setHidden } = await import('../server/thoughts.js');
 const store = await import('../server/store.js');
 
 after(() => rmSync(dataDir, { recursive: true, force: true }));
@@ -54,6 +54,27 @@ test('a malformed saved history is treated as nothing shown', () => {
   assert.equal(nextThought('k1', { library: LIBRARY, rng: () => 0 }).id, 'a');
   store.write('thoughts-shown', { shown: ['a', 3, null], current: { key: 'k1', id: 'gone' } });
   assert.equal(nextThought('k1', { library: LIBRARY, rng: () => 0 }).id, 'b');
+});
+
+test('the daily pick skips hidden built-in lines until they are restored', () => {
+  const library = loadLibrary();
+  store.write('thoughts-shown', { shown: [], current: null });
+  for (const t of library.slice(1)) assert.equal(setHidden(t.id, true), true);
+  for (const key of ['h1', 'h2', 'h3']) assert.equal(nextThought(key, { rng: () => 0.99 }).id, library[0].id);
+  assert.equal(setHidden(library[1].id, false), true);
+  assert.equal(nextThought('h4', { rng: () => 0.99 }).id, library[1].id);
+  for (const t of library) setHidden(t.id, false);
+  assert.deepEqual(readHidden(), []);
+});
+
+test('only built-in lines can be hidden, and a damaged hidden list hides nothing', () => {
+  assert.equal(setHidden('own-123', true), false);
+  assert.deepEqual(readHidden(), []);
+  writeFileSync(join(dataDir, 'thoughts-hidden.json'), '{not json');
+  assert.deepEqual(readHidden(), []);
+  store.write('thoughts-hidden', ['a', 7, null, 'b']);
+  assert.deepEqual(readHidden(), ['a', 'b']);
+  store.write('thoughts-hidden', []);
 });
 
 test('the shipped library is valid and every line fits the 220-character limit', () => {

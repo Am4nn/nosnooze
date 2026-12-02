@@ -244,6 +244,8 @@ export function createView() {
   const timeline = createTimeline($('track'));
   const meter = $('meter');
   const fullLayer = $('full');
+  stage.insertAdjacentHTML('beforeend', '<div class="label rtag" hidden><i></i><span>Rehearsal</span></div>');
+  const rehearsalTag = stage.lastElementChild;
   let rowsKey = '';
   let targetPose = null;
   let quoteKey = '';
@@ -299,7 +301,8 @@ export function createView() {
     setText($('rtime'), m.clock);
     if (m.ring) {
       setText($('ring-a'), m.ring[0]);
-      setText($('ring-b'), m.ring[1], 40);
+      // A countdown changes every second, so its line changes in place instead of sliding in each time.
+      setText($('ring-b'), m.ring[1], m.full === 'countdown' ? 0 : 40);
       $('ring-b').classList.toggle('c', m.ring[2] === 'c');
     }
     if (m.thought) {
@@ -350,6 +353,7 @@ export function createView() {
     render(m, nowMs) {
       renderStatus(m);
       renderFull(m, nowMs);
+      rehearsalTag.hidden = !m.rehearsal;
       const cmd = $('cmd');
       setText(cmd, m.command[0], 60);
       setClass(cmd, `lg cmd ${m.command[1]}`);

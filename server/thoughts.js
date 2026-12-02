@@ -4,8 +4,33 @@ import * as store from './store.js';
 
 const LIBRARY_FILE = new URL('../content/thoughts.json', import.meta.url);
 const HISTORY = 'thoughts-shown';
+const HIDDEN = 'thoughts-hidden';
 
 export const loadLibrary = () => JSON.parse(readFileSync(LIBRARY_FILE, 'utf8'));
+
+// The alarm reads this too, so a damaged file hides nothing rather than costing the morning its thought.
+export function readHidden() {
+  let ids;
+  try {
+    ids = store.read(HIDDEN, []);
+  } catch {
+    return [];
+  }
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+}
+
+// Only the built-in lines are hidden; their own lines are deleted instead.
+export function setHidden(id, hidden) {
+  if (!loadLibrary().some((t) => t.id === id)) return false;
+  const others = readHidden().filter((other) => other !== id);
+  store.write(HIDDEN, hidden ? [...others, id] : others);
+  return true;
+}
+
+const shownLibrary = () => {
+  const hidden = readHidden();
+  return loadLibrary().filter((t) => !hidden.includes(t.id));
+};
 
 const isThought = (t) => typeof t?.id === 'string' && t.id !== '' && typeof t.text === 'string' && t.text !== '';
 
@@ -20,7 +45,7 @@ export function pickThought(library, shown, rng) {
 }
 
 // Keyed by the alarm session so a reopened alarm page shows the same line instead of using up another.
-export function nextThought(key, { library = [...loadLibrary(), ...readOwn()], rng = Math.random } = {}) {
+export function nextThought(key, { library = [...shownLibrary(), ...readOwn()], rng = Math.random } = {}) {
   const history = store.read(HISTORY, null);
   const current = history?.current;
   if (key !== null && current?.key === key) {

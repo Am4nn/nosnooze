@@ -1,4 +1,4 @@
-/* Shared by the 1100×800 app windows: Settings, Test tonight and Camera setup. */
+/* The app window's tokens and controls, shared by its pages. */
 @font-face { font-family: "Sofia Sans"; src: url(/fonts/sofia-sans-var.woff2) format("woff2"); font-weight: 1 1000; font-display: block; }
 @font-face { font-family: "Sofia Sans Extra Condensed"; src: url(/fonts/sofia-sans-extra-condensed-var.woff2) format("woff2"); font-weight: 1 1000; font-display: block; }
 
@@ -6,10 +6,10 @@
   color-scheme: dark;
   --ground: #0C0C0B;
   --panel: #151513;
+  --panel-done: #1E1D1B;
   --rule: #262522;
   --rule-strong: #3A3934;
   --ring: #5A574F;
-  --camera-ground: #100F0E;
   --chalk: #EEE9DD;
   --chalk-2: #ABA699;
   --dim: #878276;
@@ -17,15 +17,15 @@
   --amber: #FF9A3C;
   --red: #FF5B4A;
   --ink: #0C0C0B;
+  --dirty: #16140E;
   --swap: cubic-bezier(.2, .8, .2, 1);
   --pop: cubic-bezier(.2, .9, .3, 1.3);
-  --sweep: cubic-bezier(.45, 0, .55, 1);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html { background: var(--ground); }
-body { min-height: 100vh; background: var(--ground); color: var(--chalk); font: 600 17px/1.35 "Sofia Sans", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+body { background: var(--ground); color: var(--chalk); font: 600 16px/1.35 "Sofia Sans", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--yellow); color: var(--ink); }
 ::placeholder { color: var(--dim); opacity: 1; }
 :focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
@@ -35,66 +35,78 @@ button { background: none; border: 0; cursor: pointer; }
 h1, h2 { font: inherit; }
 ul { list-style: none; }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* Read out, not shown: names for marks that are only a number or an icon on screen. */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A heading takes the focus after a page change only to start reading there; it is not a control, so it gets no ring. */
+h1[tabindex="-1"]:focus-visible { outline: 0; }
 svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lg { font-family: "Sofia Sans Extra Condensed", sans-serif; font-weight: 800; line-height: .9; text-transform: uppercase; }
 
-/* Regions are divided only by hairlines: the grid gap lets the rule colour show through. */
-.win { display: grid; gap: 1px; background: var(--rule); }
-.win > * { min-width: 0; min-height: 0; background: var(--ground); }
-.reg { padding: 18px 24px; }
+/* A group's label: icon or dot, then the name. */
+.st { display: flex; align-items: center; gap: 8px; color: var(--chalk-2); font-size: 15px; font-weight: 750; white-space: nowrap; }
+.st svg.i { font-size: 16px; }
+.small { display: flex; align-items: center; gap: 6px; color: var(--chalk-2); font-size: 13px; font-weight: 750; }
+.small svg.i { font-size: 15px; }
 
-.rl { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; line-height: 1.3; color: var(--chalk-2); white-space: nowrap; }
-.rl .sw { flex: none; width: 10px; height: 10px; background: var(--chalk-2); }
-.rl .sw.y { background: var(--yellow); }
-.rl svg.i { font-size: 16px; }
-
-.fld { height: 42px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule); color: var(--chalk); font-weight: 650; transition: box-shadow .2s, color .2s; }
-.fld.t { width: 92px; font: 750 28px/1 "Sofia Sans Extra Condensed", sans-serif; font-variant-numeric: tabular-nums; }
+.fld { height: 40px; min-width: 0; padding: 0 12px; border: 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); color: var(--chalk); font-weight: 650; transition: box-shadow .2s, color .2s; }
+.fld.t { width: 72px; padding: 0; font: 800 24px/1 "Sofia Sans Extra Condensed", sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+.fld.t.sm { width: 60px; height: 30px; font-size: 20px; }
 .fld:disabled { color: var(--dim); }
 .fld[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--red); color: var(--red); }
 
-.tgl { appearance: none; position: relative; flex: none; width: 46px; height: 26px; border-radius: 13px; background: var(--rule); cursor: pointer; transition: background-color .2s; }
-.tgl::before { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--chalk-2); transition: transform .22s var(--swap), background-color .2s; }
+.tgl { appearance: none; position: relative; flex: none; width: 46px; height: 26px; border-radius: 13px; background: var(--rule-strong); cursor: pointer; transition: background-color .22s; }
+.tgl::before { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--chalk-2); transition: transform .22s var(--swap), background-color .22s; }
 .tgl:checked { background: var(--chalk); }
 .tgl:checked::before { transform: translateX(20px); background: var(--ground); }
 
-.btn { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 4px; background: var(--yellow); color: var(--ink); font-size: 16px; font-weight: 750; white-space: nowrap; }
-.btn svg.i { font-size: 17px; stroke-width: 2.4; }
+/* Equal 72px choices; one yellow block slides under the chosen one. */
+.seg { position: relative; display: inline-grid; grid-auto-columns: 72px; grid-auto-flow: column; overflow: hidden; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.seg-ind { position: absolute; left: 0; top: 0; width: 72px; height: 100%; background: var(--yellow); transition: transform .28s var(--swap); }
+.seg label { position: relative; display: grid; place-items: center; height: 36px; color: var(--chalk-2); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.seg label:hover { color: var(--chalk); }
+.seg label:has(input:checked) { color: var(--ink); }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--yellow); outline-offset: -2px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 15px; border-radius: 4px; background: var(--yellow); color: var(--ink); font-size: 15px; font-weight: 750; white-space: nowrap; transition: box-shadow .15s, background-color .2s, color .2s; }
+.btn svg.i { font-size: 16px; stroke-width: 2.4; }
 .btn.ghost { background: none; color: var(--chalk); box-shadow: inset 0 0 0 1px var(--rule-strong); }
-.btn.sm { height: 34px; padding: 0 14px; font-size: 14px; }
-.btn:not(.ghost):hover:not(:disabled) { filter: brightness(1.08); }
+.btn.chalk { background: var(--chalk); }
+.btn.sm { height: 32px; padding: 0 11px; font-size: 14px; }
+.btn:not(.ghost):hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--yellow); }
+.btn.chalk:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--chalk-2); }
 .btn.ghost:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--chalk-2); }
 .btn:disabled { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--rule); cursor: default; }
 
-.hint { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--chalk-2); cursor: help; }
-.hint svg.i { font-size: 13px; stroke-width: 2.8; }
-.tip { position: absolute; z-index: 5; top: calc(100% + 10px); left: -12px; width: max-content; max-width: 250px; padding: 8px 10px; border-radius: 4px; background: var(--chalk); color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.3; white-space: normal; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s, visibility .15s; }
-.tip::before { content: ""; position: absolute; left: 18px; top: -5px; width: 10px; height: 10px; background: var(--chalk); transform: rotate(45deg); }
-.tip.end { left: auto; right: -12px; }
-.tip.end::before { left: auto; right: 18px; }
+/* A text link: icon and words, filled on hover. */
+.lnk { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -10px; padding: 0 10px; border-radius: 4px; color: var(--chalk-2); font-size: 15px; font-weight: 750; white-space: nowrap; transition: background-color .15s, color .15s; }
+.lnk svg.i { font-size: 16px; stroke-width: 2.4; }
+.lnk:hover:not(:disabled) { background: var(--panel); color: var(--chalk); }
+.lnk:disabled { color: var(--dim); cursor: default; }
+
+.hint { position: relative; display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--chalk-2); cursor: help; }
+.hint svg.i { font-size: 12px; stroke-width: 2.8; }
+.tip { position: absolute; z-index: 8; top: calc(100% + 10px); left: -12px; width: max-content; max-width: 260px; padding: 8px 10px; border-radius: 4px; background: var(--chalk); color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.3; white-space: normal; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s, visibility .15s; }
+.tip::before { content: ""; position: absolute; left: 16px; top: -5px; width: 10px; height: 10px; background: var(--chalk); transform: rotate(45deg); }
 /* Near the bottom edge a tip opens upward; even hidden, one hanging below would make the page scroll. */
 .tip.up { top: auto; bottom: calc(100% + 10px); }
 .tip.up::before { top: auto; bottom: -5px; }
 .hint:hover .tip, .hint:focus-visible .tip { opacity: 1; visibility: visible; }
 
-/* Result marks, shared by the test rows and the camera checklist. */
-.mk { position: relative; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ring); }
-.mk svg.i { grid-area: 1 / 1; font-size: 18px; stroke-width: 3.2; transform: scale(0); transition: transform .26s var(--pop); }
+/* Result marks: chalk with a check for a pass, red with a cross for a fail, a yellow ring while it runs. */
+.mk { position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px; overflow: hidden; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ring); }
+.mk svg.i { grid-area: 1 / 1; font-size: 16px; stroke-width: 3.2; transform: scale(0); transition: transform .26s var(--pop); }
 .pass .mk { background: var(--chalk); box-shadow: none; }
 .pass .mk .ck, .fail .mk .xx { transform: none; }
 .fail .mk { background: var(--red); box-shadow: none; }
 .run .mk, .ask .mk { box-shadow: inset 0 0 0 3px var(--yellow); }
-.run .mk::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: var(--yellow); animation: fill-up .9s var(--sweep) infinite alternate; }
-@keyframes fill-up { from { transform: translateY(100%); } to { transform: translateY(-150%); } }
 
-/* One cell per check: chalk pass, red fail, outlined not run, a sweep while running. */
+/* One cell per check: chalk pass, red fail, yellow while running, outlined still to run. */
 .mstrip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
-.mstrip i { position: relative; height: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px #4A4841; transition: background-color .25s; }
+.mstrip i { height: 10px; box-shadow: inset 0 0 0 1px var(--ring); transition: background-color .25s; }
 .mstrip i.pass { background: var(--chalk); box-shadow: none; }
 .mstrip i.fail { background: var(--red); box-shadow: none; }
-.mstrip i.run { background: #3A3420; box-shadow: none; }
-.mstrip i.run::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--yellow); animation: scan-x .7s var(--sweep) infinite alternate; }
-@keyframes scan-x { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.mstrip i.run { background: var(--yellow); box-shadow: none; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--ground); }

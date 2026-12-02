@@ -86,23 +86,39 @@ typography:
     fontWeight: 800
     lineHeight: 0.9
     fontFeature: "\"tnum\" 1"
+  page-title:
+    fontFamily: "Sofia Sans Extra Condensed, sans-serif"
+    fontSize: "46px"
+    fontWeight: 800
+    lineHeight: 0.92
+  rehearsal-count:
+    fontFamily: "Sofia Sans Extra Condensed, sans-serif"
+    fontSize: "230px"
+    fontWeight: 800
+    lineHeight: 0.86
+    fontFeature: "\"tnum\" 1"
   window-time:
     fontFamily: "Sofia Sans Extra Condensed, sans-serif"
-    fontSize: "28px"
-    fontWeight: 750
+    fontSize: "24px"
+    fontWeight: 800
     lineHeight: 1
     fontFeature: "\"tnum\" 1"
   window-body:
     fontFamily: "Sofia Sans, sans-serif"
     fontSize: "17px"
-    fontWeight: 600
+    fontWeight: 650
     lineHeight: 1.35
     fontFeature: "\"tnum\" 1"
   window-label:
     fontFamily: "Sofia Sans, sans-serif"
     fontSize: "15px"
-    fontWeight: 650
+    fontWeight: 750
     lineHeight: 1.3
+  window-small:
+    fontFamily: "Sofia Sans, sans-serif"
+    fontSize: "13px"
+    fontWeight: 700
+    lineHeight: 1.35
 rounded:
   none: "0px"
   control: "4px"
@@ -163,19 +179,32 @@ components:
     backgroundColor: "{colors.signal-yellow}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    height: "42px"
-    padding: "0 18px"
+    height: "40px"
+    padding: "0 15px"
   button-ghost:
     textColor: "{colors.chalk}"
     rounded: "{rounded.control}"
-    height: "42px"
-    padding: "0 18px"
+    height: "40px"
+    padding: "0 15px"
+  text-link:
+    textColor: "{colors.chalk-2}"
+    rounded: "{rounded.control}"
+    height: "32px"
+    padding: "0 10px"
   field:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.chalk}"
     rounded: "{rounded.control}"
-    height: "42px"
+    height: "40px"
     padding: "0 12px"
+  tab:
+    textColor: "{colors.chalk-2}"
+    height: "48px"
+  tab-badge:
+    backgroundColor: "{colors.alarm-red}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    height: "18px"
   toggle-on:
     backgroundColor: "{colors.chalk}"
     rounded: "{rounded.pill}"
@@ -184,7 +213,7 @@ components:
   segmented-selected:
     backgroundColor: "{colors.signal-yellow}"
     textColor: "{colors.ink}"
-    height: "42px"
+    height: "36px"
 ---
 
 # Design System: NoSnooze
@@ -261,12 +290,14 @@ Both are self-hosted (CSP `default-src 'self'`), loaded with `@font-face` and `f
 - **Status value** (Sofia Sans 800, 30px) under a **status name** (Sofia Sans 700, 20px, chalk 2).
 - **Label** (Sofia Sans 750, 24px, chalk 2): region labels ("You · live", "Morning"), tags and routine names (28px).
 
-### Hierarchy (windows 1100×800)
-- **Window hero** (Extra Condensed 800, 140px): next alarm time.
-- **Window title** (Extra Condensed 800, 60px): "Test tonight".
-- **Time field** (Extra Condensed 750, 28px, tabular): all editable times.
-- **Window body** (Sofia Sans 600, 17px, line-height 1.35): rows and values.
-- **Window label** (Sofia Sans 650, 15px, chalk 2): region labels and secondary text. 13–14px only for tags and counts.
+### Hierarchy (app window 1100×800)
+- **Window hero** (Extra Condensed 800, 140px): the next alarm time.
+- **Page title** (Extra Condensed 800, 46px): "Test tonight", "Thoughts", and the wizard instruction (in yellow).
+- **Time field** (Extra Condensed 800, tabular): 24px in 40px fields and on the Tonight stops; 20px in 30px fields.
+- **Window body** (Sofia Sans 650–750, 17px, line-height 1.35–1.4): values, list lines, sub sentences.
+- **Window label** (Sofia Sans 750, 15px, chalk 2): group labels, tabs, links and buttons.
+- **Small** (Sofia Sans 650–750, 13px): captions and stop names. 12px only for badges, tags and "optional".
+- **Rehearsal count** (Extra Condensed 800, 230px), on the alarm stage.
 
 ### Scaling rule
 Build the alarm as a fixed 1920×1080 stage and scale it uniformly to the screen: `transform: scale(min(vw/1920, vh/1080))`, centred, with letterbox bars in Ground. Never reflow. On the same 15.6" panel at 1280×720 the stage scales by 0.667 and every element keeps its physical size. The 140px command has a cap height of about 92px (1.7 cm on this panel), above the ~47px minimum for reading at 3 m.
@@ -305,14 +336,9 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - Ring: the message sits bottom-left (left 68px, bottom 178px). It switches to the right side when your framed box centre is left of the screen middle, so text never covers you.
 - Thought: the quote sits at left 72px, top 290px (960px wide), with the author line 34px below and the progress line at bottom 200px.
 
-**Windows** (Settings and Test tonight): 1100×800 app windows (Chrome app mode) with a 32px title bar in #070707. Regions sit in a grid with 1px Rule gaps and 18px 24px padding.
-- Settings: columns 390px | 1fr; rows auto | auto | 1fr | 104px | 52px.
-  - Left: Next alarm, Tonight, then Tomorrow and Test tonight.
-  - Right: Week (spans rows 1–2), then Thoughts.
-  - Bottom: four device cells (Evening reminder, Camera, Lamp relay, Emergency stop), then the save row.
-- Test tonight: a header (title, count chips, Run all), a 14-cell strip, then 14 rows. It fits without scrolling.
+**App window:** one 1100×800 window with a tab bar and four pages. See App shell, Settings page, Test tonight page, Thoughts page and Camera setup wizard under Components.
 
-**Spacing rhythm:** 4 / 8 / 12 / 16 / 24 / 28 / 40 / 52 / 64px. Region padding on the stage is 40–64px; inside windows it's 18–24px. There's more space above a group than inside it.
+**Spacing rhythm:** 4 / 8 / 12 / 16 / 24 / 28 / 40 / 52 / 64px. Region padding on the stage is 40–64px. Pages in the app window use 30–48px. Rows are 8px apart, and groups 20–40px. There's more space above a group than inside it, and spacing separates groups, not lines.
 
 **The No Shift Rule.** Every box whose content changes has a fixed size: the command (2 lines), the sub (one line), the meter (reserved when empty), status values (fixed width), counters (tabular), and settings rows (min-height). States swap content, never geometry.
 
@@ -326,7 +352,7 @@ Flat. There are no shadows anywhere. Depth comes only from tone (Ground, then Pa
 
 Square by default: regions, bars, camera panel, tags, stamp, band and routine number squares all have 0 radius.
 - Fields and buttons: 4px.
-- Toggles: full pill (13px).
+- Toggles and the tab badge: full pill (13px).
 - Timeline nodes, dots and the "?" hint: circles.
 - Icons: self-drawn SVG on a 24-unit grid, 2-unit stroke, round caps and joins. Never an icon font, emoji or Unicode glyph.
 
@@ -473,55 +499,216 @@ The whole stage; the camera fills it.
 - **Progress line:** 960px in timeline style (dashed base, Chalk fill, yellow dot), with "Routine in 0:14" counting down, right-aligned below.
 - **Song:** dips to 30% (steady, chalk).
 - **Timing:** holds 15 s (progress runs 14 s), then framing guidance only if needed ("Step back" etc. until you are fully in frame), then the routine. There is no "To the desk" step. Lying down during it restarts as usual; it does not show again that session.
-- **Not on the morning timeline:** at 60 min scale, 12 s is not a visible span.
+- **Not on the morning timeline:** at 60 min scale, 15 s is not a visible span.
 
-### Settings window
-Same language, quieter. All values save to the local server.
+### App shell
+One app window (Chrome app mode) holds every page; the alarm itself stays a separate full-screen stage. Reference mock: `private/design/mock-settings.html`.
 
-**Controls**
-- **Rows:** 1px Rule top border, min-height 44px.
-- **Time fields:** 34–42px tall, Panel fill, 1px Rule inset, 4px radius, Extra Condensed 28px.
-- **Focus:** 2px Ground gap plus a 4px yellow ring.
-- **Error:** 2px red inset and red text, with a 14px/700 red message ("Use a time like 23:30") and an × icon.
-- **Disabled:** Dim text.
-- **Toggles:** 46×26 pill. Off is a Rule track with a Chalk 2 knob; on is a Chalk track with a Ground knob. The knob slides 20px over 220ms.
-- **Segmented control (Tomorrow: Normal / Skip / Time):** 42px; the selected item is yellow with Ink text.
-- **Buttons:** primary (yellow, Ink, 750 16px), ghost (1px #3A3934 inset), disabled (Dim text, Rule inset).
-- **"?" hint:** a 22px circle with a 1.5px #5A574F ring. It opens a Chalk tooltip with Ink 14px/650 text (max 250px) and a pointer.
-- **Save row:** "Saving…" with a 64×4 amber indeterminate bar, then "Saved 23:18" with a check that scales in (240ms).
+**Size.** The window opens at 1100×800 and can be maximized. Pages live in a 1100×720 frame under the bars. When maximized, the frame is 1240×820, centred, and the extra space is plain Ground. Nothing stretches.
 
-**Regions**
-- **Next alarm** (window hero), with "Thu 3 Dec · tomorrow only · in 7 h 57 min".
-- **Tonight:** a mini timeline of equal-spaced nodes (Now, yellow dot · Reminder 23:30 · Ring 07:15, yellow ring · Re-check +30 min).
-- **Tomorrow:** the segmented control and a time field.
-- **Test tonight:** a card with a 14-cell result strip and "Last run 22:58 · 1 to fix".
-- **Week:** seven rows of day, time, note ("Tomorrow 07:15" in yellow) and toggle.
-- **Thoughts:**
-  - Label with count ("Thoughts 26 · one after you stand, each morning") and a "?" hint.
-  - Add field ("Add a line you want to wake up to", with a "0 / 220" counter) and a ghost "Add" button.
-  - Over 220 characters the field shows the error state: "Keep it under 220 characters so it fits the screen."
-  - List rows: the line truncated with an ellipsis, then its source (author, 13px/700 Chalk 2) or a yellow "Yours" tag, then a remove ×.
-- **Devices:** Evening reminder, Camera (select + check), Lamp relay (COM select + "Relay answers"), Emergency stop (disabled "Only while it rings" with a hint).
+**Title bar** (32px, #070707): a 16px yellow mark, then "NoSnooze".
 
-### Test tonight window
-- **Header:** "Test tonight" (Extra Condensed 60px). Count chips are 30px with 15px radius: "N pass" Chalk, "N to fix" red, "N checking" yellow, "N to run" outlined. Then "Run all" as the primary button.
-- **Strip:** 14 cells, 12px tall, 3px gaps. Pass is Chalk, fail is red, to-run is outlined. A running cell is #3A3420 with a yellow segment sweeping (700ms alternate).
-- **Row layout:** columns 28 | 26 | 196 | 1fr | auto, padding 6px 26px, 46px min height, 1px Rule top. Mark, icon, name (750), detail (Chalk 2, ellipsis), then action/status.
+**Tab bar** (48px, 1px Rule bottom line):
+- **Brand:** a 14px yellow square plus "NOSNOOZE" (Extra Condensed 800, 24px), 140px wide.
+- **Tabs:** an 18px icon plus a label (Sofia Sans 750, 15px), in this order:
+  - Settings (gear)
+  - Test tonight (task). Its red badge shows how many checks fail (18px pill, Ink 12px/800).
+  - Camera setup (camera)
+  - Thoughts (sun)
+- **Tab states:** a tab is Chalk 2 and turns Chalk when current. One 3px yellow underline slides to the current tab (translateX + scaleX, 320ms). Hover fills the tab with Panel.
+- **Camera status,** at the far right on every page: "Camera off · nothing was saved" (Dim icon) or "Camera on · nothing saved" (yellow icon).
 
-| State | Mark (24px) | Row and detail |
-|---|---|---|
-| **To run** | 2px #5A574F ring | Ghost action button ("Play", "Switch on", "Run") |
-| **Running** | 3px yellow ring with an inner fill sweeping up (900ms alternate) | Row #16140E; detail turns yellow ("Hold still…", "Playing…") |
-| **Pass** | Chalk square; Ink check pops in (scale 0 to 1, 260ms, cubic-bezier(.2,.9,.3,1.3)) | Detail becomes the result ("Heard at 80%") |
-| **Fail** | Red square, Ink × | Row #1A0F0D; ghost "Retest"; fix line below (red arrow icon + Chalk 700 instruction) |
+**Routes.** These are hash routes, so reloads and links land on the right page:
+- `#/settings` (the default)
+- `#/test`
+- `#/camera`
+- `#/thoughts`
 
-### Camera setup: room zones
-The bed and the doors, found by the local models, drawn over the mirrored live picture. Only the boxes are kept, never a picture.
-- **Overlay:** boxes in the same contain-fit as the video, mirrored like it. Bed and plain doors: 2px Chalk 2 line. The washroom door: 3px Chalk. While no washroom door is set, every door is a 2px yellow line with a yellow "Washroom?" tag (Ink), because tapping one is the thing to do now. Tags sit on a solid Ground plate at the box's top-left corner (14px/750).
-- **Editing:** tap a door to make it the washroom door; drag a box to move it; drag the 14px Chalk square at its lower right corner to resize it (shown on hover or focus). Any drag marks the map as placed by hand. A ghost "Add" button in the Bed cell (when no bed was found) and the Doors cell places a new box to drag into place.
-- **Strip** (84px, under the picture): "Room zones" with a "?" hint and one status line under it, then Bed, Doors and Washroom door cells (icon, name, state), then a ghost "Find doors" button.
-- **Status line:** the one thing that matters most: an error (red), "Finding doors…" with the amber working sweep, "Camera moved" or "Needs light" (amber), "Mapped" (Chalk), or "Not mapped yet" (Dim).
-- **Cell states:** Chalk for a fact that is done ("Found", "3 found", "Set"), yellow for "Tap it in the picture", amber while looking or after a camera move ("To find again"), Dim when not yet known.
+These open other pages:
+- Settings: "Details →" opens Test tonight, "Manage →" opens Thoughts, and "Set up" under Devices opens Camera setup.
+- Test tonight: "Open Camera setup →" opens Camera setup.
+- Leaving Camera setup by a tab keeps the wizard's progress.
+- Leaving Settings with unsaved changes keeps them until you come back, unless the settings were saved elsewhere in between; then they are dropped with the toast "Settings changed elsewhere".
+- After a page change the focus moves to the new page's heading.
+
+**Page change.** The new page slides in from the side of its tab, translateX(±28px) to 0 with opacity 0 to 1 over 300ms (swap easing). The old page leaves the other way. Reduced motion swaps instantly.
+
+**One primary action per page.** It's the only yellow button on the page:
+- Settings: "Save changes", shown only when something changed.
+- Test tonight: "Run all".
+- Thoughts: "Add", disabled until there's text.
+- Camera setup: "Next" or "Done".
+
+Everything else is a ghost button or a text link (icon + 15px/750 Chalk 2, with Panel fill and Chalk text on hover).
+
+### Settings page
+Two columns: 420px | 1fr. The only line is the 1px Rule between them; there are no other dividers. Each column has 30px 32px padding, and its groups spread from top to bottom (space-between). A 56px footer sits below.
+
+**Left column: when it rings.**
+- **Next alarm:**
+  - A label row: a 10px yellow dot (the alarm is on) and "Next alarm" (15px/750, Chalk 2).
+  - The time (Extra Condensed 800, 140px).
+  - One quiet line under it (17px/700, Chalk 2, with the date in Chalk). It never repeats the time:
+    - Usual: "Thu 3 Dec · in 7 h 12 min".
+    - Tomorrow only: "Thu 3 Dec · just tomorrow · in 7 h 57 min".
+    - Skipped: "Fri 4 Dec · tomorrow skipped · in 1 day 7 h".
+    - No day on: a Dim dot, a Dim "Off" in place of the time, and "No alarm set · switch on a day".
+- **Tomorrow:**
+  - A 13px label above a segmented control: Usual / Skip / Other time, 3 × 72px, 36px tall.
+  - The yellow block slides under the choice (280ms).
+  - With Other time, a 72×36 time field fades in to its right (250ms, 8px slide).
+- **Rehearse a morning:** a text link (play icon) with a "?". It opens the Rehearse menu (see Rehearsal).
+  - In the 60 minutes before an alarm, it becomes a yellow "I'm up · do it now" button. That starts the routine at once, with no count.
+- **Tonight,** pinned to the bottom of the column: three stops on a 3px dashed Rule-strong line.
+  - **Reminder** (left): an editable 60×30 time field. This is the bedtime reminder setting.
+  - **Ring** (at 62%): a yellow ring, with its name and time in yellow.
+  - **Re-check** (right): Ring + 30 min.
+  - Labels sit under each stop: name 13px/750, time Extra Condensed 24px.
+  - "7 h 45 min sleep" (13px/650, Dim) sits above the long stretch.
+  - The stops are deliberately not to scale, so the three can never collide. A new time swaps the labels in place (360ms swap-in).
+  - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, 13px/750) appears at the right.
+
+**Right column: everything else.**
+- **Every week:** a seven-day strip of equal columns with 10px gaps, and a "?" hint ("Switch a day off and it never rings"). Each column holds:
+  - The day (800; tomorrow's day in yellow).
+  - A 72×40 time field.
+  - A toggle.
+  - A 16px note: "Off" in Dim, or tomorrow's one-off in yellow ("07:15 once", "Skipped").
+  - Hover fills the column with Panel.
+- **Check it works | After you stand:** two equal columns with a 40px gap.
+  - Check it works: a 14-cell strip (10px), "11 pass · 3 to fix · today 17:02" (counts in Chalk and red), a ghost "Run the checks" button, and a "Details →" link.
+  - After you stand: "30 thoughts" (17px/750) plus "one shows for 15 s" (14px, Chalk 2), the optional name as "Good morning, [your name]" (the Up view greets you by it), and a "Manage →" link.
+- **Devices:** three columns (250px | 1fr | 1fr), each with a 13px label and icon. Their menus open upward, since they sit at the bottom of the page.
+  - **Camera:** a select showing the camera in use. Its menu lists the connected cameras and tags the one "in use". A "Set up" link sits below.
+  - **Lamp:** "No relay connected" with a "?", or, once a serial port is found or set, the port select ("No lamp", then the ports).
+  - **Songs:** "5 songs" with "Play 3 s" and "Folder" links.
+
+**Footer** (56px, 1px Rule top line):
+- **Clean:** a check and "All saved · 23:18" (Chalk 2).
+- **Dirty:** #16140E with a 2px yellow top line. "2 unsaved changes", plus what changed ("Sunday on · tomorrow 07:15", 13px, Chalk 2), a ghost "Discard", and a yellow "Save changes" (min-width 150px, so "Saving…" doesn't shift it).
+- **Saving:** a 48×4 Ink bar fills inside the button. Then the clean state returns: the check pops (260ms), and a Chalk toast ("Saved · next alarm Thu 3 Dec, 07:15", 44px, 2.5 s) rises above the footer.
+- **While an alarm rings,** the footer becomes the emergency stop: a 2px red top line, the stop icon, "Emergency stop · type", the phrase (Extra Condensed 24px), a field and a ghost "Stop". It isn't shown at any other time, and nothing else on the page moves.
+
+### Test tonight page
+Padding 36px 48px, with no dividers.
+- **Header:** "Test tonight" (Extra Condensed 800, 46px), with a yellow "Run all" at the right. Below it: "Last run today 17:02 · next alarm Thu 3 Dec, 07:15" (15px/650, Chalk 2).
+- **Strip:** 14 cells, 12px tall, 4px gaps. A pass is Chalk, a fail red, a running check yellow, and one still to run is outlined.
+- **To fix** (shown first, with its count in red). One row per failure, 20px apart:
+  - A 24px red square with an Ink ×.
+  - The name (17px/750, Chalk).
+  - One sentence (15px, Chalk 2) that states the problem, then the fix.
+  - One ghost action: "Retest" or "Open Camera setup →".
+- **Pass:** the count, with "Show details" at the right. The passes sit in a three-column grid (check + name, 15px/650, Chalk 2). Show details adds each result line. Checks still to run sit in the same grid with an outlined mark; the ones Run all leaves out (lamp, sleep) carry their own small action.
+- **Running:** the row's mark becomes a 3px yellow ring, its line turns yellow ("Playing…"), and its strip cell turns yellow. A pass pops its check (260ms). Checks that talk while they run or wait for an answer (camera, sound, lamp, sleep) get a full row under "Checking", above the fixes; the quick server checks just ring yellow in the grid.
+- **Restored:** the page opens on the last run, with each result's line, so the fixes show without running anything.
+- **The 14 checks,** in page order. The first nine run on the server:
+  - Next alarm
+  - Wake task
+  - Wake timers
+  - Sign-in after sleep
+  - Lid closed
+  - Songs
+  - Volume and device
+  - Vision model
+  - Room map
+  - Camera permission
+  - Camera sees you
+  - Sound test
+  - Lamp test
+  - Sleep test
+- **Fix lines** name the fix for the problem found: a muted device says unmute, a device at 0% says turn it up, a busy camera says close the other app.
+
+### Thoughts page
+Padding 36px 48px. One 720px column, left aligned, for a comfortable line length.
+- **Header:** "Thoughts" (46px), then one line: "One shows for 15 s the first time you stand. None repeats until all have shown."
+- **Add row:**
+  - A field ("Add a line you want to wake up to", with a "0 / 220" counter) and "Add" (outlined and disabled until there's text, then yellow).
+  - Over 220 characters, the field shows the error state.
+- **Groups:** "Yours · 2" and "Built in · 28" (15px/750), with 34px above each.
+  - "Hidden 3 · Restore" sits at the right of the Built in label. Restore is 40% opacity when nothing is hidden.
+- **Lines:** 17px/650 Chalk, line-height 1.4. Built-in lines carry their source underneath (13px/700, Chalk 2: "Author · Work, Book · tr. Translator").
+  - There are no dividers.
+  - Hover or focus fills the row with Panel and shows its one action at the right: "Delete" for yours, "Hide" for built-in lines.
+- **Hide or delete:** the row slides 28px right and fades (220ms), the rows below glide up (260ms), and the hidden count pops.
+- **Long lists** scroll inside the page; the header and add row stay put.
+
+### Rehearsal
+A rehearsal runs the real alarm on demand. Nothing is stored or counted.
+
+**Entry.** "Rehearse a morning" opens a menu: 300px wide, Panel with a 1px #3A3934 inset, opening from the link (scaleY .94 to 1 plus a fade, 160ms). It holds:
+- "Starts in" and a 10 s / 30 s / 60 s segmented control, which remembers the last choice.
+- One sentence: "Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved."
+- One Dim line: "This window closes while it runs."
+- A Chalk "Start" button and a ghost "Cancel".
+
+**Count screen.** Start fades the alarm stage in full screen (400ms), in the Split layout:
+- **Status row:** only what's on. The camera always shows ("Camera On · nothing saved"). Song and Lamp appear when they switch on. There are no dividers, just 44px gaps.
+- **"Rehearsal" tag:** a retry icon plus Extra Condensed 30px, in a 44px box with a 2px Chalk 2 outline. It sits under the status row, and at the top right of the ring view. It stays to the end.
+- **Command and sub:** "Go lie in bed" / "Like you're asleep." Once he's in bed: "Stay there" (Chalk) / "It rings at 0:00."
+- **Count block,** at the bottom of the left column where the routine list goes:
+  - The label "Starts in", with "Esc ends the rehearsal" at the right (an outlined key).
+  - The number (Extra Condensed 800, 230px, Chalk).
+  - A 30px amber bar that drains.
+- **Camera column:** live and auto-framed. The tag changes from "You" to "Walking" to "In bed · ready".
+- **Morning row:** the phase word (amber "Counting", then Ringing, Routine, Waiting, Re-check, Finished) and five stops by name only: Count, Ring, Routine, Done, Re-check.
+
+**Flow.** Esc ends it at any point: the stage fades out, and the app shows a toast, "Rehearsal ended · nothing saved". The app window closes while the alarm screen runs (they share one Chrome profile), so when a rehearsal ends, however it ends, the server opens the app window again on Settings and hands it that toast with its next heartbeat. An early check-in that passes does the same with "Morning done early · re-check at 07:12".
+1. The real ring view and routine run unchanged, with the tag.
+2. After passing: "Passed" / "Quick re-check in a minute." The camera is off, and the same count block counts down "Re-check in" from 1:00.
+3. The re-check behaves as on a real morning.
+4. The end: "Rehearsal done" / "Next real alarm Thu 07:15." It shows three result rows (Up from the ring 0:03, Routine passed, Re-check passed), a Chalk "Back to Settings" and a ghost "Rehearse again".
+
+### Camera setup wizard
+Reference mock: `private/design/mock-camera-setup.html`. The camera is on for the whole wizard, and only the shapes are saved, never a picture.
+
+**Step bar** (64px, 1px Rule bottom line):
+- **Back cell** (64px): an arrow plus "Back" ("Settings" on step 1), with a 1px Rule right edge.
+- **Five equal steps:** a 28px number circle and a name (15px/750). Fine-tune carries a 12px "optional".
+  - To do: a 2px #5A574F ring, name in Dim.
+  - Now: a yellow circle with Ink text, name in Chalk.
+  - Done: a Chalk circle with an Ink check.
+  - A 4px bar along the bottom of each step fills yellow while it's current and turns Chalk when done.
+
+**Body:** a 392px left panel, then the picture.
+- **Left panel** (padding 26px 28px):
+  - The instruction (Extra Condensed 46px, yellow; two lines reserved).
+  - One sub sentence (17px, Chalk 2).
+  - Rows: a 24px mark, a name (16px/750) and a state line (14px/650). 8px apart, with no dividers. The selected row fills #16140E.
+  - The actions, pinned to the bottom, with one primary.
+- **Picture** (707×398): the live view, mirrored, with "Live · mirrored" on a Ground plate. Under it, one sentence of explanation (16px/650, Chalk 2, padding 22px 28px).
+
+**Steps:**
+1. **Check:**
+   - Camera, Picture and Light each tick as their check passes; Light shows a % bar.
+   - Next turns on when all three pass.
+   - Failure states: "No camera" and "Too dark".
+2. **Step out:**
+   - "Walk out and back" runs on a 10 s count, then the local model maps the bed and doors as outlines.
+   - "Still see you · step out" appears as a banner if he's in view.
+   - If the AI fails, he gets "Try again" or "Add doors by hand".
+3. **Name doors:**
+   - Picking the washroom door is required: until then the line reads "Pick the washroom door to continue".
+   - Other doors are Balcony, Other, or a typed name (up to 20 characters, with an "n / 20" counter). Tags on the picture update as he types.
+4. **Fine-tune** (optional): the polygon editor, below.
+5. **You in the room:** three tasks, each of which can be skipped.
+   - Lie in bed for 5 s, with the hips inside the bed outline, shown by a "Lying 2.9 s" bar.
+   - Stand up for 5 s, anywhere outside the bed, with knees in view.
+   - Walk out of the washroom door and back.
+   - There's no spot area. Mornings keep the 3-minute washroom rule.
+
+**Summary:** what was saved (camera · light, 1 bed · 2 doors, door names, points, 3 of 3 tasks), then "Close".
+
+**Polygon editor:**
+- **Areas:** polygons in sensor coordinates (1280×720), with any number of points (3 or more), drawn with 2px non-scaling strokes.
+  - Bed: Chalk 2. Doors: Chalk. Tags sit on solid plates.
+  - The selected area is yellow, with a 10px square handle at each point (Ground fill, 2px yellow).
+- **Point editing:**
+  - Drag a point to move it.
+  - Click an edge to add a point; a yellow + follows the pointer on the edge.
+  - Del or right-click removes a point, and a toast offers "Point removed · Undo".
+- **Tools,** on one row: "+ Bed area", "+ Door", "Undo", "Delete" (small ghost buttons).
+- **Invalid shape:** when edges cross, the outline and its tag turn red ("Bed · edges cross"). The status reads "Edges cross · move a point back, or Undo" (red), and Done is disabled until it's fixed.
+- **Hint line** at the bottom: "Drag a point · Click an edge to add a point · Del or right-click removes a point".
 
 ### Motion summary
 All motion is transform or opacity, except per-frame text updates. Everything reacts to a state change.
@@ -539,8 +726,15 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 | Camera on/off | 500ms opacity | Camera opened or closed |
 | Timeline nodes | 400ms scale .5 to 1 + opacity | A time became real |
 | Toggle knob | 220ms | Setting changed |
-| Saved check | 240ms | Save finished |
-| Working sweeps (bed check, saving, running test) | 0.7–1.2s alternate, only while working | The local machine is busy |
+| Page change | 300ms swap, translateX ±28px + opacity | You moved to another page |
+| Tab underline | 320ms swap, translateX + scaleX | Which page you're on |
+| Menus (camera, rehearse) | 160ms, scaleY .94 to 1 + opacity, from the control | Choices for this control |
+| Tomorrow switch | 280ms swap, the yellow block slides | Tomorrow's plan changed |
+| Tonight labels, hero time | 360ms swap-in (translateY + opacity) | A time changed |
+| Saving, then saved | 700ms bar fill, 260ms check pop, 2.5 s toast | It's saved |
+| Hide or delete a thought | 220ms slide out, then 260ms rows glide up; count pops | The line is gone |
+| Rehearsal full screen | 400ms fade over the app | The alarm screen took over |
+| Working sweep (bed check) | 0.7–1.2s alternate, only while working | The local machine is busy |
 
 **Reduced motion** (`prefers-reduced-motion: reduce`): all transitions and animations go to 0. Framing snaps to target. Hold fills step in thirds. Sweeps stop. States still change.
 
@@ -562,7 +756,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** put status in pills or chips; they read as buttons.
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
-- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop in Settings.
+- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it.
 - **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

@@ -3,6 +3,25 @@ import { isActive } from '../public/js/logic/active.js';
 
 // A laptop that was off for longer than this missed the alarm; ringing hours late would only be noise.
 export const LATE_GRACE_MS = 2 * 60 * 60_000;
+const EARLY_WINDOW_MS = 60 * 60_000;
+
+// "I'm up" lets the user do the morning before the alarm, but only in the hour before it: from the alarm time on, the alarm
+// itself owns the morning. Nothing may start while another session runs.
+export function earlyRefusal(armed, session, now) {
+  if (isActive(session)) return 'An alarm is already running.';
+  if (!armed?.at) return 'No alarm is set.';
+  const left = new Date(armed.at) - now;
+  if (left <= 0) return 'The alarm is already due.';
+  return left > EARLY_WINDOW_MS ? 'Only in the hour before the alarm.' : null;
+}
+
+// Close to the alarm a rehearsal could still be running when the real one is due, so none starts then.
+const REHEARSAL_CLEARANCE_MS = 10 * 60_000;
+
+export function rehearsalRefusal(armed, session, now) {
+  if (isActive(session)) return 'An alarm is already running.';
+  return armed?.at && new Date(armed.at) - now < REHEARSAL_CLEARANCE_MS ? 'The alarm rings in under 10 minutes.' : null;
+}
 
 // The server decides when the alarm rings; the scheduled task only wakes the laptop. From then until the alarm
 // session takes over, the server itself keeps the laptop from falling back asleep.
@@ -49,6 +68,9 @@ export class Arming {
     const armed = this.#store.readSafely('armed', null);
     if (!armed) return this.rearm();
     if (!armed.at) return;
+    // An early check-in that passed was this alarm's morning, however its wait then ended, so the next one takes its place.
+    const session = this.#alarm.current();
+    if (session?.alarmAt === armed.at && session.passedAt) return this.skip();
     const at = new Date(armed.at);
     const late = this.#clock.now() - at;
     if (late < 0) return this.#updateHold(at);
@@ -72,13 +94,15 @@ export class Arming {
 
   // A running session keeps the laptop awake and the model loaded by itself, so this only releases what it took. A cold
   // vision model can take a while to load, so it starts loading now and is ready by the time the bed is checked.
+  // Keep-awake is one claim shared with the session, and a session ending inside the wait lets go of it, so the wait
+  // claims it again on every tick; a model the session unloaded is warmed again when the morning starts.
   #updateHold(at) {
     const now = this.#clock.now();
     const wanted = at !== null && now >= at - WAKE_LEAD_MS && now < at;
+    if (wanted) this.#system.keepAwake(true);
     if (wanted === this.#holding) return;
     this.#holding = wanted;
     if (wanted) {
-      this.#system.keepAwake(true);
       this.#vision.warm();
     } else if (!isActive(this.#alarm.current())) {
       this.#system.keepAwake(false);
