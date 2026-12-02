@@ -1,0 +1,370 @@
+import { ENDED, screenModel } from './alarm-screen.js';
+import { createView } from './alarm-view.js';
+import { findCamera, frameLight, grabFrame, openCamera, stopStream } from './camera-access.js';
+import { darkness, darkSince } from './camera-readings.js';
+import { framePoints } from './framing.js';
+import { isActive } from './logic/active.js';
+import { makePhrase, phraseMatches } from './logic/phrase.js';
+import { classifyPose } from './logic/pose.js';
+import { BED_SAMPLES, bedZone, markMoved, smoothBed, washroomDoor } from './logic/room.js';
+import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
+import { FULL_VOLUME, nextVolume, START_VOLUME } from './logic/volume.js';
+
+const HEARTBEAT_MS = 2000;
+const PASS_RETRY_MS = 2000;
+// Covers a camera that never opens or never sends its first frame, as well as one that stops.
+const NO_FRAMES_MS = 5000;
+// A model load that never settles must still end in the typing fallback, never in a song nobody can stop.
+const INIT_TIMEOUT_MS = 60_000;
+const UP_MS = 1500;
+const THOUGHT_MS = 15_000;
+const THOUGHT_VOLUME = 0.3;
+const BED_RETRY_MS = 8000;
+// The vision model starts loading two minutes before the ring. A loaded model still took about 16.5 s to answer on a new
+// frame on this laptop, so the check waits this long ("Checking the bed") before it becomes a stretch.
+const VISION_TIMEOUT_MS = 30_000;
+// The model enlarges smaller pictures to its minimum anyway, so a bigger frame would only cost upload time.
+const BED_FRAME_WIDTH = 960;
+const LIGHT_EVERY_MS = 500;
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const CAMERA_STAGES = ['ring', 'up', 'thought', 'routine'];
+// Long enough to read how the alarm ended.
+const CLOSE_AFTER_MS = 5000;
+
+const view = createView();
+
+async function call(method, path, body) {
+  const res = await fetch(path, { method, headers: body ? JSON_HEADERS : {}, body: body && JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${path} ${res.status}`);
+  return res.json();
+}
+// The server leaves soon after an alarm ends, so a request that finds it gone is expected, not an error.
+const quietly = (promise) => promise.catch(() => null);
+
+const alarm = {
+  session: null,
+  stage: 'ring',
+  stageAt: 0,
+  obs: null,
+  points: null,
+  unsteadySince: null,
+  lyingSince: null,
+  level: START_VOLUME,
+  thought: undefined,
+  thoughtUsed: false,
+  steps: [],
+  rs: null,
+  restarted: false,
+  restartAt: -Infinity,
+  restartTimes: [],
+  countedAt: -Infinity,
+  counted: null,
+  bed: { pending: false, lastAt: -Infinity, answer: undefined, notMade: false },
+  room: null,
+  bedSeen: null,
+  moveChecked: false,
+  lightAt: -Infinity,
+  darkSince: null,
+  camera: 'starting',
+  stream: null,
+  perception: null,
+  frameFresh: false,
+  sawFrame: false,
+  lastFrameAt: null,
+  phrase: null,
+  typed: '',
+  fallback: null,
+  lamp: false,
+  name: '',
+  sound: null,
+  // Unknown until the server answers; null means it has no next alarm.
+  nextAt: undefined,
+  pageOpenedAt: Date.now(),
+};
+
+function enter(stage, now) {
+  alarm.stage = stage;
+  alarm.stageAt = now;
+  if (stage === 'thought') alarm.thoughtUsed = true;
+  if (stage === 'routine' && !alarm.rs) alarm.rs = startRoutine(alarm.steps, now, alarm.lyingSince);
+  if (stage !== 'thought' && alarm.level < START_VOLUME) alarm.level = START_VOLUME;
+}
+
+function tone() {
+  const ctx = new AudioContext();
+  const level = ctx.createGain();
+  const pulse = ctx.createGain();
+  const beep = ctx.createOscillator();
+  const rhythm = ctx.createOscillator();
+  const depth = ctx.createGain();
+  beep.frequency.value = 880;
+  rhythm.type = 'square';
+  rhythm.frequency.value = 2;
+  pulse.gain.value = 0.5;
+  depth.gain.value = 0.5;
+  beep.connect(pulse).connect(level).connect(ctx.destination);
+  rhythm.connect(depth).connect(pulse.gain);
+  beep.start();
+  rhythm.start();
+  return { set: (v) => (level.gain.value = v), stop: () => ctx.close() };
+}
+
+// No song in the folder must still wake them, so a plain beep takes its place.
+async function startSound() {
+  try {
+    const res = await fetch('/api/song');
+    if (!res.ok) throw new Error('no song');
+    const audio = new Audio(URL.createObjectURL(await res.blob()));
+    audio.loop = true;
+    audio.volume = alarm.level;
+    await audio.play();
+    return { set: (v) => (audio.volume = v), stop: () => audio.pause() };
+  } catch {
+    return tone();
+  }
+}
+
+function stopCamera() {
+  stopStream(alarm.stream);
+  alarm.stream = null;
+  alarm.perception = null;
+  alarm.points = null;
+  // A last "standing" from a dead camera must not keep the song quiet.
+  alarm.obs = null;
+  alarm.camera = 'off';
+}
+
+function watchFrames(video) {
+  const seen = () => {
+    alarm.lastFrameAt = performance.now();
+    alarm.sawFrame = true;
+    alarm.frameFresh = true;
+    if (alarm.stream) video.requestVideoFrameCallback(seen);
+  };
+  video.requestVideoFrameCallback(seen);
+}
+
+// Each await can outlive a fallback that already turned the camera off, so each result is checked against that.
+async function startCamera(match) {
+  alarm.lastFrameAt = performance.now();
+  try {
+    const device = await findCamera(match);
+    if (!device) throw new Error('no camera');
+    const stream = await openCamera(device);
+    if (alarm.camera === 'off') return stopStream(stream);
+    alarm.stream = stream;
+    stream.getVideoTracks()[0].addEventListener('ended', () => fallback('stalled'));
+    await view.attach(stream);
+    if (alarm.camera === 'off') return;
+    watchFrames(view.video);
+  } catch {
+    return fallback('camera');
+  }
+  try {
+    const { createPerception } = await import('./perception.js');
+    const timeout = new Promise((resolve, reject) => setTimeout(() => reject(new Error('model load timed out')), INIT_TIMEOUT_MS));
+    const perception = await Promise.race([createPerception(view.video), timeout]);
+    if (alarm.camera === 'off') return;
+    alarm.perception = perception;
+    alarm.camera = 'on';
+  } catch {
+    fallback('model');
+  }
+}
+
+function fallback(reason) {
+  if (!CAMERA_STAGES.includes(alarm.stage)) return;
+  stopCamera();
+  alarm.fallback = reason;
+  alarm.phrase = makePhrase(Math.random);
+  enter('typing', performance.now());
+  view.entry.addEventListener('input', () => {
+    alarm.typed = view.entry.value;
+    if (phraseMatches(alarm.typed, alarm.phrase)) finish();
+  });
+  // Any key goes to the field, so you never have to find it first.
+  addEventListener('keydown', () => view.entry.focus());
+}
+
+// Once per alarm the bed is checked against the detector's reference, only while the light is on and nobody lies in it,
+// since a body under the covers changes the bed box. A move makes the routine distrust the map; the boxes themselves are
+// refreshed in Camera setup, never here.
+function checkForMove(poses, objects) {
+  if (alarm.darkSince !== null || poses.some((pose) => hipsInBed(pose, alarm.room.bed))) return;
+  alarm.bedSeen = smoothBed(alarm.bedSeen, objects);
+  if (alarm.bedSeen.samples < BED_SAMPLES) return;
+  alarm.moveChecked = true;
+  const room = markMoved(alarm.room, alarm.bedSeen.box);
+  if (room === alarm.room) return;
+  alarm.room = room;
+  quietly(call('PUT', '/api/room', room));
+}
+
+function observe(now) {
+  const video = view.video;
+  const { poses, objects } = alarm.perception.detect(now);
+  const aspect = video.videoWidth / video.videoHeight;
+  const { state, person } = classifyPose(poses, aspect);
+  if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(poses, objects);
+  alarm.obs = { state, person, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
+  const framed = person ?? poses[0];
+  alarm.points = framed ? framePoints(framed, { w: video.videoWidth, h: video.videoHeight }) : null;
+  if (alarm.stage === 'routine') stepOnce(now);
+}
+
+function stepOnce(now) {
+  const before = alarm.rs;
+  const rs = stepRoutine(before, { ...alarm.obs, bedMade: alarm.bed.answer }, now, Math.random);
+  alarm.bed.answer = undefined;
+  if (rs.restarts > before.restarts) {
+    alarm.restarted = true;
+    alarm.restartAt = now;
+    alarm.level = FULL_VOLUME;
+    alarm.restartTimes = [...alarm.restartTimes, Date.now()];
+  } else if (rs.index > before.index) {
+    alarm.countedAt = now;
+    alarm.counted = { done: before.steps[before.index], next: rs.steps[rs.index] };
+    alarm.bed.notMade = false;
+  }
+  // Where they really leave and come back, kept as numbers, shows whether the mapped washroom door is right.
+  if (rs.trip !== before.trip) quietly(call('POST', '/api/room/trips', { exit: rs.trip.exit, back: rs.trip.back }));
+  if (rs.skipped.length > before.skipped.length) quietly(call('POST', '/api/routine/skipped', { step: rs.skipped.at(-1) }));
+  if (alarm.obs.state === 'standing') alarm.restarted = false;
+  alarm.rs = rs;
+  if (rs.done) return void finish();
+  if (rs.wantsBedCheck && !alarm.bed.pending && now - alarm.bed.lastAt >= BED_RETRY_MS) checkBed();
+}
+
+// A bed check the vision model cannot answer becomes one more stretch rather than a step they can never pass.
+async function checkBed() {
+  alarm.bed.pending = true;
+  alarm.bed.lastAt = performance.now();
+  try {
+    const res = await fetch('/api/vision', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ imageBase64: grabFrame(view.video, Math.min(view.video.videoWidth, BED_FRAME_WIDTH)).imageBase64 }), signal: AbortSignal.timeout(VISION_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`vision ${res.status}`);
+    const { bedMade } = await res.json();
+    alarm.bed.answer = bedMade;
+    alarm.bed.notMade = bedMade === false;
+  } catch {
+    if (alarm.rs && !alarm.rs.done && alarm.rs.steps[alarm.rs.index].type === 'makeBed') alarm.rs = swapForStretch(alarm.rs, performance.now(), Math.random);
+  } finally {
+    alarm.bed.pending = false;
+  }
+}
+
+async function finish() {
+  if (alarm.stage === 'done') return;
+  enter('done', performance.now());
+  stopCamera();
+  alarm.sound?.stop();
+  // The pass has to reach the server, or it keeps the morning ringing; it is retried until it does.
+  for (;;) {
+    const session = await quietly(call('POST', '/api/alarm/pass', {}));
+    if (session) return void settle(session);
+    await new Promise((resolve) => setTimeout(resolve, PASS_RETRY_MS));
+  }
+}
+
+// The alarm ended on the server side: passed here, stopped with the phrase, or a re-check that gave up. Once nothing
+// is left to come, the full-screen window closes; a morning waiting for its re-check stays up with the countdown.
+async function settle(session) {
+  alarm.session = session;
+  if (!ENDED.includes(alarm.stage)) {
+    stopCamera();
+    alarm.sound?.stop();
+    enter('ended', performance.now());
+  }
+  if (!isActive(session)) setTimeout(() => window.close(), CLOSE_AFTER_MS);
+  const next = await quietly(call('GET', '/api/next'));
+  if (next) alarm.nextAt = next.at ? Date.parse(next.at) : null;
+}
+
+// The server opens the alarm again when it stays hidden, since a minimized page cannot see them get up.
+async function heartbeat() {
+  const session = await quietly(call('POST', '/api/alarm/heartbeat', { hidden: document.hidden }));
+  if (session && session.phase !== 'ringing' && alarm.stage !== 'done') settle(session);
+}
+
+function advance(now, dt) {
+  const state = alarm.obs?.state;
+  alarm.unsteadySince = state === 'standing' ? null : alarm.unsteadySince ?? now;
+  alarm.lyingSince = liesInBed(state, alarm.obs?.person, alarm.obs?.bed) ? alarm.lyingSince ?? now : null;
+  const elapsed = now - alarm.stageAt;
+  if (alarm.stage === 'ring' && state === 'standing') {
+    enter('up', now);
+    if (alarm.thought === undefined) {
+      alarm.thought = null;
+      quietly(call('GET', '/api/thought')).then((thought) => (alarm.thought = thought));
+    }
+  } else if ((alarm.stage === 'up' || alarm.stage === 'thought') && alarm.lyingSince !== null && now - alarm.lyingSince >= LYING_RESTART_MS) {
+    // Back in bed after getting up is a restart like any other, judged the same way, and the thought has had its turn.
+    alarm.thoughtUsed = true;
+    enter('routine', now);
+    stepOnce(now);
+  } else if (alarm.stage === 'up' && elapsed >= UP_MS) {
+    enter(alarm.thought && !alarm.thoughtUsed ? 'thought' : 'routine', now);
+  } else if (alarm.stage === 'thought' && elapsed >= THOUGHT_MS) {
+    enter('routine', now);
+  }
+  if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
+  else if (!ENDED.includes(alarm.stage)) alarm.level = nextVolume(alarm.level, state === 'standing', dt);
+  alarm.sound?.set(alarm.level);
+}
+
+// Same rule as a camera that stops: what a hidden page saw last must not keep the song quiet. Back in front, the camera
+// gets a fresh chance to send before it counts as stalled.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) alarm.obs = null;
+  else if (alarm.lastFrameAt !== null) alarm.lastFrameAt = performance.now();
+});
+
+let lastAt = performance.now();
+function frame() {
+  // Scheduled first, so that one bad frame can never stop the alarm loop. A hidden page gets no animation
+  // frames, but an audible one keeps its timers.
+  if (document.hidden) setTimeout(frame, 50);
+  else requestAnimationFrame(frame);
+  const now = performance.now();
+  const dt = Math.min(now - lastAt, 100);
+  lastAt = now;
+  const stalled = alarm.camera !== 'off' && alarm.lastFrameAt !== null && !document.hidden && now - alarm.lastFrameAt > NO_FRAMES_MS;
+  if (stalled) fallback(alarm.sawFrame ? 'stalled' : 'camera');
+  // A camera that sends only darkness cannot see them stand, so it first asks for a light, then gives way to typing.
+  if (alarm.stream && alarm.sawFrame && !document.hidden && now - alarm.lightAt >= LIGHT_EVERY_MS) {
+    alarm.lightAt = now;
+    alarm.darkSince = darkSince(alarm.darkSince, frameLight(view.video), now);
+    if (darkness(alarm.darkSince, now) === 'fallback') fallback('dark');
+  }
+  if (alarm.perception && alarm.frameFresh && !document.hidden) {
+    alarm.frameFresh = false;
+    try {
+      observe(now);
+    } catch {
+      fallback('model');
+    }
+  }
+  advance(now, dt);
+  view.render(screenModel(alarm, now, Date.now()), now);
+}
+
+const session = await quietly(call('GET', '/api/alarm'));
+alarm.session = session;
+if (session?.phase === 'ringing') {
+  alarm.steps = buildRoutine(session.kind, Math.random);
+  if (session.kind === 'recheck') enter('routine', performance.now());
+  startSound().then((sound) => {
+    alarm.sound = sound;
+    if (ENDED.includes(alarm.stage)) sound.stop();
+  });
+  heartbeat();
+  setInterval(() => !ENDED.includes(alarm.stage) && heartbeat(), HEARTBEAT_MS);
+  const [settings, room] = await Promise.all([quietly(call('GET', '/api/settings')), quietly(call('GET', '/api/room'))]);
+  alarm.lamp = Boolean(settings?.lampPort);
+  alarm.name = settings?.name ?? '';
+  alarm.room = room;
+  startCamera(settings?.cameraMatch ?? '');
+} else {
+  alarm.camera = 'off';
+  await settle(session);
+}
+requestAnimationFrame(frame);

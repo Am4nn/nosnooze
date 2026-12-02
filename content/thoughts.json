@@ -1,0 +1,302 @@
+[
+  {
+    "id": "marcus-look-within",
+    "text": "Look within. Within is the fountain of good, and it will ever bubble up, if thou wilt ever dig.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 7, 59",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "marcus-proper-works",
+    "text": "It is satisfaction to a man to do the proper works of a man.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 8, 26",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "marcus-promontory",
+    "text": "Be like the promontory against which the waves continually break, but it stands firm and tames the fury of the water around it.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 4, 49",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "marcus-be-cheerful",
+    "text": "Be cheerful also, and seek not external help nor the tranquility which others give.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 3, 5",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "marcus-purpose",
+    "text": "Let no act be done without a purpose, nor otherwise than according to the perfect principles of art.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 4, 2",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "marcus-not-whole-life",
+    "text": "Do not disturb thyself by thinking of the whole of thy life.",
+    "author": "Marcus Aurelius",
+    "work": "Meditations",
+    "translator": "George Long",
+    "locator": "Book 8, 36",
+    "source": "http://classics.mit.edu/Antoninus/meditations.mb.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "epictetus-kind-of-act",
+    "text": "When you are going to take in hand any act remind yourself what kind of an act it is.",
+    "author": "Epictetus",
+    "work": "Enchiridion",
+    "translator": "George Long",
+    "locator": "Enchiridion 4",
+    "source": "https://gutenberg.pglaf.org/1/0/6/6/10661/10661-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "epictetus-the-part",
+    "text": "For this is your duty, to act well the part that is given to you; but to select the part, belongs to another.",
+    "author": "Epictetus",
+    "work": "Enchiridion",
+    "translator": "George Long",
+    "locator": "Enchiridion 17",
+    "source": "https://gutenberg.pglaf.org/1/0/6/6/10661/10661-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "epictetus-first-and-follow",
+    "text": "In every act observe the things which come first, and those which follow it; and so proceed to the act.",
+    "author": "Epictetus",
+    "work": "Enchiridion",
+    "translator": "George Long",
+    "locator": "Enchiridion 29",
+    "source": "https://gutenberg.pglaf.org/1/0/6/6/10661/10661-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "epictetus-rejoice-present",
+    "text": "Remembering these rules, rejoice in that which is present, and be content with the things which come in season.",
+    "author": "Epictetus",
+    "work": "Discourses",
+    "translator": "George Long",
+    "locator": "Discourses, Book 4, ch. 4 (\"To those who are desirous of passing life in tranquillity\")",
+    "source": "https://gutenberg.pglaf.org/1/0/6/6/10661/10661-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "epictetus-great-combat",
+    "text": "Great is the combat, divine is the work; it is for kingship, for freedom, for happiness, for freedom from perturbation.",
+    "author": "Epictetus",
+    "work": "Discourses",
+    "translator": "George Long",
+    "locator": "Discourses, Book 2, ch. 18 (\"How we should struggle against appearances\")",
+    "source": "https://gutenberg.pglaf.org/1/0/6/6/10661/10661-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-todays-task",
+    "text": "Lay hold of to-day's task, and you will not need to depend so much upon to-morrow's.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 1",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_1",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-glad-hearts",
+    "text": "And if God is pleased to add another day, we should welcome it with glad hearts.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 12",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_12",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-learn-joy",
+    "text": "Above all, my dear Lucilius, make this your business: learn how to feel joy.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 23",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_23",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-good-with-years",
+    "text": "Cultivate that good which improves with the years.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 15",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_15",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-persevere",
+    "text": "You must persevere, must develop new strength by continuous study, until that which is only a good inclination becomes a good settled purpose.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 16",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_16",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-beginning-ours",
+    "text": "The beginning is in our own power; fortune decides the issue, but I do not allow her to pass sentence upon myself.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 14",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_14",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "seneca-grateful",
+    "text": "If you would thank the gods, and be grateful for your past life, you should contemplate how many men you have outstripped.",
+    "author": "Seneca",
+    "work": "Moral Letters to Lucilius",
+    "translator": "Richard M. Gummere",
+    "locator": "Letter 15",
+    "source": "https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_15",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "emerson-trust-thyself",
+    "text": "Trust thyself: every heart vibrates to that iron string.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "translator": null,
+    "locator": "Self-Reliance",
+    "source": "https://gutenberg.pglaf.org/2/9/4/2944/2944-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "emerson-do-your-work",
+    "text": "Do your work, and you shall reinforce yourself.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "translator": null,
+    "locator": "Self-Reliance",
+    "source": "https://gutenberg.pglaf.org/2/9/4/2944/2944-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "emerson-peace-yourself",
+    "text": "Nothing can bring you peace but yourself.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "translator": null,
+    "locator": "Self-Reliance",
+    "source": "https://gutenberg.pglaf.org/2/9/4/2944/2944-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "emerson-thanksgiving",
+    "text": "I awoke this morning with devout thanksgiving for my friends, the old and the new.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "translator": null,
+    "locator": "Friendship",
+    "source": "https://gutenberg.pglaf.org/2/9/4/2944/2944-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "emerson-enthusiasm",
+    "text": "Nothing great was ever achieved without enthusiasm.",
+    "author": "Ralph Waldo Emerson",
+    "work": "Essays: First Series",
+    "translator": null,
+    "locator": "Circles",
+    "source": "https://gutenberg.pglaf.org/2/9/4/2944/2944-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "thoreau-dawn-in-me",
+    "text": "Morning is when I am awake and there is a dawn in me.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "translator": null,
+    "locator": "Where I Lived, and What I Lived For",
+    "source": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "thoreau-quality-of-day",
+    "text": "To affect the quality of the day, that is the highest of arts.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "translator": null,
+    "locator": "Where I Lived, and What I Lived For",
+    "source": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "thoreau-cheerful-invitation",
+    "text": "Every morning was a cheerful invitation to make my life of equal simplicity, and I may say innocence, with Nature herself.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "translator": null,
+    "locator": "Where I Lived, and What I Lived For",
+    "source": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "thoreau-heroic-ages",
+    "text": "Morning brings back the heroic ages.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "translator": null,
+    "locator": "Where I Lived, and What I Lived For",
+    "source": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "thoreau-day-dawns",
+    "text": "Only that day dawns to which we are awake.",
+    "author": "Henry David Thoreau",
+    "work": "Walden",
+    "translator": null,
+    "locator": "Conclusion",
+    "source": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "franklin-resolve",
+    "text": "Resolve to perform what you ought; perform without fail what you resolve.",
+    "author": "Benjamin Franklin",
+    "work": "The Autobiography of Benjamin Franklin",
+    "translator": null,
+    "locator": "Plan for moral perfection, the thirteen virtues (4. Resolution)",
+    "source": "https://gutenberg.pglaf.org/1/4/148/148-0.txt",
+    "verified": "2026-12-02"
+  },
+  {
+    "id": "franklin-lose-no-time",
+    "text": "Lose no time; be always employ'd in something useful; cut off all unnecessary actions.",
+    "author": "Benjamin Franklin",
+    "work": "The Autobiography of Benjamin Franklin",
+    "translator": null,
+    "locator": "Plan for moral perfection, the thirteen virtues (6. Industry)",
+    "source": "https://gutenberg.pglaf.org/1/4/148/148-0.txt",
+    "verified": "2026-12-02"
+  }
+]

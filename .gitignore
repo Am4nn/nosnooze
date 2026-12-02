@@ -1,0 +1,10 @@
+data/
+public/vendor/
+windows/*.exe
+node_modules/
+
+shots/
+.impeccable/hook.cache.json
+.claude/
+private/
+design/

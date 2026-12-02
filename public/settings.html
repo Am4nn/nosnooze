@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoSnooze</title>
+<link rel="icon" href="/icon.png">
+<link rel="preload" href="/fonts/sofia-sans-extra-condensed-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/sofia-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/settings.css">
+<script type="module" src="/js/settings.js"></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true"><defs>
+  <symbol id="i-q" viewBox="0 0 24 24"><path d="M8.6 9a3.5 3.5 0 1 1 4.9 3.2c-1 .5-1.5 1.2-1.5 2.2v.6"/><path d="M12 19.2h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L19.5 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M8 9l2 2 4-4M8 15.5h8"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8h3.2l1.8-2.5h8L17.8 8H21v11H3z"/><circle cx="12" cy="13.3" r="3.4"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M8 3h8l3.5 8h-15z"/><path d="M12 11v8M8 20.5h8"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M8.5 12h7"/></symbol>
+</defs></svg>
+
+<form id="form" class="win settings" novalidate>
+  <section class="reg next">
+    <h2 class="rl"><span class="sw y"></span>Next alarm</h2>
+    <p id="next-alarm" class="lg hero">--:--</p>
+    <p id="next-detail" class="sub">&nbsp;</p>
+  </section>
+
+  <section class="reg week">
+    <h2 class="rl"><span class="sw"></span>Week <span class="hint" tabindex="0" aria-label="About the week" aria-describedby="tip-week"><svg class="i"><use href="#i-q"/></svg><span class="tip" role="tooltip" id="tip-week">Each day's usual alarm. A day switched off never rings.</span></span></h2>
+    <div id="weekdays"></div>
+  </section>
+
+  <section class="reg tonight-reg">
+    <h2 class="rl"><span class="sw"></span>Tonight</h2>
+    <div id="tonight" class="tonight"></div>
+  </section>
+
+  <section class="reg tomorrow">
+    <h2 class="rl" id="override-heading"><span class="sw"></span><span id="override-word">Tomorrow</span> <span class="hint" tabindex="0" aria-label="About this override" aria-describedby="tip-override"><svg class="i"><use href="#i-q"/></svg><span class="tip" role="tooltip" id="tip-override">Changes only the next morning. After that the week takes over again.</span></span></h2>
+    <div class="override">
+      <div class="seg" role="radiogroup" aria-labelledby="override-heading">
+        <label><input type="radio" name="override-mode" value="normal">Normal</label>
+        <label><input type="radio" name="override-mode" value="skip">Skip</label>
+        <label><input type="radio" name="override-mode" value="time">Time</label>
+      </div>
+      <input class="fld t" id="override-time" inputmode="numeric" maxlength="5" autocomplete="off" aria-labelledby="override-heading">
+    </div>
+    <button type="button" class="card" id="open-test">
+      <span class="ct"><svg class="i"><use href="#i-task"/></svg>Test tonight<svg class="i go"><use href="#i-arrow"/></svg></span>
+      <span class="mstrip" id="last-strip"></span>
+      <span class="meta" id="last-run">Not run yet</span>
+    </button>
+  </section>
+
+  <section class="reg thoughts">
+    <h2 class="rl"><span class="sw y"></span>Thoughts <span class="count" id="thought-count"></span><span class="what">· one after you stand, each morning</span> <span class="hint" tabindex="0" aria-label="About thoughts" aria-describedby="tip-thoughts"><svg class="i"><use href="#i-q"/></svg><span class="tip end" role="tooltip" id="tip-thoughts">One line shows for 15 s the first time you stand up. None repeats until all have been shown.</span></span></h2>
+    <div class="addrow">
+      <div class="addfield">
+        <input class="fld" id="thought-text" autocomplete="off" placeholder="Add a line you want to wake up to" aria-label="A line you want to wake up to" aria-describedby="thought-msg">
+        <span class="counter" id="thought-counter" aria-hidden="true">0 / 220</span>
+      </div>
+      <button type="button" class="btn ghost" id="thought-add" disabled>Add</button>
+    </div>
+    <p class="msg" id="thought-msg" role="status"></p>
+    <div class="thought-list" id="thought-list"><p class="empty">Loading thoughts…</p></div>
+  </section>
+
+  <div class="devices">
+    <div class="reg dev">
+      <h2 class="rl"><svg class="i"><use href="#i-moon"/></svg><label for="reminder-time">Evening reminder</label></h2>
+      <div class="ctl"><input class="fld t" id="reminder-time" inputmode="numeric" maxlength="5" autocomplete="off"></div>
+    </div>
+    <div class="reg dev">
+      <h2 class="rl"><svg class="i"><use href="#i-cam"/></svg><label for="camera-match">Camera</label></h2>
+      <div class="ctl"><input class="fld" id="camera-match" autocomplete="off" placeholder="Any camera"><button type="button" class="btn ghost sm" id="open-camera">Set up</button></div>
+    </div>
+    <div class="reg dev">
+      <h2 class="rl"><label for="user-name">Your name (optional)</label></h2>
+      <div class="ctl"><input class="fld" id="user-name" autocomplete="off" maxlength="40" spellcheck="false"></div>
+    </div>
+    <div class="reg dev">
+      <h2 class="rl"><svg class="i"><use href="#i-lamp"/></svg><label for="lamp-port">Lamp relay</label></h2>
+      <div class="ctl"><input class="fld" id="lamp-port" autocomplete="off" placeholder="None" spellcheck="false"></div>
+    </div>
+    <div class="reg dev">
+      <div id="stop-idle">
+        <h2 class="rl"><svg class="i stop-icon"><use href="#i-stop"/></svg>Emergency stop <span class="hint" tabindex="0" aria-label="About the emergency stop" aria-describedby="tip-stop"><svg class="i"><use href="#i-q"/></svg><span class="tip end" role="tooltip" id="tip-stop">Ends a ringing alarm if something breaks. Typing the stop phrase is slow on purpose.</span></span></h2>
+        <div class="ctl"><button type="button" class="btn" disabled>Only while it rings</button></div>
+      </div>
+      <div id="stop-live" hidden>
+        <h2 class="rl stop-text"><svg class="i stop-icon"><use href="#i-stop"/></svg><span id="stop-text"></span></h2>
+        <div class="ctl"><input class="fld" id="stop-phrase" autocomplete="off" placeholder="Type it here" aria-label="Stop phrase" aria-describedby="stop-text"><button type="button" class="btn ghost" id="stop-btn">Stop</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="save-row">
+    <p class="save" id="status" role="status"></p>
+    <button type="submit" class="btn" id="save-btn" disabled>Save</button>
+  </div>
+</form>
+</body>
+</html>

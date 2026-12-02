@@ -1,0 +1,348 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { chromePath, createSystem, escapeXml } from '../server/system.js';
+
+function fakeChild(failure) {
+  const child = new EventEmitter();
+  child.kills = 0;
+  child.kill = () => {
+    child.kills += 1;
+    child.emit('exit');
+  };
+  process.nextTick(() => (failure ? child.emit('error', failure) : child.emit('spawn')));
+  return child;
+}
+
+const taskDir = mkdtempSync(join(tmpdir(), 'nosnooze-tasks-'));
+
+function setup(lampPort = null, failure = null, chromeProcesses = []) {
+  const ran = [];
+  const started = [];
+  const children = [];
+  const system = createSystem({
+    run: async (cmd, args) => {
+      ran.push([cmd, ...args]);
+      return { stdout: cmd === 'powershell' ? JSON.stringify(chromeProcesses) : '0.80 False Speakers (Realtek)' };
+    },
+    start: (cmd, args, options) => {
+      started.push([cmd, ...args]);
+      started.at(-1).options = options;
+      children.push(fakeChild(failure));
+      return children.at(-1);
+    },
+    lampPort: () => lampPort,
+    now: () => new Date(2026, 11, 2, 12, 0),
+    sleepWatchMs: 20,
+  });
+  return { system, ran, started, children };
+}
+
+test('chromePath defaults to the Program Files install', () => {
+  assert.equal(chromePath(), String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`);
+});
+
+test('openAlarmPage starts kiosk chrome with an absolute profile folder', async () => {
+  const { system, started } = setup();
+  await system.openAlarmPage();
+  const [cmd, profile, ...rest] = started[0];
+  assert.equal(cmd, chromePath());
+  assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
+  assert.ok(isAbsolute(profile.slice('--user-data-dir='.length)));
+  assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', 'http://127.0.0.1:4748/alarm.html']);
+});
+
+test('openPage opens an app window on the alarm profile, never kiosk, and closes nothing', async () => {
+  const { system, ran, started } = setup();
+  await system.openPage('/camera.html');
+  const [cmd, profile, ...rest] = started[0];
+  assert.equal(cmd, chromePath());
+  assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
+  assert.ok(isAbsolute(profile.slice('--user-data-dir='.length)));
+  assert.deepEqual(rest, ['--app=http://127.0.0.1:4748/camera.html', '--window-size=1100,800', '--autoplay-policy=no-user-gesture-required']);
+  assert.deepEqual(started[0].options, { detached: true });
+  assert.deepEqual(ran, []);
+});
+
+test('prepareAudio sets the volume to 0.8', async () => {
+  const { system, ran } = setup();
+  await system.prepareAudio();
+  assert.match(ran[0][0], /nosnooze-helper\.exe$/);
+  assert.deepEqual(ran[0].slice(1), ['volume', 'set', '0.8']);
+});
+
+test('lamp switches the relay on the configured port', async () => {
+  const { system, ran } = setup('COM5');
+  await system.lamp(true);
+  assert.deepEqual(ran[0].slice(1), ['relay', 'COM5', 'on']);
+  await system.lamp(false);
+  assert.deepEqual(ran[1].slice(1), ['relay', 'COM5', 'off']);
+});
+
+test('lamp does nothing without a port', async () => {
+  const { system, ran } = setup(null);
+  await system.lamp(true);
+  assert.deepEqual(ran, []);
+});
+
+test('chrome is detached so it outlives the server', async () => {
+  const { system, started } = setup();
+  await system.openAlarmPage();
+  assert.deepEqual(started[0].options, { detached: true });
+});
+
+test('openAlarmPage rejects when chrome cannot start', async () => {
+  const { system } = setup(null, new Error('spawn ENOENT'));
+  await assert.rejects(system.openAlarmPage(), /ENOENT/);
+});
+
+test('keepAwake starts an attached helper once and kills it on off', () => {
+  const { system, started, children } = setup();
+  system.keepAwake(true);
+  system.keepAwake(true);
+  assert.equal(started.length, 1);
+  assert.deepEqual(started[0].slice(1), ['keepawake']);
+  assert.deepEqual(started[0].options, { detached: false });
+  system.keepAwake(false);
+  system.keepAwake(false);
+  assert.equal(children[0].kills, 1);
+  system.keepAwake(true);
+  assert.equal(started.length, 2);
+});
+
+test('keepDisplayOn holds the screen with its own attached helper, apart from keepAwake', () => {
+  const { system, started, children } = setup();
+  system.keepAwake(true);
+  system.keepDisplayOn(true);
+  system.keepDisplayOn(true);
+  assert.equal(started.length, 2);
+  assert.deepEqual(started[1].slice(1), ['display']);
+  assert.deepEqual(started[1].options, { detached: false });
+  system.keepDisplayOn(false);
+  assert.equal(children[1].kills, 1);
+  assert.equal(children[0].kills, 0);
+});
+
+test('keepAwake starts a new helper after the old one exits by itself', () => {
+  const { system, started, children } = setup();
+  system.keepAwake(true);
+  children[0].emit('exit');
+  system.keepAwake(true);
+  assert.equal(started.length, 2);
+});
+
+test('keepAwake survives a spawn error and can retry', async () => {
+  const { system, started } = setup(null, new Error('spawn ENOENT'));
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    system.keepAwake(true);
+    await new Promise((resolve) => process.nextTick(resolve));
+  } finally {
+    console.error = original;
+  }
+  assert.match(logged[0], /ENOENT/);
+  system.keepAwake(true);
+  assert.equal(started.length, 2);
+});
+
+const taskXml = (call) => readFileSync(call[call.indexOf('/xml') + 1], 'utf16le');
+
+test('syncTasks registers a wake-capable ring task two minutes before the alarm', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '23:30');
+  const ring = ran.find((call) => call.includes(String.raw`NoSnooze\Ring`));
+  assert.deepEqual(ring.slice(0, 6), ['schtasks', '/create', '/f', '/tn', String.raw`NoSnooze\Ring`, '/xml']);
+  const xml = taskXml(ring);
+  assert.match(xml, /<StartBoundary>2026-12-03T06:28:00<\/StartBoundary>/);
+  for (const flag of ['WakeToRun>true', 'StartWhenAvailable>true', 'DisallowStartIfOnBatteries>false', 'StopIfGoingOnBatteries>false', 'LogonType>InteractiveToken', 'MultipleInstancesPolicy>IgnoreNew']) {
+    assert.ok(xml.includes(flag), flag);
+  }
+  assert.match(xml, /<Command>.*NoSnooze\.exe<\/Command>\s*<Arguments>--ring<\/Arguments>/);
+});
+
+test('syncTasks leaves no placeholders behind', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '23:30');
+  assert.ok(!taskXml(ran[0]).includes('{{'));
+});
+
+test('syncTasks lets the ring task run unlimited and restart on failure', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '23:30');
+  const ring = taskXml(ran.find((call) => call.includes(String.raw`NoSnooze\Ring`)));
+  assert.match(ring, /<ExecutionTimeLimit>PT0S<\/ExecutionTimeLimit>/);
+  assert.match(ring, /<RestartOnFailure>\s*<Interval>PT1M<\/Interval>\s*<Count>3<\/Count>/);
+});
+
+test('syncTasks crosses midnight when the lead time does', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 0, 1), '23:30');
+  assert.match(taskXml(ran[0]), /2026-12-02T23:59:00/);
+});
+
+const remindCall = (ran) => ran.find((call) => call.includes(String.raw`NoSnooze\Remind`) && call.includes('/create'));
+
+test('syncTasks registers a one-shot reminder at the last reminder time before the alarm that notifies directly', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '22:15');
+  const xml = taskXml(remindCall(ran));
+  assert.match(xml, /<TimeTrigger>\s*<StartBoundary>2026-12-02T22:15:00<\/StartBoundary>/);
+  assert.ok(!xml.includes('DaysInterval'));
+  assert.match(xml, /<StartWhenAvailable>false<\/StartWhenAvailable>/);
+  assert.match(xml, /<Command>.*nosnooze-helper\.exe<\/Command>/);
+  assert.match(xml, /<Arguments>notify "NoSnooze" "Alarm 06:30 — keep laptop on, lid open, plugged in"<\/Arguments>/);
+  assert.ok(!xml.includes('WakeToRun>true') && !xml.includes('{{'));
+});
+
+test('the reminder is on the same day as the alarm when its time is earlier, otherwise on the day before', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 23, 50), '23:30');
+  assert.match(taskXml(remindCall(ran)), /StartBoundary>2026-12-03T23:30:00/);
+  await system.syncTasks(new Date(2026, 11, 3, 23, 20), '23:30');
+  assert.match(taskXml(remindCall(ran.slice(2))), /StartBoundary>2026-12-02T23:30:00/);
+});
+
+test('the reminder is skipped and removed when its moment has passed or nothing is armed', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '11:00');
+  assert.equal(remindCall(ran), undefined);
+  assert.deepEqual(ran.at(-1), ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\Remind`]);
+  await system.syncTasks(null, '23:30');
+  assert.equal(remindCall(ran), undefined);
+});
+
+test('syncTasks deletes the ring task when there is no next alarm', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(null, '23:30');
+  assert.deepEqual(ran[0], ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\Ring`]);
+});
+
+test('syncTasks tolerates tasks that were already gone', async () => {
+  const system = createSystem({
+    run: async (cmd, args) => { if (args[0] === '/delete') throw new Error('not found'); },
+    start: () => {},
+    lampPort: () => null,
+    taskDir,
+  });
+  await system.syncTasks(null, '23:30');
+});
+
+test('escapeXml makes text safe for task definitions, ampersand first', () => {
+  assert.equal(escapeXml('A & B <c> &amp;'), 'A &amp; B &lt;c&gt; &amp;amp;');
+});
+
+const profileDir = (name) => join(process.env.DATA_DIR ?? join(import.meta.dirname, '..', 'data'), name);
+
+test('openAlarmPage first ends chrome processes on the alarm profile only, then launches', async () => {
+  const alarm = profileDir('chrome-alarm');
+  const { system, ran, started } = setup(null, null, [
+    { ProcessId: 11, CommandLine: `"chrome.exe" --app=http://127.0.0.1:4748/test.html --user-data-dir="${alarm}"` },
+    { ProcessId: 12, CommandLine: `chrome.exe --type=renderer --user-data-dir=${alarm} --lang=en` },
+    { ProcessId: 13, CommandLine: `chrome.exe --user-data-dir=${alarm}-other` },
+    { ProcessId: 14, CommandLine: `chrome.exe --user-data-dir=${profileDir('chrome-app')}` },
+    { ProcessId: 15, CommandLine: 'chrome.exe --profile-directory=Default' },
+    { ProcessId: 16, CommandLine: null },
+  ]);
+  await system.openAlarmPage();
+  const killed = ran.filter((call) => call[0] === 'taskkill');
+  assert.deepEqual(killed, [['taskkill', '/F', '/T', '/PID', '11'], ['taskkill', '/F', '/T', '/PID', '12']]);
+  assert.equal(started.length, 1);
+});
+
+test('openAlarmPage copes with a single process object', async () => {
+  const { system, ran } = setup(null, null, { ProcessId: 21, CommandLine: `chrome.exe --user-data-dir=${profileDir('chrome-alarm')}` });
+  await system.openAlarmPage();
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '21']]);
+});
+
+test('openAlarmPage ends nothing when no chrome is running', async () => {
+  const { system, ran } = setup();
+  await system.openAlarmPage();
+  assert.equal(ran.filter((call) => call[0] === 'taskkill').length, 0);
+});
+
+test('openAlarmPage still launches when listing chrome fails', async () => {
+  const started = [];
+  const system = createSystem({
+    run: async () => { throw new Error('powershell missing'); },
+    start: (cmd, args) => { started.push(cmd); return fakeChild(); },
+    lampPort: () => null,
+  });
+  await system.openAlarmPage();
+  assert.equal(started.length, 1);
+});
+
+test('readVolume returns the helper output', async () => {
+  const { system, ran } = setup();
+  assert.equal(await system.readVolume(), '0.80 False Speakers (Realtek)');
+  assert.deepEqual(ran[0].slice(1), ['volume', 'get']);
+});
+
+test('sleepTest clears any old test task, registers a short-lived wake-only one, then sleeps via the helper', async () => {
+  const { system, ran, started } = setup();
+  await system.sleepTest();
+  assert.deepEqual(ran[0], ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\SleepTest`]);
+  assert.deepEqual(ran[1].slice(1, 4), ['/create', '/f', '/tn']);
+  assert.equal(ran[1][4], String.raw`NoSnooze\SleepTest`);
+  const xml = readFileSync(ran[1][6], 'utf16le');
+  assert.match(xml, /<StartBoundary>2026-12-02T12:02:00<\/StartBoundary><EndBoundary>2026-12-02T12:07:00<\/EndBoundary>/);
+  assert.match(xml, /<WakeToRun>true<\/WakeToRun>/);
+  assert.match(xml, /nosnooze-helper\.exe/);
+  assert.match(xml, /notify/);
+  assert.doesNotMatch(xml, /--ring/);
+  assert.match(started[0][0], /nosnooze-helper\.exe$/);
+  assert.deepEqual(started[0].slice(1, 2), ['sleep']);
+  assert.deepEqual(started[0].options, { detached: true });
+});
+
+test('the ring task has no end boundary', async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '23:30');
+  assert.doesNotMatch(readFileSync(ran[0][6], 'utf16le'), /EndBoundary/);
+});
+
+test('sleepTest removes its task and rejects when the helper fails right away', async () => {
+  const ran = [];
+  const system = createSystem({
+    run: async (cmd, args) => { ran.push([cmd, ...args]); },
+    start: () => {
+      const child = fakeChild();
+      child.once('spawn', () => setTimeout(() => child.emit('exit', 1), 5));
+      return child;
+    },
+    lampPort: () => null,
+    now: () => new Date(2026, 11, 2, 12, 0),
+    sleepWatchMs: 1000,
+    taskDir,
+  });
+  await assert.rejects(system.sleepTest(), /could not be put to sleep/);
+  assert.deepEqual(ran.at(-1), ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\SleepTest`]);
+});
+
+test('openAlarmPage matches a profile path with spaces that chrome quotes as a whole argument', async () => {
+  const alarm = profileDir('chrome-alarm');
+  const { system, ran } = setup(null, null, [
+    { ProcessId: 31, CommandLine: `chrome.exe "--user-data-dir=${alarm}" --kiosk` },
+    { ProcessId: 32, CommandLine: `chrome.exe "--user-data-dir=${alarm}x" --kiosk` },
+  ]);
+  await system.openAlarmPage();
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '31']]);
+});
+
+test('sleepTest does not suspend when the task cannot be registered', async () => {
+  const started = [];
+  const system = createSystem({
+    run: async () => { throw new Error('schtasks failed'); },
+    start: (cmd) => { started.push(cmd); return fakeChild(); },
+    lampPort: () => null,
+    now: () => new Date(2026, 11, 2, 12, 0),
+    taskDir,
+  });
+  await assert.rejects(system.sleepTest(), /schtasks failed/);
+  assert.deepEqual(started, []);
+});

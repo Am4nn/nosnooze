@@ -1,0 +1,19 @@
+{
+  "name": "nosnooze",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/main.js",
+    "vendor": "node tools/vendor.js",
+    "test": "node --test",
+    "check": "node --test && knip",
+    "eval-vision": "node tools/eval-vision.js",
+    "bench-vision": "node tools/bench-vision.js"
+  },
+  "devDependencies": {
+    "knip": "6.49.0"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3"
+  }
+}

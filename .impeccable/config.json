@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "sans\",sans-serif",
+        "createdAt": "2026-12-01T23:58:18.496Z",
+        "reason": "fragment of the declared \"Sofia Sans\"/\"Sofia Sans Extra Condensed\", sans-serif stacks from DESIGN.md typography"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(.2, .9, .3, 1.3)",
+        "createdAt": "2026-12-02T00:13:47.700Z",
+        "reason": "DESIGN.md Test tonight pass mark pops in with cubic-bezier(.2,.9,.3,1.3)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#3a3420",
+        "createdAt": "2026-12-02T00:13:48.054Z",
+        "reason": "DESIGN.md Test tonight strip, running cell is #3A3420"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "public/settings.html"
+        ],
+        "createdAt": "2026-12-02T00:13:49.826Z",
+        "reason": "DESIGN.md Motion summary, working sweeps (saving, running test) 0.7-1.2s alternate only while working; reduced motion stops them"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "public/test.html"
+        ],
+        "createdAt": "2026-12-02T00:13:50.094Z",
+        "reason": "DESIGN.md Motion summary, working sweeps (saving, running test) 0.7-1.2s alternate only while working; reduced motion stops them"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "public/camera.html"
+        ],
+        "createdAt": "2026-12-02T00:13:50.386Z",
+        "reason": "DESIGN.md Motion summary, working sweeps (saving, running test) 0.7-1.2s alternate only while working; reduced motion stops them"
+      }
+    ]
+  }
+}

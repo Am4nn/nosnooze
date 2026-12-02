@@ -1,0 +1,104 @@
+import http from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PUBLIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const MAX_BODY_BYTES = 1_000_000;
+const CSP = "default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:";
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.task': 'application/octet-stream',
+};
+
+function send(res, status, json) {
+  const body = JSON.stringify(json);
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+
+async function sendFile(res, file) {
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) return send(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': info.size });
+    await pipeline(createReadStream(file), res);
+  } catch {
+    // Headers already sent means the body is cut short; dropping the connection is all that is left.
+    if (res.headersSent) res.destroy();
+    else send(res, 404, { error: 'not found' });
+  }
+}
+
+function publicFile(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const file = resolve(join(PUBLIC_DIR, decoded));
+  return file.startsWith(PUBLIC_DIR + sep) ? file : null;
+}
+
+// A page on another origin must not be able to drive the API, and through DNS rebinding not even read it.
+function refusal(req, mutating) {
+  const allowedHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
+  if (!allowedHosts.includes(req.headers.host)) return { status: 403, json: { error: 'bad host' } };
+  if (!mutating) return null;
+  if (req.headers.origin !== `http://${req.headers.host}`) return { status: 403, json: { error: 'bad origin' } };
+  if (!req.headers['content-type']?.startsWith('application/json')) return { status: 415, json: { error: 'JSON only' } };
+  return null;
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new Error('body too large');
+    chunks.push(chunk);
+  }
+  return size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+}
+
+export function createServer({ routes }) {
+  return http.createServer(async (req, res) => {
+    res.setHeader('Content-Security-Policy', CSP);
+    try {
+      const { pathname } = new URL(req.url, 'http://localhost');
+      const mutating = req.method !== 'GET' && req.method !== 'HEAD';
+      const refused = refusal(req, mutating);
+      if (refused) return send(res, refused.status, refused.json);
+      // A route registered with a trailing "/:id" takes any last path segment, which it gets as its third argument.
+      const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
+      const route = routes.get(`${req.method} ${pathname}`) ?? (lastSegment && routes.get(`${req.method} ${pathname.slice(0, -lastSegment.length)}:id`));
+      if (!route) {
+        const file = req.method === 'GET' && publicFile(pathname);
+        return file ? await sendFile(res, file) : send(res, 404, { error: 'not found' });
+      }
+      let body;
+      try {
+        body = mutating ? await readJsonBody(req) : undefined;
+      } catch {
+        return send(res, 400, { error: 'invalid JSON body' });
+      }
+      const result = await route(req, body, lastSegment);
+      return result.file ? await sendFile(res, result.file) : send(res, result.status, result.json);
+    } catch {
+      return send(res, 500, { error: 'server error' });
+    }
+  });
+}

@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T22:21:24.523Z",
+  "title": "Design System: NoSnooze",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Dawn Ground",
+        "canonical": "#0C0C0B",
+        "tonalRamp": [
+          "#030303",
+          "#050505",
+          "#080807",
+          "#0A0A09",
+          "#0C0C0B",
+          "#555554",
+          "#929291",
+          "#CECECE"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#151513",
+        "tonalRamp": [
+          "#050505",
+          "#090909",
+          "#0E0E0C",
+          "#121210",
+          "#151513",
+          "#5B5B5A",
+          "#969695",
+          "#D0D0D0"
+        ]
+      },
+      "panel-done": {
+        "role": "neutral",
+        "displayName": "Panel Done",
+        "canonical": "#1E1D1B",
+        "tonalRamp": [
+          "#080707",
+          "#0E0D0C",
+          "#141312",
+          "#1A1917",
+          "#1E1D1B",
+          "#62615F",
+          "#9A9998",
+          "#D2D2D1"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline Rule",
+        "canonical": "#262522",
+        "tonalRamp": [
+          "#0A0909",
+          "#11110F",
+          "#191816",
+          "#201F1D",
+          "#262522",
+          "#676664",
+          "#9D9D9C",
+          "#D4D3D3"
+        ]
+      },
+      "camera-ground": {
+        "role": "neutral",
+        "displayName": "Camera Ground",
+        "canonical": "#100F0E",
+        "tonalRamp": [
+          "#040404",
+          "#070706",
+          "#0A0A09",
+          "#0E0D0C",
+          "#100F0E",
+          "#585756",
+          "#939393",
+          "#CFCFCF"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk",
+        "canonical": "#EEE9DD",
+        "tonalRamp": [
+          "#3C3A37",
+          "#6B6963",
+          "#9B9790",
+          "#CAC6BC",
+          "#EEE9DD",
+          "#F3F0E7",
+          "#F7F5F0",
+          "#FCFBF8"
+        ]
+      },
+      "chalk-2": {
+        "role": "neutral",
+        "displayName": "Chalk 2",
+        "canonical": "#ABA699",
+        "tonalRamp": [
+          "#2B2A26",
+          "#4D4B45",
+          "#6F6C63",
+          "#918D82",
+          "#ABA699",
+          "#C4C1B8",
+          "#D9D7D1",
+          "#EEEDEB"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Dim",
+        "canonical": "#878276",
+        "tonalRamp": [
+          "#22211E",
+          "#3D3B35",
+          "#58554D",
+          "#736F64",
+          "#878276",
+          "#ABA89F",
+          "#C9C7C1",
+          "#E7E6E4"
+        ]
+      },
+      "signal-yellow": {
+        "role": "primary",
+        "displayName": "Signal Yellow",
+        "canonical": "#FFC53D",
+        "tonalRamp": [
+          "#40310F",
+          "#73591B",
+          "#A68028",
+          "#D9A734",
+          "#FFC53D",
+          "#FFD677",
+          "#FFE5A8",
+          "#FFF3D8"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Waiting Amber",
+        "canonical": "#FF9A3C",
+        "tonalRamp": [
+          "#40270F",
+          "#73451B",
+          "#A66427",
+          "#D98333",
+          "#FF9A3C",
+          "#FFB877",
+          "#FFD2A7",
+          "#FFEBD8"
+        ]
+      },
+      "alarm-red": {
+        "role": "tertiary",
+        "displayName": "Alarm Red",
+        "canonical": "#FF5B4A",
+        "tonalRamp": [
+          "#401713",
+          "#732921",
+          "#A63B30",
+          "#D94D3F",
+          "#FF5B4A",
+          "#FF8C80",
+          "#FFB5AE",
+          "#FFDEDB"
+        ]
+      },
+      "red-band": {
+        "role": "tertiary",
+        "displayName": "Red Band",
+        "canonical": "#E8473A",
+        "tonalRamp": [
+          "#3A120F",
+          "#68201A",
+          "#972E26",
+          "#C53C31",
+          "#E8473A",
+          "#EF7E75",
+          "#F5ACA6",
+          "#FADAD8"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0C0C0B",
+        "tonalRamp": [
+          "#030303",
+          "#050505",
+          "#080807",
+          "#0A0A09",
+          "#0C0C0B",
+          "#555554",
+          "#929291",
+          "#CECECE"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "ring-time": {
+        "displayName": "Ring time",
+        "purpose": "The clock at the instant the alarm fires."
+      },
+      "ring-line": {
+        "displayName": "Ring line",
+        "purpose": "\"Get up.\" / \"To the desk.\" on the full views."
+      },
+      "thought-time": {
+        "displayName": "Thought time",
+        "purpose": "Clock on the daily-thought view."
+      },
+      "command": {
+        "displayName": "Command",
+        "purpose": "The one instruction, uppercase, fixed two-line box."
+      },
+      "number": {
+        "displayName": "Number",
+        "purpose": "Hold seconds, volume, countdowns; tabular."
+      },
+      "phase": {
+        "displayName": "Phase",
+        "purpose": "Morning phase word in the timeline legend."
+      },
+      "quote-short": {
+        "displayName": "Quote ≤70 chars",
+        "purpose": "Daily thought, short lines."
+      },
+      "quote-long": {
+        "displayName": "Quote ≤140 chars",
+        "purpose": "Daily thought, long lines."
+      },
+      "quote-max": {
+        "displayName": "Quote ≤220 chars",
+        "purpose": "Daily thought, longest allowed lines."
+      },
+      "sub": {
+        "displayName": "Sub-line",
+        "purpose": "One sentence of guidance under the command."
+      },
+      "status-value": {
+        "displayName": "Status value",
+        "purpose": "State under Song / Lamp / Camera."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Region labels, tags, routine names."
+      },
+      "window-hero": {
+        "displayName": "Window hero",
+        "purpose": "Next alarm time in Settings."
+      },
+      "window-time": {
+        "displayName": "Time field",
+        "purpose": "Editable times in Settings."
+      },
+      "window-body": {
+        "displayName": "Window body",
+        "purpose": "Rows and values in Settings and Test tonight."
+      },
+      "window-label": {
+        "displayName": "Window label",
+        "purpose": "Region labels and secondary text in windows."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "pose-morph",
+        "value": "500ms cubic-bezier(.22,.8,.24,1)",
+        "purpose": "Joint rotations when your pose changes."
+      },
+      {
+        "name": "swap-in",
+        "value": "380ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Command and sub enter from below with a fade."
+      },
+      {
+        "name": "stamp",
+        "value": "260ms cubic-bezier(.2,.9,.3,1.25)",
+        "purpose": "Move counted: yellow check scales in, held 700ms."
+      },
+      {
+        "name": "band",
+        "value": "450ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Restart band slides in/out from the left."
+      },
+      {
+        "name": "full-view-fade",
+        "value": "700ms cubic-bezier(.4,0,.2,1)",
+        "purpose": "Ring/Up/Thought layer to routine layout."
+      },
+      {
+        "name": "framing-follow",
+        "value": "exp(-dt/450ms), deadzone 4%",
+        "purpose": "Camera crop eases toward your box."
+      },
+      {
+        "name": "camera-onoff",
+        "value": "500ms ease",
+        "purpose": "Video fades in/out with the camera."
+      },
+      {
+        "name": "state-colour",
+        "value": "300ms ease",
+        "purpose": "Routine and timeline state colours."
+      },
+      {
+        "name": "toggle",
+        "value": "220ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Settings toggle knob."
+      },
+      {
+        "name": "pop",
+        "value": "240–260ms cubic-bezier(.2,.9,.3,1.3)",
+        "purpose": "Saved check and test pass check."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0ms",
+        "purpose": "All transitions off; framing snaps; fills step in thirds."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "alarm-stage",
+        "value": "1920x1080 fixed stage, scaled uniformly by min(vw/1920, vh/1080)"
+      },
+      {
+        "name": "alarm-720p",
+        "value": "1280x720 = stage scale 0.667, no reflow"
+      },
+      {
+        "name": "window",
+        "value": "1100x800 app window"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Status row",
+      "kind": "custom",
+      "refersTo": "status-value",
+      "description": "Song / Lamp / Camera as name over state. Facts, never pill-shaped controls.",
+      "html": "<div class=\"ds-stat\"><div class=\"ds-si ds-rising\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 9h4l5-4v14l-5-4H4z\"/><path d=\"M16.5 9a4 4 0 0 1 0 6\"/></svg><span class=\"ds-k\">Song</span><span class=\"ds-v\">80% ↑</span></div><div class=\"ds-si\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3h8l3.5 8h-15z\"/><path d=\"M12 11v8M8 20.5h8\"/></svg><span class=\"ds-k\">Lamp</span><span class=\"ds-v\">On</span></div><div class=\"ds-si ds-cam\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 8h3.2l1.8-2.5h8L17.8 8H21v11H3z\"/><circle cx=\"12\" cy=\"13.3\" r=\"3.4\"/></svg><span class=\"ds-k\">Camera</span><span class=\"ds-v\">On <small>nothing saved</small></span></div></div>",
+      "css": ".ds-stat{display:flex;background:#0C0C0B;padding:16px;font-family:'Sofia Sans',sans-serif;}.ds-si{display:grid;grid-template-columns:auto auto;column-gap:10px;align-items:center;padding:0 20px;border-left:2px solid #262522;color:#EEE9DD}.ds-si:first-child{border-left:0;padding-left:0}.ds-si svg{grid-row:1/3;width:30px;height:30px}.ds-k{font-size:16px;font-weight:700;color:#ABA699}.ds-v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}.ds-v small{font-size:17px;font-weight:650;color:#ABA699}.ds-rising,.ds-rising .ds-v{color:#FF9A3C}.ds-cam svg{color:#FFC53D}"
+    },
+    {
+      "name": "Command block",
+      "kind": "custom",
+      "refersTo": "command",
+      "description": "One uppercase instruction in a fixed two-line box, one sentence below.",
+      "html": "<div class=\"ds-cmd\"><div class=\"ds-cmd-t\">Right hand up</div><p class=\"ds-cmd-s\">Hold it.</p></div>",
+      "css": ".ds-cmd{background:#0C0C0B;padding:24px 32px}.ds-cmd-t{font-family:'Sofia Sans Extra Condensed',sans-serif;font-weight:800;font-size:96px;line-height:.9;text-transform:uppercase;color:#FFC53D;height:173px}.ds-cmd-s{font-family:'Sofia Sans',sans-serif;font-size:28px;font-weight:650;line-height:1.3;color:#ABA699;margin:12px 0 0}"
+    },
+    {
+      "name": "Hold bar",
+      "kind": "custom",
+      "refersTo": "hold-bar",
+      "description": "Meter under the sub-line; the fill grows by scaleX.",
+      "html": "<div class=\"ds-meter\"><span class=\"ds-ml\">Hold · move 1 of 2</span><span class=\"ds-tr\"><i class=\"ds-fi\"></i></span><span class=\"ds-mv\">0.6<small>s</small></span></div>",
+      "css": ".ds-meter{display:grid;grid-template-columns:1fr auto;column-gap:20px;row-gap:8px;align-items:center;background:#0C0C0B;padding:20px;font-family:'Sofia Sans',sans-serif;}.ds-ml{grid-column:1/-1;font-size:20px;font-weight:700;color:#ABA699}.ds-tr{height:24px;background:#151513;box-shadow:inset 0 0 0 2px #262522;position:relative;overflow:hidden}.ds-fi{position:absolute;inset:0;background:#FFC53D;transform-origin:0 50%;transform:scaleX(.6);transition:transform .2s linear}.ds-mv{font-family:'Sofia Sans Extra Condensed',sans-serif;font-weight:800;font-size:56px;line-height:.9;color:#FFC53D;font-variant-numeric:tabular-nums}.ds-mv small{font-family:'Sofia Sans',sans-serif;font-size:22px;font-weight:700;margin-left:4px}"
+    },
+    {
+      "name": "Routine row",
+      "kind": "custom",
+      "refersTo": "routine-number-now",
+      "description": "Numbered step with state word: Next, Now (yellow), Done (chalk), Again (red).",
+      "html": "<div class=\"ds-rl\"><div class=\"ds-rc ds-done\"><span class=\"ds-n\">1</span><span class=\"ds-nm\">Stretch</span><span class=\"ds-sw\">Done</span></div><div class=\"ds-rc ds-now\"><span class=\"ds-n\">2</span><span class=\"ds-nm\">Water</span><span class=\"ds-sw\">Now</span></div><div class=\"ds-rc\"><span class=\"ds-n\">3</span><span class=\"ds-nm\">Bed</span><span class=\"ds-sw\">Next</span></div></div>",
+      "css": ".ds-rl{display:grid;gap:2px;background:#262522;font-family:'Sofia Sans',sans-serif;}.ds-rc{display:grid;grid-template-columns:40px 1fr auto;align-items:center;column-gap:14px;height:44px;background:#0C0C0B;padding-right:8px}.ds-n{width:36px;height:36px;display:grid;place-items:center;font-family:'Sofia Sans Extra Condensed',sans-serif;font-weight:800;font-size:28px;color:#878276;box-shadow:inset 0 0 0 2px #262522;transition:background-color .3s,color .3s}.ds-nm{font-size:22px;font-weight:750;color:#ABA699}.ds-sw{font-size:18px;font-weight:750;color:#878276}.ds-now .ds-n{background:#FFC53D;color:#0C0C0B;box-shadow:none}.ds-now .ds-nm{color:#EEE9DD}.ds-now .ds-sw{color:#FFC53D}.ds-done .ds-n{background:#EEE9DD;color:#0C0C0B;box-shadow:none}.ds-done .ds-nm,.ds-done .ds-sw{color:#EEE9DD}"
+    },
+    {
+      "name": "Camera tag",
+      "kind": "chip",
+      "refersTo": "camera-tag",
+      "description": "Square tag following your box on the live view. Chalk by default; amber, red or yellow by state.",
+      "html": "<span class=\"ds-tag\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"4.5\" r=\"2\"/><path d=\"M12 8v7M12 15l-3 6M12 15l3 6M8 10.5l4-2 4 2\"/></svg>You</span> <span class=\"ds-tag ds-hold\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3.2 2\"/></svg>Holding</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;background:#EEE9DD;color:#0C0C0B;font-family:'Sofia Sans',sans-serif;font-size:20px;font-weight:800}.ds-tag svg{width:20px;height:20px;stroke-width:2.6}.ds-hold{background:#FFC53D}"
+    },
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Yellow action in windows (Run all, Add when ready).",
+      "html": "<button class=\"ds-btn\">Run all</button> <button class=\"ds-btn ds-ghost\">Retest</button>",
+      "css": ".ds-btn{height:42px;padding:0 18px;border:0;border-radius:4px;background:#FFC53D;color:#0C0C0B;font-family:'Sofia Sans',sans-serif;font-size:16px;font-weight:750;cursor:pointer;transition:box-shadow .2s}.ds-btn:focus-visible{outline:none;box-shadow:0 0 0 2px #0C0C0B,0 0 0 4px #FFC53D}.ds-ghost{background:none;color:#EEE9DD;box-shadow:inset 0 0 0 1px #3A3934}.ds-ghost:hover{box-shadow:inset 0 0 0 1px #ABA699}"
+    },
+    {
+      "name": "Time field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Editable time; yellow focus ring, red error.",
+      "html": "<input class=\"ds-fld\" value=\"06:30\" aria-label=\"Monday\"> <input class=\"ds-fld ds-err\" value=\"25:30\" aria-label=\"Reminder\">",
+      "css": ".ds-fld{width:96px;height:42px;padding:0 12px;border:0;border-radius:4px;background:#151513;color:#EEE9DD;box-shadow:inset 0 0 0 1px #262522;font-family:'Sofia Sans Extra Condensed',sans-serif;font-size:28px;font-weight:750;font-variant-numeric:tabular-nums;transition:box-shadow .2s}.ds-fld:focus{outline:none;box-shadow:inset 0 0 0 1px #262522,0 0 0 2px #0C0C0B,0 0 0 4px #FFC53D}.ds-err{color:#FF5B4A;box-shadow:inset 0 0 0 2px #FF5B4A}"
+    },
+    {
+      "name": "Toggle",
+      "kind": "custom",
+      "refersTo": "toggle-on",
+      "description": "Alarm day on/off; knob slides 20px in 220ms.",
+      "html": "<button class=\"ds-tgl\" aria-pressed=\"false\" aria-label=\"Sunday\"><i></i></button> <button class=\"ds-tgl ds-on\" aria-pressed=\"true\" aria-label=\"Monday\"><i></i></button>",
+      "css": ".ds-tgl{width:46px;height:26px;border:0;border-radius:13px;background:#262522;position:relative;cursor:pointer;transition:background-color .2s}.ds-tgl i{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#ABA699;transition:transform .22s cubic-bezier(.2,.8,.2,1),background-color .2s}.ds-on{background:#EEE9DD}.ds-on i{transform:translateX(20px);background:#0C0C0B}.ds-tgl:focus-visible{outline:2px solid #FFC53D;outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Morning Drill",
+    "overview": "One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.\n\nThe camera picture is the centrepiece and the privacy promise at once. It is cropped and followed live (auto-framing), drawn over with your pose skeleton, and never saved. Every surface says so in words (\"nothing saved\"). Settings and Test tonight are used at night before bed and speak the same language, quieter.\n\nMotion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.",
+    "keyCharacteristics": [
+      "Near-black ground (#0C0C0B) with hairline 2px rules between regions. No shadows, glass, gradients or glow.",
+      "Sofia Sans Extra Condensed 800 in capitals for commands, times and numbers; Sofia Sans for everything else. Tabular figures everywhere, so counters never jitter.",
+      "Every region on the alarm has one job and one label: Do this (left column), You · live (camera), Routine (list), Morning (timeline).",
+      "Full-screen moments (Ring, Up, Thought) take over the whole screen, then cross-fade into the routine layout.",
+      "Kiosk: 1920×1080, edge to edge, no browser chrome, no scrolling, no layout shift."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Yellow, amber and red each mean one thing. If a new element doesn't mean \"do this now\", it isn't yellow.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Pure Rule",
+        "body": "No #FFFFFF and no #000000. Chalk on ground is already 16:1, and pure white bleeds in a dark room.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words First Rule",
+        "body": "Colour reinforces words; it never replaces them. Every coloured state also has a word (\"Now\", \"Again\", \"Off\", \"Fix\") or a shape (filled, ringed, struck).",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number that changes while visible uses tabular figures (`font-variant-numeric: tabular-nums`) and sits in a fixed-width box, so counting never moves anything.",
+        "section": "typography"
+      },
+      {
+        "name": "The Capitals Are Commands Rule",
+        "body": "Uppercase Extra Condensed only for commands, times, numbers and phase words. Sentences, quotes and UI stay in sentence case in Sofia Sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Shift Rule",
+        "body": "Every box whose content changes has a fixed size: the command (2 lines), the sub (one line), the meter (reserved when empty), status values (fixed width), counters (tabular), and settings rows (min-height). States swap content, never geometry.",
+        "section": "layout"
+      },
+      {
+        "name": "The Solid Plate Rule",
+        "body": "Anything over video sits on solid Ground (labels, target box) or a solid signal colour (tags, band). No glass, no blur, no scrims, no gradients.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer (\"Step back\", \"Right hand up\", \"Come to the desk\"), uppercase via CSS, with no punctuation.",
+      "**Do** write sub-lines as one short sentence, second person, ending with a period (\"I need to see your knees.\", \"Cup or bottle to your mouth.\").",
+      "**Do** pair every number with a unit or format: \"80%\", \"0.6 s\", \"1:48\", 24-hour times (\"06:30\").",
+      "**Do** write status as name + state (\"Song 80%\", \"Lamp On\", \"Camera On · nothing saved\") and keep \"nothing saved\" next to every camera-on state.",
+      "**Do** write errors as problem then fix: \"Laptop speakers: Bluetooth speakers not connected\" / \"Turn the speakers on and wait for the chime, then retest.\"",
+      "**Do** quote thoughts verbatim with attribution \"Author · Work, Book · tr. Translator\". Mark the user's own lines \"Yours\".",
+      "**Do** keep fixed boxes for anything that changes (command 2 lines, sub 1 line, meter reserved, tabular counters).",
+      "**Do** frame you head to toe, and widen to the whole room when nobody is there."
+    ],
+    "donts": [
+      "**Don't** use glows, neon, gradients, glass, blur or shadows for depth. Surfaces are solid.",
+      "**Don't** use emoji, sparkles, exclamation marks or praise beyond \"Good.\"",
+      "**Don't** put status in pills or chips; they read as buttons.",
+      "**Don't** use yellow for anything except \"do this now\", or red for anything except restart, fail and full volume.",
+      "**Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.",
+      "**Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop in Settings.",
+      "**Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or \"recording\" dots.",
+      "**Don't** put small tracked uppercase labels above headings, or use stock icon fonts.",
+      "**Don't** invent quote attributions, or show a line longer than 220 characters."
+    ]
+  }
+}

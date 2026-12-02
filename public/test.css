@@ -1,0 +1,28 @@
+.test { display: flex; flex-direction: column; height: 100vh; }
+.head { flex: none; padding: 18px 26px 16px; border-bottom: 1px solid var(--rule); }
+.bar { display: flex; align-items: center; gap: 10px; }
+.title { margin-right: 8px; font-size: 60px; }
+.counts { display: flex; gap: 10px; }
+.cnt { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.cnt.pass { background: var(--chalk); color: var(--ink); }
+.cnt.fail { background: var(--red); color: var(--ink); }
+.cnt.run { background: var(--yellow); color: var(--ink); }
+.cnt.todo { box-shadow: inset 0 0 0 1px #4A4841; color: var(--chalk-2); }
+.setup { margin-left: auto; }
+#strip { margin-top: 16px; }
+
+/* Grows only if several failures add fix lines; the usual night fits without scrolling. */
+.rows { flex: 1; min-height: 0; overflow-y: auto; }
+.tl { display: grid; grid-template-columns: 28px 26px 196px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 46px; padding: 6px 26px; border-top: 1px solid var(--rule); transition: background-color .3s; }
+.tl:first-child { border-top: 0; }
+.tl > svg.i { color: var(--chalk-2); font-size: 22px; }
+/* Groups name and result for screen readers without changing the grid. */
+.tl .said { display: contents; }
+.tl .nm { font-weight: 750; }
+.tl .dt { overflow: hidden; color: var(--chalk-2); white-space: nowrap; text-overflow: ellipsis; transition: color .3s; }
+.tl .act { display: flex; align-items: center; gap: 8px; }
+.tl.run, .tl.ask { background: #16140E; }
+.tl.run .dt, .tl.ask .dt { color: var(--yellow); }
+.tl.fail { row-gap: 2px; background: #1A0F0D; }
+.tl .fix { grid-column: 3 / -1; display: flex; align-items: center; gap: 8px; color: var(--chalk); font-weight: 700; }
+.tl .fix svg.i { color: var(--red); }

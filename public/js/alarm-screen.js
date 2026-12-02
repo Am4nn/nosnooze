@@ -1,0 +1,226 @@
+// What the alarm screen shows for a moment of the alarm: pure, so every state can be checked without a browser.
+import { darkness } from './camera-readings.js';
+import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
+import { FULL_VOLUME } from './logic/volume.js';
+
+const THOUGHT_PROGRESS_MS = 14_000;
+const BAND_MS = 2000;
+const STAMP_MS = 700;
+const COUNTED_MS = 1200;
+// One stray frame must not flip the screen, so a change of posture has to last this long before it shows.
+const SETTLE_MS = 1000;
+const MINUTE = 60_000;
+// The server gives a re-check up after this long.
+const RECHECK_GIVE_UP_MS = 10 * MINUTE;
+export const KNEES = [25, 26];
+
+const MOVES = { armsOut: 'Arms out', handsOnHips: 'Hands on hips', handsOnHead: 'Hands on head', turnLeft: 'Turn left', turnRight: 'Turn right', stepBack: 'Step back' };
+const TASKS = {
+  drink: { name: 'Water', pose: 'drink', command: 'Drink water', sub: 'Cup or bottle to your mouth.' },
+  makeBed: { name: 'Bed', pose: 'makeBed', command: 'Make the bed', sub: 'Then come back to the desk.' },
+  washroom: { name: 'Washroom', pose: 'walk', command: 'Go to the washroom', sub: 'Three minutes away, then back here.' },
+};
+const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
+const NO_METER = { kind: 'none' };
+export const ENDED = ['done', 'ended'];
+
+const describe = (step) => (step.type === 'prompt' ? { name: MOVES[step.id], pose: step.id, command: MOVES[step.id], sub: 'Match the target and hold.' } : TASKS[step.type]);
+
+export const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+const mmss = (ms) => {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+function songState(alarm) {
+  if (ENDED.includes(alarm.stage)) return { level: 0, mode: 'off' };
+  if (alarm.level >= FULL_VOLUME) return { level: alarm.level, mode: 'max' };
+  const rising = alarm.stage !== 'thought' && alarm.obs?.state !== 'standing';
+  return { level: alarm.level, mode: rising ? 'rising' : 'steady' };
+}
+
+function volumeMeter(alarm, song) {
+  const max = song.mode === 'max';
+  const rising = alarm.stage === 'typing' ? 'Louder until it matches' : 'Louder until you stand';
+  return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label: max ? 'Full volume' : rising, red: max };
+}
+
+const isDark = (alarm, now) => alarm.camera !== 'off' && darkness(alarm.darkSince, now) !== 'lit';
+const kneesOut = (alarm) => alarm.obs?.state === 'sitting' && alarm.points !== null && !KNEES.every((i) => alarm.points[i].visible);
+const settled = (alarm, now) => alarm.unsteadySince !== null && now - alarm.unsteadySince >= SETTLE_MS;
+
+function personTag(alarm, now) {
+  if (alarm.obs && liesInBed(alarm.obs.state, alarm.obs.person, alarm.obs.bed)) return ['In bed', alarm.restarted ? 'red' : 'amber', 'bed'];
+  if (kneesOut(alarm)) return ['Too close', 'amber', 'eye'];
+  if (alarm.stage === 'up') return ['Up', '', 'person'];
+  if (alarm.stage === 'routine' && alarm.rs?.heldMs > 0 && now - alarm.countedAt >= COUNTED_MS) return ['Holding', 'yellow', 'clock'];
+  return ['You', '', 'person'];
+}
+
+function rows(alarm) {
+  if (alarm.stage === 'typing') return [];
+  const rs = alarm.rs;
+  return alarm.steps.map((step, i) => {
+    const { name, pose } = describe(rs?.steps[i] ?? step);
+    if (alarm.stage === 'done' || (rs && i < rs.index)) return { name, pose, state: 'done' };
+    if (rs && i === rs.index) return { name, pose, state: alarm.restarted ? 'again' : 'now' };
+    return { name, pose, state: 'next' };
+  });
+}
+
+// For when they are not standing fully in view during a step that needs it.
+function guidance(alarm) {
+  if (alarm.session.kind === 'recheck' && alarm.rs.index === 0 && alarm.rs.baseline === null) {
+    return { command: ['Quick check', ''], sub: `Stand in view. Gives up ${hhmm(Date.parse(alarm.session.startedAt) + RECHECK_GIVE_UP_MS)}.` };
+  }
+  if (kneesOut(alarm)) return { command: ['Step back', ''], sub: 'I need to see your knees.' };
+  if (alarm.obs?.state === 'away' || !alarm.obs) return { command: ['Step into view', ''], sub: 'Stand where I can see all of you.' };
+  return { command: ['Stand up', ''], sub: 'Stand where I can see your knees.' };
+}
+
+const holdMeter = (heldMs, holdMs, label) => ({ kind: 'hold', p: heldMs / holdMs, value: ((holdMs - heldMs) / 1000).toFixed(1), unit: 's', label });
+
+function routineScreen(alarm, now, song) {
+  const rs = alarm.rs;
+  const step = rs.steps[rs.index];
+  const info = describe(step);
+  const screen = { command: [info.command, ''], sub: info.sub, meter: song.mode === 'steady' ? NO_METER : volumeMeter(alarm, song), target: null };
+  if (isDark(alarm, now)) return { ...screen, command: ['Turn a light on', ''], sub: "I can't see you in the dark.", meter: volumeMeter(alarm, song) };
+  if (alarm.restarted) return { ...screen, command: ['Get up', 'r'], sub: 'Full volume until you stand.', meter: volumeMeter(alarm, song) };
+  if (now - alarm.countedAt < COUNTED_MS) {
+    const name = alarm.counted.done.type === 'prompt' ? 'Stretch' : describe(alarm.counted.done).name;
+    return { ...screen, command: [`${name} done`, 'c'], sub: `Next: ${describe(alarm.counted.next).name.toLowerCase()}.`, meter: NO_METER };
+  }
+  if (settled(alarm, now) && (step.type === 'prompt' || step.type === 'drink')) return { ...screen, ...guidance(alarm) };
+  if (step.type === 'prompt') {
+    const move = rs.steps.slice(0, rs.index + 1).filter((x) => x.type === 'prompt').length;
+    const label = alarm.session.kind === 'recheck' ? 'Hold · quick check' : `Hold · move ${move} of ${rs.steps.filter((x) => x.type === 'prompt').length}`;
+    return { ...screen, target: step.id, meter: holdMeter(rs.heldMs, PROMPT_HOLD_MS, label) };
+  }
+  if (step.type === 'drink') return { ...screen, target: 'drink', meter: holdMeter(rs.heldMs, DRINK_MS, 'Drinking') };
+  if (step.type === 'makeBed') {
+    if (alarm.bed.pending) return { ...screen, command: ['Checking the bed', ''], sub: 'Stay at the desk.', meter: { kind: 'work', label: 'Looking at the bed' } };
+    return alarm.bed.notMade ? { ...screen, sub: 'Not made yet. Fix it and come back.' } : screen;
+  }
+  if (rs.awaySinceMs !== null) {
+    const away = now - rs.awaySinceMs;
+    const left = WASHROOM_AWAY_MS - away;
+    return { ...screen, meter: { kind: 'count', p: Math.min(1, away / WASHROOM_AWAY_MS), value: mmss(left), label: left > 0 ? 'Stay away' : 'Come back to the desk' } };
+  }
+  if (tripCounted(rs)) return { ...screen, command: ['Stand up to finish', ''], sub: 'The trip counted.' };
+  if (rs.awayMs !== null && rs.awayMs < WASHROOM_AWAY_MS) return { ...screen, sub: 'Too quick. Three minutes away.' };
+  if (rs.awayMs !== null && !rs.trip.through) return { ...screen, sub: 'Not the washroom door. Go again.' };
+  return screen;
+}
+
+// While the pass is still on its way the session reads ringing, but the screen already says done.
+function endedScreen(alarm, wallMs) {
+  const session = alarm.session;
+  const next = alarm.nextAt ? `Next alarm ${new Date(alarm.nextAt).toLocaleDateString([], { weekday: 'short' })} ${hhmm(alarm.nextAt)}.` : alarm.nextAt === null ? 'No alarm is set.' : '';
+  const finished = { meter: NO_METER, phase: ['Finished', ''] };
+  if (alarm.stage === 'done' || session?.phase === 'passed') {
+    if (session.kind === 'recheck') return { ...finished, command: ['All done', 'c'], sub: next };
+    const waiting = { command: ['Done', 'c'], sub: "You're up.", meter: NO_METER, phase: ['Waiting', 'amber'] };
+    if (!session.recheckDueAt) return waiting;
+    const due = Date.parse(session.recheckDueAt);
+    const from = Date.parse(session.passedAt);
+    return { ...waiting, meter: { kind: 'count', p: Math.min(1, (wallMs - from) / (due - from)), value: mmss(due - wallMs), label: 'Re-check in' } };
+  }
+  if (session?.phase === 'stopped') return { ...finished, command: ['Stopped', 'c'], sub: 'Stopped with the stop phrase.' };
+  if (session?.phase === 'gaveUp') return { ...finished, command: ['Re-check over', 'c'], sub: 'It stops after 10 minutes.' };
+  return { ...finished, command: ['No alarm', 'c'], sub: next };
+}
+
+function timeline(alarm) {
+  const session = alarm.session;
+  if (!session) return { origin: alarm.pageOpenedAt, nodes: [], restarts: [], wait: null };
+  const start = Date.parse(session.startedAt);
+  const passed = session.passedAt ? Date.parse(session.passedAt) : null;
+  if (session.kind === 'recheck') {
+    const node = passed ? { at: start, label: `Passed ${hhmm(passed)}`, kind: '' } : { at: start, label: `Re-check ${hhmm(start)}`, kind: 'now' };
+    return { origin: start, nodes: [node], restarts: [], wait: null };
+  }
+  const nodes = [{ at: start, label: `Ring ${hhmm(start)}`, kind: '' }];
+  let wait = null;
+  if (passed) {
+    const due = Date.parse(session.recheckDueAt);
+    nodes.push({ at: passed, label: `Done ${hhmm(passed)}`, kind: '' }, { at: due, label: `Re-check ${hhmm(due)}`, kind: 'next' });
+    wait = { at: (passed + due) / 2, label: `${Math.round((due - passed) / MINUTE)} min` };
+  }
+  return { origin: start, nodes, restarts: alarm.restartTimes, wait };
+}
+
+function stageScreen(alarm, now, wallMs, song) {
+  const morning = alarm.session?.kind === 'morning';
+  const ringing = { phase: morning ? ['Ringing', 'amber'] : ['Re-check', 'yellow'], meter: volumeMeter(alarm, song), target: null };
+  switch (alarm.stage) {
+    case 'ring':
+    case 'up':
+    case 'thought':
+      return { ...ringing, command: ['Get up', ''], sub: '' };
+    case 'routine': {
+      const phase = alarm.restarted ? ['Restart', 'red'] : morning ? ['Routine', 'yellow'] : ['Re-check', 'yellow'];
+      return { ...routineScreen(alarm, now, song), phase };
+    }
+    case 'typing':
+      return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback] };
+    default:
+      return { ...endedScreen(alarm, wallMs), target: null };
+  }
+}
+
+// Whole words typed right so far, and whether the typing has left the phrase.
+function typedProgress(input, phrase) {
+  const typed = input.trimStart().toLowerCase().replace(/\s+/g, ' ');
+  const words = typed.split(' ');
+  const wanted = phrase.split(' ');
+  let typedWords = 0;
+  while (typedWords < words.length - 1 && words[typedWords] === wanted[typedWords]) typedWords++;
+  return { typedWords, wrong: !phrase.startsWith(typed) };
+}
+
+function sourceLine({ work, locator, translator }) {
+  return [[work, locator].filter(Boolean).join(', '), translator && `tr. ${translator}`].filter(Boolean).join(' · ');
+}
+
+// `now` is the page's monotonic clock that the routine runs on; `wallMs` is the time of day.
+export function screenModel(alarm, now, wallMs) {
+  const song = songState(alarm);
+  const screen = stageScreen(alarm, now, wallMs, song);
+  const elapsed = now - alarm.stageAt;
+  const thinking = alarm.stage === 'thought';
+  const live = alarm.camera !== 'off';
+  const holding = alarm.stage === 'routine' && screen.meter.kind === 'hold';
+  return {
+    ...screen,
+    full: alarm.session?.kind === 'morning' && ['ring', 'up', 'thought'].includes(alarm.stage) ? (thinking ? 'thought' : 'ring') : null,
+    ring: alarm.stage === 'up' ? ['Up.', alarm.name ? `Good morning, ${alarm.name}.` : 'Good.', 'c'] : isDark(alarm, now) ? ['Too dark to see you.', 'Turn a light on.', ''] : ['You set this.', 'Get up.', ''],
+    thought: thinking && alarm.thought && {
+      text: alarm.thought.text,
+      author: alarm.thought.author ?? '',
+      source: sourceLine(alarm.thought),
+      progress: Math.min(1, elapsed / THOUGHT_PROGRESS_MS),
+      secondsLeft: Math.max(0, Math.ceil((THOUGHT_PROGRESS_MS - elapsed) / 1000)),
+    },
+    clock: hhmm(wallMs),
+    song,
+    lamp: alarm.lamp,
+    camera: alarm.camera,
+    band: alarm.stage === 'routine' && now - alarm.restartAt < BAND_MS,
+    stamp: alarm.stage === 'routine' && now - alarm.countedAt < STAMP_MS,
+    rows: rows(alarm),
+    timeline: timeline(alarm),
+    typing: alarm.stage === 'typing' && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
+    cam: {
+      on: live,
+      starting: alarm.camera === 'starting',
+      points: alarm.points,
+      tag: alarm.points ? personTag(alarm, now) : null,
+      hold: holding ? screen.meter.p : 0,
+      ghost: holding && screen.target !== 'drink' ? screen.target : null,
+      kneesOut: live && kneesOut(alarm),
+      empty: alarm.camera === 'on' && alarm.obs?.state === 'away' && settled(alarm, now) && !isDark(alarm, now),
+    },
+  };
+}
