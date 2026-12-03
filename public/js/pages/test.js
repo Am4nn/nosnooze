@@ -7,6 +7,7 @@ import { hhmm, humanDate, sleepVerdict } from '../clock.js';
 import { isActive } from '../logic/active.js';
 import { seePeople, startPresence } from '../logic/presence.js';
 import { bedZoneOrSeen, smoothBed } from '../logic/room.js';
+import { pageLog } from '../log.js';
 import { runWhen } from '../wording.js';
 
 const SOUND_MS = 3000;
@@ -34,9 +35,11 @@ const BAD_SONG_FIX = 'Put a song that plays (mp3, m4a, ogg or wav) in the songs 
 const HIDDEN = 'Stopped while the window was hidden';
 const CLOSED_FIX = 'Start NoSnooze again, then retest.';
 // The checks only they can judge: what each Yes and No means.
-const ANSWERS = { sound: ['Heard at alarm volume', 'Not heard'], lamp: ['Came back on by itself', 'Stayed off'] };
+const ANSWERS = { sound: ['Heard at alarm volume', 'Not heard'], lamp: ['Came back on by itself', 'Stayed off'], screen: ['Came back on by itself', 'Stayed dark'] };
 // Checks that run in the page say what they are doing as they go, so they get a full row while they run.
-const LIVE = new Set(['cameraPermission', 'cameraSees', 'sound', 'lamp', 'sleep']);
+const LIVE = new Set(['cameraPermission', 'cameraSees', 'sound', 'lamp', 'screen', 'sleep']);
+// Well under the clock gap that reads as sleep, and gentle on Windows' log, which is read at each look.
+const SLEEP_LOOK_MS = 5000;
 
 const TEMPLATE = `<div class="test">
   <div class="phead">
@@ -52,6 +55,7 @@ const TEMPLATE = `<div class="test">
 </div>`;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const log = pageLog('test');
 
 export function mount(root, ctx) {
   root.innerHTML = TEMPLATE;
@@ -64,6 +68,8 @@ export function mount(root, ctx) {
   let cameraCheck = null;
   let savePending = false;
   let sleepTimer = null;
+  // The sleep test now running; only it may show or save a result.
+  let sleepTest = null;
   let sound = null;
   // Set once the page is left, so a check still on its way never opens the camera for a page nobody sees.
   let gone = false;
@@ -190,7 +196,9 @@ export function mount(root, ctx) {
   function set(id, state, detail, fix) {
     if (gone) return;
     show(id, state, detail, fix);
-    if (state === 'pass' || state === 'fail') saveSoon();
+    if (state !== 'pass' && state !== 'fail') return;
+    log.info('check', { id, state, detail });
+    saveSoon();
   }
 
   async function call(path, body) {
@@ -343,6 +351,9 @@ export function mount(root, ctx) {
       show('sound', 'ask', 'Did you hear it?');
     } catch (error) {
       set('sound', 'fail', error.message, error.message === BAD_SONG ? BAD_SONG_FIX : undefined);
+    } finally {
+      // Their own volume comes back as soon as the sound is over, however it went.
+      api('POST', '/api/checks/sound/done', {}).catch(() => {});
     }
   }
 
@@ -360,9 +371,31 @@ export function mount(root, ctx) {
     }
   }
 
-  // The server answers only after its early-failure window, which on a real sleep ends after the wake, so the clock is first read
-  // before asking. A connection broken by the sleep is no failure if the clock shows the laptop slept.
+  // They switch the screen off, and only they can see whether the server's call brought it back.
+  async function runScreen() {
+    try {
+      show('screen', 'run', 'Turn the screen off with your screen-off key (Fn+F6). It comes back on in 10 s.');
+      await call('/api/checks/screen', {});
+      show('screen', 'ask', 'Did the screen come back on?');
+    } catch (error) {
+      set('screen', 'fail', error.message);
+    }
+  }
+
+  // A new run, or leaving the page, ends the run before it: nothing it is still waiting for can show or be saved.
+  function stopSleepTest() {
+    clearTimeout(sleepTimer);
+    sleepTest = null;
+  }
+
+  // Windows' log says whether it slept and what woke it. Only when the server can't read it does the clock judge, by the hole
+  // a sleep leaves in it; the start is answered only after the server's early-failure window, which on a real sleep ends
+  // after the wake, so the clock is first read before asking. Each look is measured from the end of the one before, so time
+  // spent waiting for an answer never reads as sleep.
   async function sleepNow() {
+    stopSleepTest();
+    const test = {};
+    sleepTest = test;
     show('sleep', 'run', 'Going to sleep…');
     const startedAt = Date.now();
     let failure = null;
@@ -372,18 +405,21 @@ export function mount(root, ctx) {
       failure = error;
     }
     let lastLookAt = startedAt;
-    const look = () => {
-      const now = Date.now();
-      const verdict = sleepVerdict(startedAt, lastLookAt, now);
-      lastLookAt = now;
-      if (verdict === 'slept') set('sleep', 'pass', `Slept and woke at ${hhmm(new Date(now))}`);
-      if (verdict === 'awake') set('sleep', 'fail', 'The laptop stayed awake');
-      return verdict !== 'waiting';
+    let slept = false;
+    const look = async () => {
+      const clock = sleepVerdict(startedAt, lastLookAt, Date.now());
+      slept ||= clock === 'slept';
+      const log = await api('GET', '/api/checks/sleep-test').then(({ ok, data }) => (ok ? data : null), () => null);
+      lastLookAt = Date.now();
+      if (sleepTest !== test || gone) return;
+      if (log && log.state !== 'waiting') return set('sleep', log.state, log.detail);
+      if (!log && slept) return set('sleep', 'pass', `Slept and woke at ${hhmm(new Date(lastLookAt))}`);
+      if (!log && failure) return set('sleep', 'fail', failure.message);
+      if (!log && clock === 'awake') return set('sleep', 'fail', 'The laptop stayed awake');
+      show('sleep', 'run', 'Asleep soon, wakes about 2 min later');
+      sleepTimer = setTimeout(look, SLEEP_LOOK_MS);
     };
-    if (gone || look()) return;
-    if (failure) return set('sleep', 'fail', failure.message);
-    show('sleep', 'run', 'Asleep soon, wakes about 2 min later');
-    sleepTimer = setInterval(() => look() && clearInterval(sleepTimer), 1000);
+    if (sleepTest === test && !gone) await look();
   }
 
   const RUNNERS = {
@@ -391,12 +427,14 @@ export function mount(root, ctx) {
     camera: runCamera,
     sound: runSound,
     lamp: runLamp,
+    screen: runScreen,
     sleep: async () => show('sleep', 'ask', 'Sleeps about 2 min, then wakes. Save your work first.'),
     sleepNow,
   };
 
   async function run(group) {
     if (gone || running.has(group)) return;
+    log.info('check start', { group });
     running.add(group);
     render();
     try {
@@ -407,7 +445,7 @@ export function mount(root, ctx) {
     }
   }
 
-  // Lamp and sleep wait for them: one needs their eyes, the other puts the laptop to sleep.
+  // Lamp, screen and sleep wait for them: two need their eyes, the other puts the laptop to sleep.
   async function runAll() {
     await Promise.all([run('server'), run('camera')]);
     await run('sound');
@@ -455,7 +493,7 @@ export function mount(root, ctx) {
       gone = true;
       stopCameraCheck();
       stopSound();
-      clearInterval(sleepTimer);
+      stopSleepTest();
       document.removeEventListener('visibilitychange', onVisibility);
       removeEventListener('pagehide', stopCameraCheck);
     },

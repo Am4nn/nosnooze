@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { log } from './log.js';
 
 const PUBLIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const MAX_BODY_BYTES = 1_000_000;
@@ -78,12 +79,12 @@ async function readJsonBody(req) {
 
 // A route registered with one ":id" segment takes any value in that place, which it gets as its third argument.
 function findRoute(routes, method, pathname) {
-  const exact = routes.get(`${method} ${pathname}`);
-  if (exact) return { route: exact };
+  const exact = `${method} ${pathname}`;
+  if (routes.has(exact)) return { key: exact, route: routes.get(exact) };
   const segments = pathname.split('/');
   for (let i = 1; i < segments.length; i++) {
-    const route = segments[i] && routes.get(`${method} ${[...segments.slice(0, i), ':id', ...segments.slice(i + 1)].join('/')}`);
-    if (route) return { route, id: segments[i] };
+    const key = `${method} ${[...segments.slice(0, i), ':id', ...segments.slice(i + 1)].join('/')}`;
+    if (segments[i] && routes.has(key)) return { key, route: routes.get(key), id: segments[i] };
   }
   return {};
 }
@@ -91,16 +92,29 @@ function findRoute(routes, method, pathname) {
 export function createServer({ routes }) {
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Security-Policy', CSP);
+    const startedAt = performance.now();
+    let name = req.method;
+    let error;
+    // Named by the route, never the address, which can carry a song's name. A page over its log limit is the one refusal
+    // left out, or its flood would reach the log after all.
+    res.once('finish', () => {
+      if (res.statusCode < 400 || res.statusCode === 429) return;
+      const fields = { route: name, status: res.statusCode, ms: Math.round(performance.now() - startedAt), error };
+      if (res.statusCode >= 500) log.error('api', 'request', fields);
+      else log.warn('api', 'request', fields);
+    });
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
+      name = `${req.method} ${pathname}`;
       const mutating = req.method !== 'GET' && req.method !== 'HEAD';
       const refused = refusal(req, mutating);
       if (refused) return send(res, refused.status, refused.json);
-      const { route, id } = findRoute(routes, req.method, pathname);
+      const { key, route, id } = findRoute(routes, req.method, pathname);
       if (!route) {
         const file = req.method === 'GET' && publicFile(pathname);
         return file ? await sendFile(res, file) : send(res, 404, { error: 'not found' });
       }
+      name = key;
       let body;
       try {
         body = mutating ? await readJsonBody(req) : undefined;
@@ -108,8 +122,10 @@ export function createServer({ routes }) {
         return send(res, 400, { error: 'invalid JSON body' });
       }
       const result = await route(req, body, id);
+      error = result.json?.error;
       return result.file ? await sendFile(res, result.file) : send(res, result.status, result.json);
-    } catch {
+    } catch (thrown) {
+      error = thrown;
       return send(res, 500, { error: 'server error' });
     }
   });

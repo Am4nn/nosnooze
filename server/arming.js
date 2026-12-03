@@ -1,3 +1,4 @@
+import { log } from './log.js';
 import { WAKE_LEAD_MS, defaultSettings, nextAlarm } from './schedule.js';
 import { isActive } from '../public/js/logic/active.js';
 
@@ -84,7 +85,9 @@ export class Arming {
   #arm(after = this.#clock.now()) {
     const settings = this.#store.read('settings', defaultSettings());
     const next = nextAlarm(settings, after);
-    this.#store.write('armed', { at: next?.toISOString() ?? null });
+    const at = next?.toISOString() ?? null;
+    this.#store.write('armed', { at });
+    log.info('arming', 'armed', { alarmAt: at });
     return { next, settings };
   }
 

@@ -624,10 +624,10 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - A one-line note: "Off" in Dim, or tomorrow's one-off in yellow ("07:15 once", "Skipped").
   - Hover fills the column with Panel.
 - **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading, value and action rows line up across. When their side is under 34rem they stack, still a `--group` apart.
-  - Check it works: a 14-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red), then a ghost "Run the checks" button and a "Details →" link.
+  - Check it works: a 15-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red), then a ghost "Run the checks" button and a "Details →" link.
   - Thoughts: "30 thoughts" (body/750) plus "one shows for 15 s" (label, Chalk 2), then "Manage →".
 - **Devices:** a three-column grid, Camera | Lamp | Songs. Each column is a small label with its icon, then its value, then its actions, and these three rows line up across the columns. The songs column is never narrower than its two links; the camera and lamp share the rest. When their side is under 34rem, the devices go one a line instead: label, value and actions, still in columns. The menus open upward, since the devices sit at the bottom of their side.
-  - **Camera:** a select showing the camera in use. Its menu lists the connected cameras and tags the one "in use". "Set up" sits under it.
+  - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits under it.
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
   - **Songs:** "5 songs", with "Play 3 s" and "Manage →" (opens Music) under it.
 
@@ -640,16 +640,16 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
 ### Test tonight page
 `--group` above, `--inline` either side. The header (title, its line and the strip) is the first section: it stays put with the section rule under it, and the other sections scroll under it when the window is too short. Checking, To fix and Pass are sections, ruled apart.
 - **Header:** "Test tonight" (page title), with a yellow "Run all" at the right. Below it: "Last run today 17:02 · next alarm Thu 3 Dec, 07:15" (label/650, Chalk 2).
-- **Strip:** 14 cells, 0.75rem tall, 4px gaps, across the content width. A pass is Chalk, a fail red, a running check yellow, and one still to run is outlined.
+- **Strip:** 15 cells, 0.75rem tall, 4px gaps, across the content width. A pass is Chalk, a fail red, a running check yellow, and one still to run is outlined.
 - **To fix** (shown first, its heading "3 to fix" in red). One row per failure, 20px apart:
   - A 24px red square with an Ink ×.
   - The name (body/750, Chalk).
   - One sentence (label, Chalk 2, at most 70 characters a line) that states the problem, then the fix.
   - One ghost action: "Retest" or "Open Camera setup →".
-- **Pass:** the heading is the count, with "Show details" at its right. The passes sit in a grid of columns at least 17rem wide: three at the default window, four on a wide one (check + name, label/650, Chalk 2). Show details adds each result line. Checks still to run sit in the same grid with an outlined mark; the ones Run all leaves out (lamp, sleep) carry their own small action.
-- **Running:** the row's mark becomes a 3px yellow ring, its line turns yellow ("Playing…"), and its strip cell turns yellow. A pass pops its check (260ms). Checks that talk while they run or wait for an answer (camera, sound, lamp, sleep) get a full row under "Checking", above the fixes; the quick server checks just ring yellow in the grid.
+- **Pass:** the heading is the count, with "Show details" at its right. The passes sit in a grid of columns at least 17rem wide: three at the default window, four on a wide one (check + name, label/650, Chalk 2). Show details adds each result line. Checks still to run sit in the same grid with an outlined mark; the ones Run all leaves out (lamp, screen, sleep) carry their own small action.
+- **Running:** the row's mark becomes a 3px yellow ring, its line turns yellow ("Playing…"), and its strip cell turns yellow. A pass pops its check (260ms). Checks that talk while they run or wait for an answer (camera, sound, lamp, screen, sleep) get a full row under "Checking", above the fixes; the quick server checks just ring yellow in the grid.
 - **Restored:** the page opens on the last run, with each result's line, so the fixes show without running anything.
-- **The 14 checks,** in page order. The first nine run on the server:
+- **The 15 checks,** in page order. The first nine run on the server:
   - Next alarm
   - Wake task
   - Wake timers
@@ -663,6 +663,7 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - Camera sees you
   - Sound test
   - Lamp test
+  - Screen comes back
   - Sleep test
 - **Fix lines** name the fix for the problem found: a muted device says unmute, a device at 0% says turn it up, a busy camera says close the other app.
 

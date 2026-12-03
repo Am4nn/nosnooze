@@ -34,30 +34,33 @@ class FakeAudio extends EventTarget {
   }
 }
 
-// Each file plans how it behaves: `load` is 'ok' (default), 'hang' (never answers) or 'missing'; `delayMs` answers late.
+// Each file plans how it behaves: `load` is 'ok' (default), 'gate' (answers only when the test says) or 'missing';
+// `delayMs` answers late. The player keeps its real load limit, which no fake song comes near however busy the laptop,
+// so a song runs out of time only when a test says so.
 function rig(t, files, options = {}) {
   const audios = [];
   const reports = [];
   const fetched = [];
   const tones = [];
+  const logs = [];
   const gates = new Map();
   let clock = 0;
   const player = playSongs(Object.keys(files), {
     level: 0.4,
     report: (song, atSec) => reports.push([song, atSec]),
+    log: { info: (...line) => logs.push(line), warn: (...line) => logs.push(line) },
     beep: () => {
       const tone = { level: null, on: true, set: (v) => (tone.level = v), stop: () => (tone.on = false) };
       tones.push(tone);
       return tone;
     },
-    fetchSong: (name, signal) => {
+    fetchSong: (name) => {
       fetched.push(name);
       const plan = files[name];
       if (plan.load === 'missing') return Promise.reject(new Error('song 404'));
       return new Promise((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason));
-        if (plan.load === 'gate') gates.set(name, () => resolve(name));
-        else if (plan.load !== 'hang') setTimeout(() => resolve(name), plan.delayMs ?? 0);
+        if (plan.load === 'gate') gates.set(name, { pass: () => resolve(name), fail: reject });
+        else setTimeout(() => resolve(name), plan.delayMs ?? 0);
       });
     },
     open: (name) => {
@@ -65,7 +68,6 @@ function rig(t, files, options = {}) {
       audios.push(audio);
       return audio;
     },
-    loadTimeoutMs: 40,
     now: () => clock,
     ...options,
   });
@@ -84,9 +86,11 @@ function rig(t, files, options = {}) {
     clock += atSec * 1000;
     audios.findLast((audio) => audio.name === name && !audio.paused).end(atSec);
   };
-  // A gated song finishes loading only when let through, so a test can hold it back for as long as it needs.
-  const letThrough = (name) => gates.get(name)();
-  return { player, audios, reports, fetched, tones, playing, until, loaded, ending, letThrough };
+  // A gated song finishes loading only when let through, so a test can hold it back for as long as it needs, or fails the
+  // way a load past its time limit does.
+  const letThrough = (name) => gates.get(name).pass();
+  const runOutOfTime = (name) => gates.get(name).fail(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  return { player, audios, reports, fetched, tones, logs, playing, until, loaded, ending, letThrough, runOutOfTime };
 }
 
 const soundingTones = (tones) => tones.filter((tone) => tone.on).length;
@@ -108,8 +112,10 @@ test('the songs play through in queue order and start over at the end, each load
 });
 
 test('a song that does not load in time, will not decode, or will not start is passed over for good', async (t) => {
-  const r = rig(t, { 'a.mp3': {}, 'slow.mp3': { load: 'hang' }, 'gone.mp3': { load: 'missing' }, 'bad.mp3': { decodes: false }, 'mute.mp3': { starts: false }, 'c.mp3': {} });
+  const r = rig(t, { 'a.mp3': {}, 'slow.mp3': { load: 'gate' }, 'gone.mp3': { load: 'missing' }, 'bad.mp3': { decodes: false }, 'mute.mp3': { starts: false }, 'c.mp3': {} });
   await r.until(() => r.playing()[0] === 'a.mp3', 'a plays');
+  await r.until(() => r.fetched.includes('slow.mp3'), 'the slow song is loading');
+  r.runOutOfTime('slow.mp3');
   await r.until(() => r.fetched.includes('mute.mp3'), 'the songs that fail to load are passed over while a plays');
   r.ending('a.mp3', 120);
   await r.until(() => r.playing()[0] === 'c.mp3', 'c plays');
@@ -148,7 +154,7 @@ test('with no songs, or none that loads, the beep sounds at once', async (t) => 
 });
 
 test('when a song ends before the next has loaded, the beep fills the gap until it starts', async (t) => {
-  const r = rig(t, { 'a.mp3': {}, 'b.mp3': { load: 'gate' } }, { loadTimeoutMs: 5000 });
+  const r = rig(t, { 'a.mp3': {}, 'b.mp3': { load: 'gate' } });
   await r.until(() => r.playing()[0] === 'a.mp3', 'a plays');
   r.ending('a.mp3', 60);
   assert.equal(soundingTones(r.tones), 1);
@@ -193,4 +199,14 @@ test('nothing starts once stopped, even a song that was still loading', async (t
   assert.deepEqual(r.playing(), []);
   assert.equal(soundingTones(r.tones), 0);
   assert.deepEqual(r.reports, []);
+});
+
+test('the log names each song by its place in the queue, never by its file name', async (t) => {
+  const r = rig(t, { 'Our Song.mp3': {}, 'Bad Song.mp3': { decodes: false } });
+  await r.until(() => r.logs.length === 2, 'the first song starts and the second is passed over');
+  assert.deepEqual(r.logs, [['song start', { index: 0 }], ['song broken', { index: 1, why: 'load' }]]);
+  const silent = rig(t, { 'Gone Song.mp3': { load: 'missing' } });
+  await silent.until(() => silent.logs.length === 2, 'the only song is passed over and the beep takes its place');
+  assert.deepEqual(silent.logs, [['song broken', { index: 0, why: 'load' }], ['beep']]);
+  assert.ok(![...r.logs, ...silent.logs].some((line) => JSON.stringify(line).includes('.mp3')));
 });

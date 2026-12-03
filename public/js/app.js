@@ -5,6 +5,7 @@
 // the page is left its ctx goes dead: api rejects and the rest does nothing.
 import { api, icon, pageContext, request } from './app-window.js';
 import { lastStates } from './check-rows.js';
+import { logErrors, pageLog } from './log.js';
 
 const PAGES = { settings: 'settings', music: 'music', test: 'test', camera: 'camera-setup', thoughts: 'thoughts' };
 // A sub-page has no tab of its own, so the tab of the page it belongs to stays current.
@@ -151,6 +152,7 @@ function route() {
   show(routeOf(location.hash));
 }
 
+logErrors(pageLog('app'));
 addEventListener('hashchange', route);
 addEventListener('focus', beat);
 route();

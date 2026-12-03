@@ -93,8 +93,9 @@
   .dv { grid-row: auto; grid-column: span 3; grid-template-rows: none; grid-template-columns: subgrid; }
 }
 
-/* Device pickers open upward: they sit at the bottom of their column. */
-.pick { position: relative; }
+/* Device pickers open upward: they sit at the bottom of their column. A picker may shrink below its name, so a long
+   camera name ends in an ellipsis instead of running under the lamp beside it. */
+.pick { position: relative; min-width: 0; }
 .pick .sel { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; }
 .pick .sel .v { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick .sel svg.i { color: var(--chalk-2); transition: transform .2s var(--swap); }

@@ -2,7 +2,7 @@
 const VOLUME_FIXES = [[/muted/i, 'Unmute it, then retest.'], [/ at 0%$/, 'Turn it up, then retest.']];
 
 // Rows of Test tonight. Server rows come from GET /api/checks; the rest run in the page. A failed row shows its fix
-// line, except where the server's own detail already says what to do.
+// line, except where the server's own detail already says what to do, as a sleep test's "· try again …" does.
 export const CHECKS = [
   { id: 'nextAlarm', server: true, name: 'Next alarm', idle: 'One within the next 7 days', fix: 'Turn a day on in Settings, or set Tomorrow.' },
   { id: 'ringTask', server: true, name: 'Wake task', idle: 'Scheduled to wake the laptop', fix: 'Press Save in Settings to register it again.' },
@@ -17,7 +17,8 @@ export const CHECKS = [
   { id: 'cameraSees', name: 'Camera sees you', idle: 'Stand in view with a light on', fix: 'Turn a light on and stand in view. Camera setup shows what it sees.', action: 'Run' },
   { id: 'sound', name: 'Sound test', idle: 'Plays 3 s at alarm volume', fix: 'Turn the speakers on and wait for the chime, then retest.', action: 'Play' },
   { id: 'lamp', name: 'Lamp test', idle: 'Comes back on by itself after a power cut', fix: "Set the lamp's own switch to on, then retest.", action: 'Switch off and on' },
-  { id: 'sleep', name: 'Sleep test', idle: 'Sleeps the laptop 2 min, then wakes it', fix: 'Retest. If it stays awake, check the power plan.', action: 'Run' },
+  { id: 'screen', name: 'Screen comes back', idle: 'Turns on by itself when it rings', fix: 'Leave the screen on at night for now.', action: 'Run' },
+  { id: 'sleep', name: 'Sleep test', idle: 'Sleeps the laptop 2 min, then wakes it', fix: (detail) => (/ · try again/.test(detail) ? null : 'Retest. If it fails again, check the power plan.'), action: 'Run' },
 ];
 
 // Read by id in page order, so a run saved before a check existed still lines up, and a missing one counts as not run.

@@ -1,12 +1,13 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
 import { AlarmController, STOP_PHRASE } from './alarm.js';
 import { createAppWindow } from './app-window.js';
 import { Arming, earlyRefusal, rehearsalRefusal } from './arming.js';
-import { liveChecks, runChecks } from './checks.js';
+import { checkRoom, liveChecks, runChecks } from './checks.js';
 import { createServer } from './http.js';
 import { awaitsAlarm, shouldExit } from './lifetime.js';
+import { log, logsWritten, prepareLogs } from './log.js';
 import { modelFile, POSE_MODEL } from './models.js';
 import { listSongs, queue, readMusic, recordPlayed, saveMusic, skip, songsDir, update, view } from './music.js';
 import { createOllama, needsOllama, OllamaUnavailable } from './ollama.js';
@@ -14,10 +15,12 @@ import { addOwn, readOwn, removeOwn } from './own-thoughts.js';
 import { addTrip, readRoom, saveRoom } from './room.js';
 import { defaultSettings, nextAlarm, validateSettings } from './schedule.js';
 import { endNotice } from './session.js';
+import { parsePowerLog, sleepTestResult } from './sleep-test.js';
 import * as store from './store.js';
 import { createSystem } from './system.js';
 import { loadLibrary, nextThought, readHidden, setHidden } from './thoughts.js';
 import { askYesNo, BED_QUESTION, findDoors, seesPerson } from './vision.js';
+import { createVolumeKeeper } from './volume-keeper.js';
 
 const HOST = '127.0.0.1';
 const PORT = 4748;
@@ -38,13 +41,62 @@ const NO_SUCH_SONG = { status: 404, json: { error: 'no such song' } };
 // Camera setup's questions to the local AI are worded for the wizard: 503 when it is not on this laptop, 502 when it did
 // not answer.
 const NO_SETUP_MODEL = { status: 503, json: { error: 'Vision model not set up' } };
+// The time Test tonight gives them to switch the screen off before it is turned on again.
+const SCREEN_TEST_DELAY_MS = 10_000;
+// A sleep test asked about before its start has answered is still to come, not missing.
+const SLEEP_TEST_STARTING = { state: 'waiting' };
 const setupModelFailure = (error) => (error instanceof OllamaUnavailable ? { status: 503, json: { error: error.message } } : { status: 502, json: { error: "The local AI didn't answer" } });
+// A page's log lines are bounded in size, shape and rate, so a page stuck in a loop can neither fill the disk nor crowd the
+// other pages out of the log.
+const PAGE_LOG_LEVELS = ['info', 'warn', 'error'];
+const PAGE_LOG_AREAS = ['alarm', 'app', 'camera', 'test'];
+const MAX_PAGE_LINE_BYTES = 2000;
+const MAX_PAGE_EVENT = 40;
+const MAX_PAGE_FIELDS = 12;
+const PAGE_LINES_PER_WINDOW = 240;
+const PAGE_LOG_WINDOW_MS = 60_000;
+
+const isFlat = (fields) => fields !== null && typeof fields === 'object' && !Array.isArray(fields) && Object.keys(fields).length <= MAX_PAGE_FIELDS
+  && Object.values(fields).every((value) => value === null || ['string', 'number', 'boolean'].includes(typeof value));
+
+function pageLine(body) {
+  const { level, area, event, fields = {} } = body ?? {};
+  const valid = PAGE_LOG_LEVELS.includes(level) && PAGE_LOG_AREAS.includes(area) && typeof event === 'string' && event.length > 0 && event.length <= MAX_PAGE_EVENT && isFlat(fields);
+  return valid ? { level, area, event, fields } : null;
+}
+
+// Each page's lines are counted from its first one in a window.
+function pageLineCounter() {
+  const windows = new Map();
+  return (area) => {
+    const now = Date.now();
+    const window = windows.get(area);
+    if (window && now - window.from < PAGE_LOG_WINDOW_MS) return ++window.count;
+    windows.set(area, { from: now, count: 1 });
+    return 1;
+  };
+}
+
+// Which version ran is worth knowing when a morning is gone over. Read from the files git keeps, which is cheap; a branch
+// git has packed away, or a copy without git, simply leaves it out.
+function runningCommit() {
+  try {
+    const git = join(import.meta.dirname, '..', '.git');
+    const head = readFileSync(join(git, 'HEAD'), 'utf8').trim();
+    const ref = head.match(/^ref: (.+)$/)?.[1];
+    return (ref ? readFileSync(join(git, ref), 'utf8').trim() : head).slice(0, 7);
+  } catch {
+    return undefined;
+  }
+}
 
 const system = createSystem({ lampPort: () => store.read('settings', defaultSettings()).lampPort });
+const volume = createVolumeKeeper({ system, store });
 const ollama = createOllama();
 
 const liveTools = {
   system,
+  volume,
   collectChecks: () => runChecks(liveChecks({ system, ollama, loadSettings: () => store.read('settings', defaultSettings()), loadArmed: () => store.read('armed', null) })),
   findDoors: needsOllama(ollama, findDoors),
   seesPerson: needsOllama(ollama, seesPerson),
@@ -63,12 +115,24 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
   const loadSettings = () => ({ ...defaultSettings(), ...store.read('settings', defaultSettings()) });
   const rehearsing = () => isRehearsal(alarm.current());
   const alarmOn = () => isActive(alarm.current());
+  const countPageLine = pageLineCounter();
+  // The last run is shown until the next one, so the row a change has made stale is brought up to date in it.
+  const refreshRoomCheck = async () => {
+    const { id, ok, detail } = await checkRoom();
+    const last = store.readSafely('checks-last', null);
+    if (last) store.write('checks-last', { ...last, results: last.results.map((result) => (result.id === id ? { id, state: ok ? 'pass' : 'fail', detail } : result)) });
+  };
+  // When the last sleep test started and when its timer is due; only that test is ever judged.
+  let sleepTest = null;
   return new Map([
     ['GET /api/settings', async () => ({ status: 200, json: loadSettings() })],
     ['PUT /api/settings', async (req, body) => {
       const result = validateSettings(body);
       if (!result.ok) return { status: 400, json: { error: result.error } };
+      const before = loadSettings();
       store.write('settings', result.value);
+      // Only which keys changed: the name is the user's own.
+      log.info('settings', 'saved', { changed: Object.keys(result.value).filter((key) => JSON.stringify(result.value[key]) !== JSON.stringify(before[key])) });
       try {
         await arming.rearm();
       } catch (error) {
@@ -202,7 +266,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
         } catch (error) {
           return { status: 400, json: { error: error.message } };
         }
-        if (due) await arming.skip().catch((error) => console.error('skipping the alarm failed:', error.message));
+        if (due) await arming.skip().catch((error) => log.error('arming', 'skip failed', { error: error.message }));
       }
       lifetime.exit();
       return { status: 200, json: {} };
@@ -231,7 +295,9 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
     ['PUT /api/room', async (req, body) => {
       if (rehearsing()) return KEPT_AS_IT_WAS;
       const { room, error } = saveRoom(body, new Date());
-      return error ? { status: 400, json: { error } } : { status: 200, json: room };
+      if (error) return { status: 400, json: { error } };
+      await refreshRoomCheck();
+      return { status: 200, json: room };
     }],
     // Only the boxes come back; the picture is passed in memory and never kept.
     ['POST /api/room/doors', async (req, body) => {
@@ -262,7 +328,9 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
     ['POST /api/room/trips', async (req, body) => {
       if (rehearsing()) return KEPT_AS_IT_WAS;
       const { trip, error } = addTrip(body);
-      return error ? { status: 400, json: { error } } : { status: 200, json: trip };
+      if (error) return { status: 400, json: { error } };
+      await refreshRoomCheck();
+      return { status: 200, json: trip };
     }],
     ['GET /api/models/pose', async () => {
       const file = await tools.poseModel.verified();
@@ -278,7 +346,11 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       }
       return { status: 200, json: {} };
     }],
-    ['GET /api/checks', async () => ({ status: 200, json: await tools.collectChecks() })],
+    ['GET /api/checks', async () => {
+      const results = await tools.collectChecks();
+      for (const { id, ok, detail } of results) log.info('checks', 'result', { id, state: ok ? 'pass' : 'fail', detail });
+      return { status: 200, json: results };
+    }],
     // Kept here so Settings and a reopened Test tonight can show the last run, with each result's line.
     ['GET /api/checks/last', async () => ({ status: 200, json: store.read('checks-last', null) })],
     ['PUT /api/checks/last', async (req, body) => {
@@ -290,10 +362,21 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       store.write('checks-last', last);
       return { status: 200, json: last };
     }],
-    // Sets the alarm volume so the page's playback is what the morning will sound like.
+    // Sets the alarm volume so the page's playback is what the morning will sound like, keeping their own level first.
     ['POST /api/checks/sound', async () => {
       try {
-        await tools.system.prepareAudio();
+        await tools.volume.keep();
+        await tools.volume.raise();
+      } catch (error) {
+        return { status: 502, json: { error: error.message } };
+      }
+      return { status: 200, json: {} };
+    }],
+    // Sent when the sound test is over, however it went. An alarm that rings by then puts their level back when it stops.
+    ['POST /api/checks/sound/done', async () => {
+      if (alarm.current()?.phase === 'ringing') return { status: 200, json: {} };
+      try {
+        await tools.volume.restore();
       } catch (error) {
         return { status: 502, json: { error: error.message } };
       }
@@ -309,11 +392,35 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       }
       return { status: 200, json: {} };
     }],
-    // Sleeping the laptop mid-alarm would silence it.
+    // Sleeping the laptop mid-alarm would silence it. A new start forgets the test before it, so that one's result can never
+    // be read as this one's.
     ['POST /api/checks/sleep-test', async () => {
+      sleepTest = null;
       if (isActive(alarm.current())) return { status: 409, json: { error: 'an alarm is ringing' } };
+      sleepTest = SLEEP_TEST_STARTING;
       try {
-        await tools.system.sleepTest();
+        sleepTest = await tools.system.sleepTest();
+      } catch (error) {
+        sleepTest = null;
+        return { status: 502, json: { error: error.message } };
+      }
+      return { status: 200, json: {} };
+    }],
+    // Asked once the page is back. 502 leaves the verdict to the page's clock.
+    ['GET /api/checks/sleep-test', async () => {
+      if (!sleepTest) return { status: 409, json: { error: 'No sleep test is running' } };
+      if (sleepTest === SLEEP_TEST_STARTING) return { status: 200, json: SLEEP_TEST_STARTING };
+      try {
+        const result = sleepTestResult(parsePowerLog(await tools.system.readPowerLog(sleepTest.startedAt)), sleepTest, new Date());
+        return result ? { status: 200, json: result } : { status: 502, json: { error: "Windows' log doesn't say how it woke" } };
+      } catch (error) {
+        return { status: 502, json: { error: error.message } };
+      }
+    }],
+    ['POST /api/checks/screen', async () => {
+      await new Promise((resolve) => setTimeout(resolve, SCREEN_TEST_DELAY_MS));
+      try {
+        await tools.system.screenOn();
       } catch (error) {
         return { status: 502, json: { error: error.message } };
       }
@@ -337,6 +444,19 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       } catch (error) {
         return { status: 400, json: { error: error.message } };
       }
+    }],
+    // The first line over a page's limit is noted, so a gap in its lines is explained.
+    ['POST /api/log', async (req, body) => {
+      if (Buffer.byteLength(JSON.stringify(body) ?? '') > MAX_PAGE_LINE_BYTES) return { status: 413, json: { error: 'log line too long' } };
+      const line = pageLine(body);
+      if (!line) return { status: 400, json: { error: 'a log line is {level, area, event, fields}' } };
+      const count = countPageLine(line.area);
+      if (count > PAGE_LINES_PER_WINDOW) {
+        if (count === PAGE_LINES_PER_WINDOW + 1) log.warn(line.area, 'lines dropped', { limit: PAGE_LINES_PER_WINDOW });
+        return { status: 429, json: { error: 'too many log lines' } };
+      }
+      log[line.level](line.area, line.event, line.fields);
+      return { status: 200, json: {} };
     }],
   ]);
 }
@@ -368,13 +488,15 @@ if (import.meta.main) {
         const model = store.read('settings', defaultSettings()).visionModel;
         if (model) store.write('vision-warmup', { model, ms: await ollama.warm(model), at: clock.now().toISOString() });
       } catch (error) {
-        console.error('vision warm-up failed:', error.message);
+        log.warn('vision', 'warm-up failed', { error: error.message });
       }
     },
     release: () => ollama.release(),
   };
   try {
     await serveAlarm(PORT, (server) => {
+      prepareLogs();
+      log.info('server', 'start', { port: PORT, node: process.version, commit: runningCommit() });
       const { appWindow } = liveTools;
       const onChange = (before, after) => {
         const notice = endNotice(before, after);
@@ -385,27 +507,31 @@ if (import.meta.main) {
         try {
           readMusic(false);
         } catch (error) {
-          console.error('settling the songs failed:', error.message);
+          log.warn('music', 'settling the songs failed', { error: error.message });
         }
       };
-      const alarm = new AlarmController({ system, store, clock, vision, onChange });
+      const alarm = new AlarmController({ system, store, clock, vision, volume, onChange });
       const arming = new Arming({ store, alarm, system, vision, clock });
       // An Ollama this app started must not outlive it. A tick can ask again while the release is still under way.
       let exiting = false;
       // A quit that ended a session must not open the app window on a server about to stop.
       let quitting = false;
-      const exitNow = async () => {
+      const exitNow = async (reason) => {
         if (exiting) return;
         exiting = true;
+        log.info('server', 'stop', { reason });
         server.close();
+        // Nothing rings by the time the app leaves, so a level still kept goes back first; one that won't stays for the next start.
+        await volume.restore().catch((error) => log.warn('volume', 'restore failed', { error: error.message }));
         await vision.release();
+        await logsWritten();
         process.exit(0);
       };
       const lifetime = {
         uiBeat: () => (lastUiBeatAt = clock.now()),
         exit: () => {
           quitting = true;
-          setTimeout(exitNow, EXIT_DELAY_MS);
+          setTimeout(() => exitNow('quit'), EXIT_DELAY_MS);
         },
       };
       const tick = async () => {
@@ -413,14 +539,16 @@ if (import.meta.main) {
         // After the alarm's own tick, so a morning or re-check it has just started is seen before the profile is touched.
         if (!quitting) await appWindow.tick(() => isActive(alarm.current()) || awaitsAlarm(store.readSafely('armed', null), clock.now()));
         const now = clock.now();
-        if (shouldExit({ session: alarm.current(), armed: store.readSafely('armed', null), now, lastUiBeatAt, startedAt })) await exitNow();
+        if (shouldExit({ session: alarm.current(), armed: store.readSafely('armed', null), now, lastUiBeatAt, startedAt })) await exitNow('idle');
       };
-      setInterval(() => tick().catch(console.error), TICK_MS);
-      arming.boot().catch(console.error);
+      setInterval(() => tick().catch((error) => log.error('server', 'tick failed', { error })), TICK_MS);
+      arming.boot().catch((error) => log.error('arming', 'boot failed', { error }));
       return createRoutes(alarm, arming, lifetime);
     });
   } catch (error) {
     console.error(`NoSnooze did not start: ${error.message}`);
+    log.error('server', 'start failed', { error: error.message });
+    await logsWritten();
     process.exit(1);
   }
 }

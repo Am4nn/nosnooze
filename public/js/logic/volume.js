@@ -1,6 +1,6 @@
 import { PRESENCE_DEBOUNCE_MS } from './routine.js';
 
-// Song level as a share of the system's capped alarm volume.
+// Song level as a share of the system's alarm volume.
 export const START_VOLUME = 0.4;
 export const FULL_VOLUME = 1;
 const RISE_MS = 60_000;

@@ -8,6 +8,7 @@ import { seePeople, startPresence } from '../logic/presence.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
 import { addBed, addDoor, areaPoints, areasOf, deleteArea, hitTest, insertPoint, movePoint, removePoint, splitEdge } from '../logic/room-edit.js';
 import { answerRoomCheck, EMPTY_MS, holdFor, lieVerdict, standVerdict, startRoomCheck, startWalk, stepRoomCheck, stepWalk } from '../logic/setup.js';
+import { pageLog } from '../log.js';
 
 const STEPS = ['Check', 'Step out', 'Fix shapes', 'Name doors', 'You in the room'];
 const SUMMARY = STEPS.length + 1;
@@ -121,6 +122,8 @@ const OUTLINE_PROBLEMS = {
   thin: ['Too thin', 'drag a point out, or Undo'],
 };
 
+const log = pageLog('camera');
+const stepLabel = (step) => STEPS[step - 1] ?? 'Summary';
 const freshEdit = () => ({ area: null, point: null, history: [], fresh: null });
 const freshMap = () => ({ phase: 'count', countFrom: Date.now(), seen: false, check: startRoomCheck(), emptySince: null, lastMs: null, bed: null, bedMs: 0, bedResult: null, doorsFrom: null, doorsMs: null, found: 0, problem: null });
 
@@ -181,6 +184,7 @@ function change(room) {
 
 function enterStep(step, resuming = false) {
   wizard.step = step;
+  log.info('step start', { step: stepLabel(step) });
   if (step === 2 && (!wizard.map || ['count', 'empty', 'bed'].includes(wizard.map.phase))) wizard.map = freshMap();
   // Undo reaches back across steps; only the selection starts afresh.
   if (step === 3 && !resuming) Object.assign(wizard.edit, { area: areasOf(wizard.room).includes(wizard.edit.area) ? wizard.edit.area : (areasOf(wizard.room).at(-1) ?? null), point: null });
@@ -197,6 +201,7 @@ async function finishStep() {
   if (step === 3 && wizard.room.moved) change(confirmOutlines(wizard.room));
   if ((step === 3 || step === 4) && wizard.edited && !(await saveRoom())) return;
   wizard.done.add(step);
+  log.info('step done', { step: stepLabel(step) });
   if (step === 1) wizard.lightPct = Math.round(page.light * 100);
   // A washroom door deleted while fixing the shapes has to be picked again, and a map still flagged as moved (no bed seen
   // this run) has to be confirmed by hand in step 3 before the alarm trusts it.
@@ -243,6 +248,7 @@ async function startCamera() {
   if (page !== p || !p.stream) return;
   if (document.hidden) return stopCamera('hidden');
   p.cam = 'live';
+  log.info('camera on');
   p.root.style.setProperty('--ar', p.video.videoWidth / p.video.videoHeight);
   p.ctx.setCameraState('on');
   p.frames = 0;
@@ -254,6 +260,7 @@ async function startCamera() {
 
 function stopCamera(reason) {
   const p = page;
+  log.info('camera off', { reason });
   stopStream(p.stream);
   p.stream = null;
   p.video.srcObject = null;
@@ -268,12 +275,15 @@ function stopCamera(reason) {
 // The models are tied to this page's one video element, so a restarted camera reuses them.
 async function loadModel(p) {
   p.model = 'loading';
+  const loadingFrom = performance.now();
   try {
     const perception = await loadPerception(p.video, MODEL_TIMEOUT_MS);
     if (page !== p) return perception.close();
     p.perception = perception;
     p.model = 'ready';
-  } catch {
+    log.info('perception', { engine: perception.engine, ms: Math.round(performance.now() - loadingFrom) });
+  } catch (error) {
+    log.warn('perception failed', { error: error.message });
     p.model = 'failed';
     p.modelLoad = null;
   }
@@ -361,6 +371,7 @@ async function askRoomEmpty(map) {
   const answer = await fetch('/api/room/empty', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ imageBase64 }), signal: AbortSignal.timeout(LOCAL_AI_WAIT_MS) })
     .then(async (response) => (response.status === 503 ? 'missing' : !response.ok ? 'silent' : (await response.json()).empty ? 'empty' : 'someone'))
     .catch(() => 'silent');
+  log.info('room empty check', { answer });
   if (wizard.map !== map) return;
   map.check = answerRoomCheck(map.check, answer, performance.now());
   render();
@@ -400,6 +411,7 @@ async function findDoors(map) {
   }
   if (wizard.map !== map) return;
   map.doorsMs = Date.now() - map.doorsFrom;
+  log.info('room mapped', { bed: map.bedResult, doors: map.found, problem: map.problem, ms: map.doorsMs });
   await saveRoom();
   map.phase = map.problem ? 'failed' : 'done';
   render();
@@ -416,6 +428,7 @@ function resetTask() {
 }
 
 function finishTask(task, result) {
+  log.info('task', { task, result });
   wizard.tasks[task] = result;
   resetTask();
   render();

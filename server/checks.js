@@ -7,7 +7,7 @@ import { OLLAMA_URL } from './ollama.js';
 import { readRoom, readTrips } from './room.js';
 import { WAKE_LEAD_MS } from './schedule.js';
 import * as store from './store.js';
-import { defaultRun, localStamp } from './system.js';
+import { ALARM_VOLUME, defaultRun, localStamp } from './system.js';
 
 const LOCK_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor.lock.json');
 const OLLAMA_TIMEOUT_MS = 3000;
@@ -71,8 +71,8 @@ async function volume({ readVolume }) {
   const [level, muted, ...device] = (await readVolume()).trim().split(' ');
   const name = device.join(' ');
   if (muted === 'True') return fail('volume', `${name} is muted`);
-  const percent = Math.round(Number(level) * 100);
-  return percent > 0 ? pass('volume', `${name} at ${percent}%`) : fail('volume', `${name} is at 0%`);
+  // Their own level comes back after the alarm, so the line says the level it rings at.
+  return Math.round(Number(level) * 100) > 0 ? pass('volume', `${name} · alarm at ${ALARM_VOLUME * 100}%`) : fail('volume', `${name} is at 0%`);
 }
 
 const seconds = (ms) => (ms < 10_000 ? (ms / 1000).toFixed(1) : String(Math.round(ms / 1000)));
@@ -122,6 +122,9 @@ async function guarded(id, check) {
     return fail(id, error.message);
   }
 }
+
+// A saved room or a new trip changes what the room check finds, so it is run again on its own.
+export const checkRoom = () => guarded('room', () => room({ loadRoom: readRoom, loadTrips: readTrips }));
 
 export function runChecks(deps) {
   return Promise.all([

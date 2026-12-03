@@ -1,4 +1,4 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-alarm-'));
 process.env.DATA_DIR = dataDir;
 const store = await import('../server/store.js');
 const { AlarmController, STOP_PHRASE } = await import('../server/alarm.js');
+const { createVolumeKeeper } = await import('../server/volume-keeper.js');
 
 const MIN = 60_000;
 let time;
@@ -17,13 +18,21 @@ let audioFails;
 let pageFails;
 let launchMs;
 let audioGate;
+let reading;
 const clock = { now: () => new Date(time) };
 const system = {
+  readVolume: async () => {
+    calls.push('readVolume');
+    return reading;
+  },
   prepareAudio: async () => {
     calls.push('prepareAudio');
     await audioGate;
     if (audioFails) throw new Error('no audio');
+    calls.push('alarm volume set');
   },
+  restoreVolume: async ({ level, muted }) => calls.push(`restoreVolume(${level}${muted ? ' muted' : ''})`),
+  screenOn: async () => calls.push('screenOn'),
   openAlarmPage: async () => {
     calls.push('openAlarmPage');
     time += launchMs;
@@ -37,8 +46,10 @@ const system = {
   },
 };
 const vision = { warm: () => calls.push('warm'), release: () => calls.push('release') };
-const build = () => new AlarmController({ system, store, clock, vision });
+const controller = (options = {}) => new AlarmController({ system, store, clock, vision, volume: createVolumeKeeper({ system: options.system ?? system, store }), ...options });
+const build = () => controller();
 const count = (name) => calls.filter((call) => call === name).length;
+const forgetVolume = () => rmSync(join(dataDir, 'volume-restore.json'), { force: true });
 
 beforeEach(() => {
   time = Date.parse('2026-12-03T06:00:00Z');
@@ -48,10 +59,20 @@ beforeEach(() => {
   pageFails = false;
   launchMs = 0;
   audioGate = null;
+  reading = '0.12 True Speakers (Realtek)';
   rmSync(join(dataDir, 'session.json'), { force: true });
+  forgetVolume();
 });
 
-afterEach(() => rmSync(join(dataDir, 'session.json'), { force: true }));
+// Lets a step the controller started without waiting for it run to its end.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const volumeCalls = () => calls.filter((call) => /olume/.test(call));
+
+afterEach(() => {
+  rmSync(join(dataDir, 'session.json'), { force: true });
+  forgetVolume();
+});
+after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test('start prepares everything once and persists the session', async () => {
   const alarm = build();
@@ -426,9 +447,119 @@ test('ending a session never touches the lamp', async () => {
   assert.equal(count('lamp(false)'), 0);
 });
 
+test('the ring turns the screen on as it starts, and again every 10 seconds only while it rings', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  assert.equal(count('screenOn'), 1);
+  time += 5000;
+  await alarm.tick();
+  assert.equal(count('screenOn'), 1);
+  time += 5000;
+  await alarm.tick();
+  assert.equal(count('screenOn'), 2);
+  await alarm.pass();
+  time += 10_000;
+  await alarm.tick();
+  assert.equal(count('screenOn'), 2);
+});
+
+test('a ringing session found on disk turns the screen on at its first tick', async () => {
+  await build().start('morning');
+  calls = [];
+  await build().tick();
+  assert.equal(count('screenOn'), 1);
+});
+
+test('the volume they left is kept on disk before the alarm sets its own, and put back, mute and all, once it stops ringing', async () => {
+  for (const end of [(alarm) => alarm.pass(), (alarm) => alarm.stop(STOP_PHRASE)]) {
+    rmSync(join(dataDir, 'session.json'), { force: true });
+    calls = [];
+    const alarm = build();
+    await alarm.start('morning');
+    assert.deepEqual(volumeCalls(), ['readVolume', 'alarm volume set']);
+    assert.deepEqual(store.read('volume-restore'), { level: 0.12, muted: true });
+    await alarm.tick();
+    await end(alarm);
+    await settle();
+    assert.deepEqual(volumeCalls().slice(2), ['alarm volume set', 'restoreVolume(0.12 muted)']);
+    assert.equal(store.read('volume-restore', null), null);
+  }
+});
+
+test('a level left on disk by a restart or a quit is put back as soon as the app starts with nothing ringing', async () => {
+  store.write('volume-restore', { level: 0.25, muted: false });
+  build();
+  await settle();
+  assert.deepEqual(calls, ['restoreVolume(0.25)']);
+  assert.equal(store.read('volume-restore', null), null);
+});
+
+test('a level left on disk waits while a session found on start still rings, and goes back when that ring ends', async () => {
+  await build().start('morning');
+  calls = [];
+  const resumed = build();
+  await settle();
+  await resumed.tick();
+  assert.equal(calls.filter((call) => call.startsWith('restoreVolume')).length, 0);
+  assert.deepEqual(store.read('volume-restore'), { level: 0.12, muted: true });
+  await resumed.stop(STOP_PHRASE);
+  await settle();
+  assert.deepEqual(calls.filter((call) => call.startsWith('restoreVolume')), ['restoreVolume(0.12 muted)']);
+  assert.equal(store.read('volume-restore', null), null);
+});
+
+test("each ring of a morning puts their volume back, so the half hour before the re-check isn't at full volume", async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  await alarm.pass();
+  reading = '0.30 False Speakers (Realtek)';
+  time += 30 * MIN;
+  await alarm.tick();
+  assert.equal(alarm.current().kind, 'recheck');
+  await alarm.pass();
+  await settle();
+  assert.deepEqual(calls.filter((call) => call.startsWith('restoreVolume')), ['restoreVolume(0.12 muted)', 'restoreVolume(0.3)']);
+});
+
+test('a morning that takes over a ringing rehearsal keeps the volume from before the rehearsal', async () => {
+  const alarm = build();
+  await alarm.start('rehearsal', { ringsAt: new Date(time).toISOString() });
+  reading = '1.00 False Speakers (Realtek)';
+  time += 5 * MIN;
+  await alarm.start('morning');
+  await alarm.stop(STOP_PHRASE);
+  await settle();
+  assert.equal(count('readVolume'), 1);
+  assert.deepEqual(calls.filter((call) => call.startsWith('restoreVolume')), ['restoreVolume(0.12 muted)']);
+});
+
+test('their volume goes back only after an alarm volume still being set, so it is never left at full', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  let release;
+  audioGate = new Promise((resolve) => (release = resolve));
+  const ticking = alarm.tick();
+  await alarm.pass();
+  await settle();
+  assert.equal(calls.filter((call) => call.startsWith('restoreVolume')).length, 0);
+  release();
+  await ticking;
+  await settle();
+  assert.deepEqual(volumeCalls().slice(-2), ['alarm volume set', 'restoreVolume(0.12 muted)']);
+});
+
+test('a volume that could not be read is not put back', async () => {
+  const alarm = controller({ system: { ...system, readVolume: async () => { throw new Error('no device'); } } });
+  await alarm.start('morning');
+  await alarm.pass();
+  await settle();
+  assert.equal(calls.filter((call) => call.startsWith('restoreVolume')).length, 0);
+  assert.equal(alarm.current().phase, 'passed');
+});
+
 test('each change of the session is reported with what it was before and what it became', async () => {
   const changes = [];
-  const alarm = new AlarmController({ system, store, clock, vision, onChange: (before, after) => changes.push([before.phase, after.phase]) });
+  const alarm = controller({ onChange: (before, after) => changes.push([before.phase, after.phase]) });
   await alarm.start('rehearsal', { ringsAt: new Date(time).toISOString() });
   await alarm.pass();
   await alarm.tick();

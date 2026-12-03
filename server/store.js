@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,10 @@ export function readSafely(name, fallback) {
     console.error(`${name}.json is unreadable and is treated as missing: ${error.message}`);
     return fallback;
   }
+}
+
+export function remove(name) {
+  rmSync(join(dataDir(), `${name}.json`), { force: true });
 }
 
 // Rename is atomic, so a crash mid-write never leaves a half-written file.

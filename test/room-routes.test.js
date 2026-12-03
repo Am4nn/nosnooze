@@ -1,4 +1,4 @@
-import { test, beforeEach } from 'node:test';
+import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,6 +35,7 @@ beforeEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
   store.write('settings', { ...defaultSettings(), visionModel: 'qwen2.5vl:3b' });
 });
+after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test('GET /api/room is an empty map before anything is found', async () => {
   assert.deepEqual(await call('GET /api/room'), { status: 200, json: { bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', updatedAt: null } });
@@ -151,6 +152,20 @@ test('exits are measured against the current washroom door outline, so moving th
   assert.equal(store.read('room-stats').trips.length, 1);
   await call('PUT /api/room', map({ doors: [door(boxPolygon({ ...DOOR, x: 0.5 }))] }));
   assert.deepEqual(store.read('room-stats').trips, []);
+});
+
+test("a saved room or a new trip brings the last run's room row up to date, and leaves the rest of the run as it was", async () => {
+  const last = { at: '2026-12-03T17:02:00.000Z', results: [{ id: 'songs', state: 'pass', detail: '1 song' }, { id: 'room', state: 'fail', detail: 'Washroom door not set' }] };
+  store.write('checks-last', last);
+  await call('PUT /api/room', map());
+  assert.deepEqual(store.read('checks-last'), { ...last, results: [last.results[0], { id: 'room', state: 'pass', detail: 'Bed found, washroom door set' }] });
+  for (let i = 0; i < 3; i++) await call('POST /api/room/trips', { exit: { x: 0.9, y: 0.9 }, back: null });
+  assert.deepEqual(store.read('checks-last').results[1], { id: 'room', state: 'fail', detail: '3 of your last 3 exits were away from the washroom door' });
+});
+
+test('a room saved before any run leaves no run behind', async () => {
+  await call('PUT /api/room', map());
+  assert.equal(store.read('checks-last', null), null);
 });
 
 test('POST /api/routine/skipped notes which step gave way, keeping the last 40', async () => {

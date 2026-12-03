@@ -33,9 +33,9 @@ The alarm cannot be dismissed from bed. It is ended by your body at the desk (st
 - Camera failure or covered camera switches to a fallback: type a long random phrase at the keyboard. The song keeps playing until done.
 - No dismiss button. Closing the tab does not stop the alarm. Emergency stop lives in Settings and needs a typed phrase, slow on purpose.
 - Settings: weekday times with off toggles, a "Tomorrow" override (time / skip / normal), next alarm shown big, evening reminder time, optional name, camera name, lamp COM port, emergency stop, link to Test tonight.
-- Test tonight: next alarm, wake task, wake timers, sign-in after sleep off, songs present, volume/device, vision model, camera permission, camera sees you, sound test, lamp test, sleep test; each pass/fail with a one-line fix.
+- Test tonight: next alarm, wake task, wake timers, sign-in after sleep off, songs present, volume/device, vision model, room map, camera permission, camera sees you, sound test, lamp test, screen comes back, sleep test; each pass/fail with a one-line fix.
 - Server binds 127.0.0.1:4748. Strict CSP `default-src 'self'`: no CDN fonts, images, or scripts. Fonts must be self-hosted.
-- Volume capped at about 80%.
+- While it rings: the screen is turned on and kept on, and the volume is set to 100% (the song itself rises from 40%); the laptop's own volume comes back when it stops.
 
 ## Brand Commitments
 
@@ -54,4 +54,4 @@ The alarm cannot be dismissed from bed. It is ended by your body at the desk (st
 
 ## Accessibility & Inclusion
 
-Alarm screen must be readable at 2 to 3 m by a groggy viewer in a dark room. Body text at least 4.5:1 contrast. Hearing safety: volume capped.
+Alarm screen must be readable at 2 to 3 m by a groggy viewer in a dark room. Body text at least 4.5:1 contrast. Hearing safety: the song starts at 40% of full volume and rises over a minute.

@@ -3,7 +3,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { log } from './log.js';
 import { WAKE_LEAD_MS } from './schedule.js';
+import { powerLogQuery } from './sleep-test.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const helper = join(root, 'windows', 'nosnooze-helper.exe');
@@ -18,19 +20,39 @@ const APP_WINDOW_SIZE = '1116,807';
 const HIGH_PERFORMANCE_GPU = '--force_high_performance_gpu';
 // From the Windows folder, so an explorer.exe placed earlier on the path is never the one started.
 const explorer = () => join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'explorer.exe');
-// Hearing-safety cap for the alarm sound.
-const ALARM_VOLUME = '0.8';
+// The laptop's full volume while it rings: the song starts lower and rises, and their own level comes back when it stops.
+export const ALARM_VOLUME = 1;
 
 export const chromePath = () => String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`;
 
 // A hung helper must not hang the alarm start that is waiting for it.
 const HELPER_TIMEOUT_MS = 15_000;
 const execFileAsync = promisify(execFile);
-export const defaultRun = (cmd, args) => execFileAsync(cmd, args, { windowsHide: true, timeout: HELPER_TIMEOUT_MS });
+const MAX_LOGGED_STDERR = 500;
+// Every call to Windows is logged with how it ended. Paths go by their last part, since the user's folder carries their name.
+const lastPart = (text) => text.replace(/[A-Za-z]:\\.*\\/, '');
+const callOf = (cmd, args) => ({ cmd: lastPart(cmd), args: args.map(lastPart) });
+const msSince = (startedAt) => Math.round(performance.now() - startedAt);
+export const defaultRun = async (cmd, args) => {
+  const startedAt = performance.now();
+  try {
+    const result = await execFileAsync(cmd, args, { windowsHide: true, timeout: HELPER_TIMEOUT_MS });
+    log.info('system', 'run', { ...callOf(cmd, args), exit: 0, ms: msSince(startedAt) });
+    return result;
+  } catch (error) {
+    log.warn('system', 'run', { ...callOf(cmd, args), exit: error.code ?? error.signal, ms: msSince(startedAt), stderr: error.stderr?.trim().slice(0, MAX_LOGGED_STDERR) || undefined });
+    throw error;
+  }
+};
 // Chrome must outlive a server restart; the keep-awake helper must not, so it stays attached and exits when its stdin closes.
 const defaultStart = (cmd, args, { detached, visible = false }) => {
   const child = spawn(cmd, args, { windowsHide: !visible, detached, stdio: [detached ? 'ignore' : 'pipe', 'ignore', 'ignore'] });
   if (detached) child.unref();
+  const startedAt = performance.now();
+  const call = callOf(cmd, args);
+  log.info('system', 'start', call);
+  child.once('error', (error) => log.warn('system', 'start failed', { ...call, error: error.message }));
+  child.once('exit', (code, signal) => (code ? log.warn : log.info)('system', 'exit', { ...call, exit: code ?? signal, ms: msSince(startedAt) }));
   return child;
 };
 
@@ -94,6 +116,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     const file = join(taskDir, `${name}.xml`);
     writeFileSync(file, `﻿${xml}`, 'utf16le');
     await run('schtasks', ['/create', '/f', '/tn', `NoSnooze\\${name}`, '/xml', file]);
+    log.info('arming', 'task registered', { task: name, startAt });
   };
   // Only processes started with exactly this profile folder are ended, never the everyday Chrome.
   const closeChromeOnProfile = async (profile) => {
@@ -102,7 +125,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     const pids = [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter((proc) => ours.test(proc.CommandLine ?? '')).map((proc) => String(proc.ProcessId));
     await Promise.all(pids.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
   };
-  const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`]).catch(() => {});
+  const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`]).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
   return {
     // Ring fires two minutes early so the laptop is awake and the server is up before the alarm time. The reminder is a one-shot
     // notification, so nothing has to be running for it. A task being absent is the normal case, so a failed delete is not an error.
@@ -115,7 +138,10 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
         await register('Remind', 'task-remind.xml', localStamp(remindAt), helper, `notify "NoSnooze" "${text}"`);
       } else await deleteTask('Remind');
     },
-    prepareAudio: () => run(helper, ['volume', 'set', ALARM_VOLUME]),
+    prepareAudio: () => run(helper, ['volume', 'set', String(ALARM_VOLUME)]),
+    restoreVolume: ({ level, muted }) => run(helper, ['volume', 'set', String(level), ...(muted ? ['muted'] : [])]),
+    screenOn: () => run(helper, ['screen-on']),
+    readPowerLog: async (since) => (await run('wevtutil', ['qe', 'System', `/q:${powerLogQuery(since)}`, '/f:xml'])).stdout,
     // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
     // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first.
     openAlarmPage: async () => {
@@ -134,11 +160,15 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
       await closeChromeOnProfile(profile).catch(() => {});
       return spawned(start(chromePath(), [`--user-data-dir=${profile}`, `--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU], { detached: true }));
     },
-    // The wake test only shows a notification, so it can never start the alarm. Sleeping runs detached because the helper blocks until the laptop wakes.
+    // The wake test turns the screen on the way the morning does and shows a notification, so it can never start the alarm.
+    // Sleeping runs detached because the helper blocks until the laptop wakes. The task starts on the minute, which is when
+    // its timer wakes the laptop.
     sleepTest: async () => {
       await deleteTask('SleepTest');
-      const wakeAt = now().getTime() + WAKE_LEAD_MS;
-      await register('SleepTest', 'task-ring.xml', localStamp(new Date(wakeAt)), helper, 'notify "NoSnooze" "Wake test passed. The laptop woke by itself."', localStamp(new Date(wakeAt + SLEEP_TEST_LIFETIME_MS)));
+      const startedAt = now();
+      const taskAt = new Date(startedAt.getTime() + WAKE_LEAD_MS);
+      taskAt.setSeconds(0, 0);
+      await register('SleepTest', 'task-ring.xml', localStamp(taskAt), helper, 'screen-on "NoSnooze" "Sleep test done. The result is in Test tonight."', localStamp(new Date(taskAt.getTime() + SLEEP_TEST_LIFETIME_MS)));
       const sleeper = start(helper, ['sleep'], { detached: true });
       await spawned(sleeper);
       // Suspend blocks until the laptop wakes, so only an early failure is visible. Without it the task would claim a wake that never needed one.
@@ -153,6 +183,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
         await deleteTask('SleepTest');
         throw new Error('The laptop could not be put to sleep');
       }
+      return { startedAt, taskAt };
     },
     keepAwake: hold('keepawake'),
     // A screen that turns itself off would hide the alarm they have to answer, so it stays on while the alarm rings.

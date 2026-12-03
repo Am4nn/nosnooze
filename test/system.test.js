@@ -1,7 +1,7 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { chromePath, createSystem, escapeXml } from '../server/system.js';
@@ -18,6 +18,9 @@ function fakeChild(failure) {
 }
 
 const taskDir = mkdtempSync(join(tmpdir(), 'nosnooze-tasks-'));
+// What the calls log lands in the temp folder, never in the real data.
+process.env.DATA_DIR = taskDir;
+after(() => rmSync(taskDir, { recursive: true, force: true }));
 
 function setup(lampPort = null, failure = null, chromeProcesses = []) {
   const ran = [];
@@ -55,11 +58,34 @@ test('openAlarmPage starts kiosk chrome with an absolute profile folder', async 
   assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', 'http://127.0.0.1:4748/alarm.html']);
 });
 
-test('prepareAudio sets the volume to 0.8', async () => {
+test('prepareAudio sets the volume to full', async () => {
   const { system, ran } = setup();
   await system.prepareAudio();
   assert.match(ran[0][0], /nosnooze-helper\.exe$/);
-  assert.deepEqual(ran[0].slice(1), ['volume', 'set', '0.8']);
+  assert.deepEqual(ran[0].slice(1), ['volume', 'set', '1']);
+});
+
+test('restoreVolume puts back a level read earlier, muted again if it was', async () => {
+  const { system, ran } = setup();
+  await system.restoreVolume({ level: 0.12, muted: true });
+  await system.restoreVolume({ level: 0.35, muted: false });
+  assert.deepEqual(ran.map((call) => call.slice(1)), [['volume', 'set', '0.12', 'muted'], ['volume', 'set', '0.35']]);
+});
+
+test('screenOn asks the helper to turn the screen on', async () => {
+  const { system, ran } = setup();
+  await system.screenOn();
+  assert.match(ran[0][0], /nosnooze-helper\.exe$/);
+  assert.deepEqual(ran[0].slice(1), ['screen-on']);
+});
+
+test("readPowerLog reads Windows' sleeps and wakes since a moment", async () => {
+  const { system, ran } = setup();
+  await system.readPowerLog(new Date('2026-12-03T13:46:02.000Z'));
+  const [cmd, ...args] = ran[0];
+  assert.equal(cmd, 'wevtutil');
+  assert.deepEqual([args[0], args[1], args[3]], ['qe', 'System', '/f:xml']);
+  assert.match(args[2], /^\/q:.*EventID=42.*@SystemTime>='2026-12-03T13:46:02.000Z'/);
 });
 
 test('lamp switches the relay on the configured port', async () => {
@@ -273,19 +299,23 @@ test('readVolume returns the helper output', async () => {
 
 test('sleepTest clears any old test task, registers a short-lived wake-only one, then sleeps via the helper', async () => {
   const { system, ran, started } = setup();
-  await system.sleepTest();
+  assert.deepEqual(await system.sleepTest(), { startedAt: new Date(2026, 11, 2, 12, 0), taskAt: new Date(2026, 11, 2, 12, 2) });
   assert.deepEqual(ran[0], ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\SleepTest`]);
   assert.deepEqual(ran[1].slice(1, 4), ['/create', '/f', '/tn']);
   assert.equal(ran[1][4], String.raw`NoSnooze\SleepTest`);
   const xml = readFileSync(ran[1][6], 'utf16le');
   assert.match(xml, /<StartBoundary>2026-12-02T12:02:00<\/StartBoundary><EndBoundary>2026-12-02T12:07:00<\/EndBoundary>/);
   assert.match(xml, /<WakeToRun>true<\/WakeToRun>/);
-  assert.match(xml, /nosnooze-helper\.exe/);
-  assert.match(xml, /notify/);
+  assert.match(xml, /<Command>.*nosnooze-helper\.exe<\/Command>\s*<Arguments>screen-on "NoSnooze" "[^"]+"<\/Arguments>/);
   assert.doesNotMatch(xml, /--ring/);
   assert.match(started[0][0], /nosnooze-helper\.exe$/);
   assert.deepEqual(started[0].slice(1, 2), ['sleep']);
   assert.deepEqual(started[0].options, { detached: true });
+});
+
+test("the sleep test's task time is on the minute, which is when its timer wakes the laptop", async () => {
+  const system = createSystem({ run: async () => ({ stdout: '' }), start: () => fakeChild(), lampPort: () => null, now: () => new Date(2026, 11, 2, 12, 0, 59), sleepWatchMs: 20, taskDir });
+  assert.deepEqual((await system.sleepTest()).taskAt, new Date(2026, 11, 2, 12, 2));
 });
 
 test('the ring task has no end boundary', async () => {

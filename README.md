@@ -10,6 +10,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 - Lying back down restarts the routine and brings the volume back up.
 - A short re-check rings 30 minutes after you finish, to make sure you stayed up.
 - Privacy: everything runs on your laptop. The camera is on only while the alarm runs, frames stay in memory, nothing is saved or uploaded.
+- Logs: `data\logs`, kept 14 days, no pictures or names.
 
 ## Requirements
 

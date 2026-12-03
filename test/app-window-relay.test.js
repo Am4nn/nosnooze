@@ -12,6 +12,7 @@ const { endNotice } = await import('../server/session.js');
 const { createSystem } = await import('../server/system.js');
 const { isActive } = await import('../public/js/logic/active.js');
 const store = await import('../server/store.js');
+const { createVolumeKeeper } = await import('../server/volume-keeper.js');
 
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
@@ -74,7 +75,7 @@ test('a rehearsal that ends just as a real morning starts never touches the alar
     const notice = endNotice(before, after);
     if (notice) appWindow.sessionEnded(before.startedAt, notice);
   };
-  const alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} }, onChange });
+  const alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} }, volume: createVolumeKeeper({ system, store }), onChange });
   const rehearsal = await alarm.start('rehearsal', { ringsAt: new Date().toISOString() });
   await alarm.endRehearsal(rehearsal.startedAt);
   await alarm.start('morning');

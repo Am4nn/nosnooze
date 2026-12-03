@@ -11,6 +11,7 @@ const { createServer } = await import('../server/http.js');
 const { createRoutes } = await import('../server/main.js');
 const { AlarmController, STOP_PHRASE } = await import('../server/alarm.js');
 const store = await import('../server/store.js');
+const { createVolumeKeeper } = await import('../server/volume-keeper.js');
 const { defaultSettings } = await import('../server/schedule.js');
 
 const CSP = "default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:";
@@ -23,7 +24,7 @@ let port;
 
 before(async () => {
   const system = { prepareAudio: async () => {}, openAlarmPage: async () => {}, keepAwake: () => {}, keepDisplayOn: () => {}, lamp: async () => {} };
-  alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} } });
+  alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} }, volume: createVolumeKeeper({ system, store }) });
   const routes = createRoutes(alarm, { rearm: () => rearm(), skip: async () => (skips += 1) }, lifetime);
   routes.set('GET /test/vanished', async () => {
     const file = join(dataDir, 'vanished.bin');

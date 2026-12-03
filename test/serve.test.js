@@ -1,15 +1,17 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-serve-'));
 process.env.DATA_DIR = dataDir;
+after(() => rmSync(dataDir, { recursive: true, force: true }));
 const { serveAlarm } = await import('../server/main.js');
 const { AlarmController } = await import('../server/alarm.js');
 const { Arming } = await import('../server/arming.js');
 const store = await import('../server/store.js');
+const { createVolumeKeeper } = await import('../server/volume-keeper.js');
 
 const files = () => ['armed', 'session'].map((name) => readFileSync(join(dataDir, `${name}.json`), 'utf8'));
 
@@ -25,7 +27,7 @@ test('a second instance on a taken port never builds its alarm, so the armed tim
   const clock = { now: () => new Date() };
   try {
     const second = serveAlarm(first.address().port, () => {
-      const alarm = new AlarmController({ system, store, clock, vision });
+      const alarm = new AlarmController({ system, store, clock, vision, volume: createVolumeKeeper({ system, store }) });
       new Arming({ store, alarm, system, vision, clock }).boot();
       return new Map();
     });

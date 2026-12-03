@@ -60,6 +60,11 @@ test('a failed check suggests the fix for the problem it found', () => {
   assert.equal(fixFor('wakeTimers', String.raw`Run windows\setup.ps1 as admin`), undefined);
 });
 
+test('a sleep test that already says what to try adds no fix of its own', () => {
+  assert.equal(fixFor('sleep', 'Woke after 8 s from a USB device, not the timer · try again without touching anything'), null);
+  assert.equal(fixFor('sleep', "Didn't sleep"), 'Retest. If it fails again, check the power plan.');
+});
+
 test('a page stylesheet is added once, and showing the page again never waits on it, even after it failed to load', async () => {
   const added = [];
   const realDocument = globalThis.document;

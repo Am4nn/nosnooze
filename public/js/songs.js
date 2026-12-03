@@ -32,7 +32,8 @@ function whenReady(audio, signal) {
   });
 }
 
-export function playSongs(queue, { level, report, beep, fetchSong = fetchFromServer, open = openBlob, loadTimeoutMs = LOAD_TIMEOUT_MS, reportEveryMs = REPORT_EVERY_MS, now = () => performance.now() }) {
+// The log names a song by its place in the queue: the file names are the user's own.
+export function playSongs(queue, { level, report, beep, log, fetchSong = fetchFromServer, open = openBlob, reportEveryMs = REPORT_EVERY_MS, now = () => performance.now() }) {
   const broken = new Set();
   let volume = level;
   let stopped = false;
@@ -43,7 +44,7 @@ export function playSongs(queue, { level, report, beep, fetchSong = fetchFromSer
   // The first song after `index` that loads and decodes in time.
   async function loadAfter(index) {
     for (let at = nextSong(queue, index, broken); at !== null && !stopped; at = nextSong(queue, at, broken)) {
-      const signal = AbortSignal.timeout(loadTimeoutMs);
+      const signal = AbortSignal.timeout(LOAD_TIMEOUT_MS);
       let audio = null;
       try {
         audio = open(await fetchSong(queue[at], signal));
@@ -52,6 +53,7 @@ export function playSongs(queue, { level, report, beep, fetchSong = fetchFromSer
       } catch {
         if (audio) release(audio);
         broken.add(queue[at]);
+        log.warn('song broken', { index: at, why: 'load' });
       }
     }
     return null;
@@ -69,6 +71,7 @@ export function playSongs(queue, { level, report, beep, fetchSong = fetchFromSer
 
   function sounding(on) {
     if (on && !tone) {
+      log.info('beep');
       tone = beep();
       tone.set(volume);
     } else if (!on && tone) {
@@ -92,10 +95,12 @@ export function playSongs(queue, { level, report, beep, fetchSong = fetchFromSer
     } catch {
       release(track.audio);
       broken.add(queue[track.index]);
+      log.warn('song broken', { index: track.index, why: 'play' });
       return playFrom(load(track.index));
     }
     if (stopped) return release(track.audio);
     sounding(false);
+    log.info('song start', { index: track.index });
     const playing = { ...track, startedAt: now() };
     current = playing;
     report(queue[track.index], 0);
@@ -107,7 +112,10 @@ export function playSongs(queue, { level, report, beep, fetchSong = fetchFromSer
   function finish(track, failed) {
     if (stopped || current !== track) return;
     report(queue[track.index], Math.floor(track.audio.currentTime));
-    if (failed || now() - track.startedAt < MIN_PLAY_MS) broken.add(queue[track.index]);
+    if (failed || now() - track.startedAt < MIN_PLAY_MS) {
+      broken.add(queue[track.index]);
+      log.warn('song broken', { index: track.index, why: failed ? 'error' : 'short' });
+    }
     release(track.audio);
     current = null;
     if (!next.done) sounding(true);

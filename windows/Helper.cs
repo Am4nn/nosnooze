@@ -63,29 +63,53 @@ struct PropVariant
     [FieldOffset(8)] public IntPtr Pointer;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+struct MouseInput
+{
+    public int Dx, Dy;
+    public uint MouseData, Flags, Time;
+    public IntPtr ExtraInfo;
+}
+
+// INPUT with its mouse member, the largest of its union, so its size is the one SendInput checks.
+[StructLayout(LayoutKind.Sequential)]
+struct Input
+{
+    public uint Type;
+    public MouseInput Mouse;
+}
+
 static class Helper
 {
     [DllImport("kernel32.dll")]
     static extern uint SetThreadExecutionState(uint flags);
     [DllImport("ole32.dll")]
     static extern int PropVariantClear(ref PropVariant value);
+    [DllImport("user32.dll")]
+    static extern uint SendInput(uint count, Input[] inputs, int size);
 
     const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1, ES_DISPLAY_REQUIRED = 0x2, ES_AWAYMODE_REQUIRED = 0x40;
+    const uint INPUT_MOUSE = 0, MOUSEEVENTF_MOVE = 0x1;
 
     [STAThread]
     static int Main(string[] args)
     {
         try
         {
-            if (args.Length == 3 && args[0] == "volume" && args[1] == "set") return SetVolume(args[2]);
+            if (args.Length == 3 && args[0] == "volume" && args[1] == "set") return SetVolume(args[2], false);
+            // A level read earlier is put back with its mute.
+            if (args.Length == 4 && args[0] == "volume" && args[1] == "set" && args[3] == "muted") return SetVolume(args[2], true);
             if (args.Length == 2 && args[0] == "volume" && args[1] == "get") return GetVolume();
             if (args.Length == 1 && args[0] == "keepawake") return Hold(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED);
             if (args.Length == 1 && args[0] == "display") return Hold(ES_CONTINUOUS | ES_DISPLAY_REQUIRED);
+            if (args.Length == 1 && args[0] == "screen-on") return ScreenOn();
+            // The sleep test's wake shows the screen the way the morning does, then says it is back; both run even if one fails.
+            if (args.Length == 3 && args[0] == "screen-on") return ScreenOn() | Notify(args[1], args[2]);
             if (args.Length == 1 && args[0] == "sleep") return Sleep();
             if (args.Length == 3 && args[0] == "notify") return Notify(args[1], args[2]);
             if (args.Length == 3 && args[0] == "relay" && (args[2] == "on" || args[2] == "off")) return Relay(args[1], args[2] == "on");
             if (args.Length == 1 && args[0] == "ports") return Ports();
-            Fail("usage: volume set <0..1> | volume get | keepawake | display | sleep | notify <title> <text> | relay <COMx> on|off | ports");
+            Fail("usage: volume set <0..1> [muted] | volume get | keepawake | display | screen-on [<title> <text>] | sleep | notify <title> <text> | relay <COMx> on|off | ports");
         }
         catch (Exception error)
         {
@@ -127,7 +151,7 @@ static class Helper
         return name;
     }
 
-    static int SetVolume(string text)
+    static int SetVolume(string text, bool mute)
     {
         float level;
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out level) || level < 0 || level > 1)
@@ -137,7 +161,7 @@ static class Helper
         }
         var volume = EndpointVolume(DefaultDevice());
         var context = Guid.Empty;
-        Marshal.ThrowExceptionForHR(volume.SetMute(false, ref context));
+        Marshal.ThrowExceptionForHR(volume.SetMute(mute, ref context));
         Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(level, ref context));
         return 0;
     }
@@ -162,6 +186,22 @@ static class Helper
         using (var input = Console.OpenStandardInput())
             while (input.Read(buffer, 0, buffer.Length) > 0) { }
         return 0;
+    }
+
+    // After the screen-off key, or a wake by a timer, Windows keeps the screen dark until there is input, and a display request
+    // alone does not always bring it back. A one-pixel move out and back is input with nothing to see.
+    static int ScreenOn()
+    {
+        SetThreadExecutionState(ES_DISPLAY_REQUIRED);
+        var nudge = new[] { Nudge(1), Nudge(-1) };
+        if (SendInput((uint)nudge.Length, nudge, Marshal.SizeOf(typeof(Input))) == nudge.Length) return 0;
+        Fail("the input that turns the screen on was blocked");
+        return 1;
+    }
+
+    static Input Nudge(int dx)
+    {
+        return new Input { Type = INPUT_MOUSE, Mouse = new MouseInput { Dx = dx, Flags = MOUSEEVENTF_MOVE } };
     }
 
     // Suspend, never hibernate: the wake test must exercise the same sleep the alarm has to wake from. Blocks until the laptop resumes.

@@ -62,11 +62,11 @@ test('a run from today says only its time, an older one its date', () => {
 test('the last run is read check by check in the page order, so a run in any order or with new checks still shows', () => {
   const last = { at: '2026-12-02T17:02:00.000Z', results: [{ id: 'sleep', state: 'fail' }, { id: 'nextAlarm', state: 'pass' }, { id: 'gone', state: 'pass' }] };
   const states = lastStates(last);
-  assert.equal(states.length, 14);
+  assert.equal(states.length, 15);
   assert.equal(states[0], 'pass');
   assert.equal(states.at(-1), 'fail');
-  assert.equal(states.filter((s) => s === 'todo').length, 12);
-  assert.deepEqual(lastStates(null), Array(14).fill('todo'));
+  assert.equal(states.filter((s) => s === 'todo').length, 13);
+  assert.deepEqual(lastStates(null), Array(15).fill('todo'));
 });
 
 test('a failed check says the problem, then the fix, as one sentence each', () => {

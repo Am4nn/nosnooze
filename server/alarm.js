@@ -1,10 +1,13 @@
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
+import { log } from './log.js';
 import { dueRecheck, reduce, startSession } from './session.js';
 
 export const STOP_PHRASE = 'i am awake and i choose to stop this alarm';
 const HEARTBEAT_TIMEOUT = 10_000;
 // Closing the old window and starting Chrome can take a while after a wake, so a page just opened gets this long for its first beat.
 const FIRST_BEAT_MS = 30_000;
+// A screen switched off while it rings comes back within this long.
+const SCREEN_ON_EVERY_MS = 10_000;
 
 const normalize = (text) => String(text ?? '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 
@@ -18,19 +21,25 @@ export class AlarmController {
   #pageDueAt = null;
   // Told of each change a pass, stop, Esc or give-up makes, so the app window can follow how the session ended.
   #onChange;
+  #screenOnAt = null;
+  // Keeps the volume they left the laptop at while it rings, and puts it back after.
+  #volume;
 
   // The vision model only checks the bed, which the re-check never asks for, so only a ringing morning routine keeps it loaded.
-  constructor({ system, store, clock, vision, onChange = () => {} }) {
+  constructor({ system, store, clock, vision, volume, onChange = () => {} }) {
     this.#system = system;
     this.#vision = vision;
     this.#store = store;
     this.#clock = clock;
+    this.#volume = volume;
     this.#onChange = onChange;
     this.#session = store.readSafely('session', null);
     // A restart drops the sleep block and the loaded model, so a session still in progress has to claim them again.
     if (isActive(this.#session)) this.#system.keepAwake(true);
     if (this.#session?.phase === 'ringing') this.#system.keepDisplayOn(true);
     if (this.#ringingMorning()) this.#vision.warm();
+    // A volume a restart or a quit left raised goes back now, unless a ring is still on; that one puts it back when it stops.
+    if (this.#session?.phase !== 'ringing') this.#attempt('volume', () => this.#volume.restore());
   }
 
   current() {
@@ -43,14 +52,17 @@ export class AlarmController {
     this.#apply({ type: 'tick' });
     if (this.#session?.phase === 'ringing' && !isRehearsal(this.#session)) return this.#session;
     this.#save(startSession(kind, this.#clock.now(), details));
+    log.info('session', 'start', { kind });
     // Counted as alive from here, so a tick during the slow steps below does not open a second page.
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
     this.#system.keepAwake(true);
     this.#system.keepDisplayOn(true);
     if (this.#ringingMorning()) this.#vision.warm();
     // Each step is independent: one failing must never keep the others from running.
+    await this.#wakeScreen();
+    await this.#attempt('volume', () => this.#volume.keep());
     await this.#prepareAudio();
-    await this.#attempt(() => this.#system.lamp(true));
+    await this.#attempt('lamp', () => this.#system.lamp(true));
     await this.#openPage();
     return this.#session;
   }
@@ -84,7 +96,11 @@ export class AlarmController {
     if (this.#session.phase !== 'ringing') return;
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.
     const audio = this.#prepareAudio();
-    if (this.#pageDueAt === null || now.getTime() >= this.#pageDueAt) await this.#openPage();
+    if (this.#screenOnAt === null || now.getTime() - this.#screenOnAt >= SCREEN_ON_EVERY_MS) await this.#wakeScreen();
+    if (this.#pageDueAt === null || now.getTime() >= this.#pageDueAt) {
+      log.warn('session', 'page silent');
+      await this.#openPage();
+    }
     await audio;
   }
 
@@ -94,9 +110,11 @@ export class AlarmController {
     const after = reduce(before, event, this.#clock.now());
     if (after === before) return after;
     this.#save(after);
+    log.info('session', 'phase', { kind: after.kind, from: before.phase, to: after.phase, by: event.type, recheckDueAt: after.recheckDueAt });
     if (before.phase === 'ringing' && after.phase !== 'ringing') {
       this.#vision.release();
       this.#system.keepDisplayOn(false);
+      this.#attempt('volume', () => this.#volume.restore());
     }
     if (isActive(before) && !isActive(after)) this.#system.keepAwake(false);
     this.#onChange(before, after);
@@ -106,21 +124,29 @@ export class AlarmController {
   async #openPage() {
     // Counted as alive while it opens, so a slow launch is not started again by the next tick.
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
-    const opened = await this.#attempt(() => this.#system.openAlarmPage());
+    const opened = await this.#attempt('page', () => this.#system.openAlarmPage());
+    if (opened) log.info('session', 'page opened');
     // A launch that failed leaves no page to wait for, so it is tried again soon.
     this.#pageDueAt = this.#clock.now().getTime() + (opened ? FIRST_BEAT_MS : HEARTBEAT_TIMEOUT);
   }
 
   #prepareAudio() {
-    return this.#attempt(() => this.#system.prepareAudio());
+    return this.#attempt('audio', () => this.#volume.raise());
+  }
+
+  // After Fn+F6, or a wake by a timer, Windows keeps the screen dark until there is input.
+  #wakeScreen() {
+    this.#screenOnAt = this.#clock.now().getTime();
+    return this.#attempt('screen', () => this.#system.screenOn());
   }
 
   // A failed step is retried by the tick watchdog rather than aborting the alarm.
-  async #attempt(step) {
+  async #attempt(name, step) {
     try {
       await step();
       return true;
-    } catch {
+    } catch (error) {
+      log.warn('session', 'step failed', { step: name, error: error.message });
       return false;
     }
   }
