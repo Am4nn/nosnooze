@@ -271,7 +271,8 @@ static class NoSnooze
         string chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe");
         try
         {
-            Process.Start(new ProcessStartInfo(chrome, "--app=" + Origin + "/app.html#/" + route + " --user-data-dir=\"" + profile + "\" --window-size=" + Size + " --autoplay-policy=no-user-gesture-required") { UseShellExecute = false });
+            // The pose models run on the GPU, and on a laptop with two Chrome otherwise picks the slower built-in one.
+            Process.Start(new ProcessStartInfo(chrome, "--app=" + Origin + "/app.html#/" + route + " --user-data-dir=\"" + profile + "\" --window-size=" + Size + " --autoplay-policy=no-user-gesture-required --force_high_performance_gpu") { UseShellExecute = false });
         }
         catch (Exception e) { return Fail("Couldn't start Chrome: " + e.Message); }
         return 0;

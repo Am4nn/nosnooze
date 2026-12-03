@@ -16,15 +16,22 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 - Windows 11, Node 26+, Google Chrome, a webcam
 - Optional: [Ollama](https://ollama.com) with `qwen2.5vl:3b` for the bed check and finding the door
 - Optional: a USB relay to switch a lamp on
+- Optional: better person detection (YOLO11, AGPL-3.0, separate repo) · download it in Camera setup
 
 ## Install and first run
 
 1. `git clone` this repository and `npm ci`.
-2. `npm run vendor` downloads the pose model and library into `public/vendor`.
+2. `npm run vendor` downloads the pose models and libraries into `public/vendor`.
 3. `windows\build.cmd` compiles the launcher and helper with the compiler that ships with Windows.
 4. Run `windows\setup.ps1` once from an elevated PowerShell. It prints each change before making it: no password on wake, wake timers on, lid action off, and shortcuts.
 5. Put your songs (mp3, m4a, ogg or wav) in `data\songs`.
 6. Open NoSnooze from the shortcut, set your times in Settings, then run Test tonight and Camera setup.
+
+## Better person detection (optional)
+
+The built-in pose model sometimes sees a person in an empty chair or a rumpled bed. [YOLO11n-pose](https://docs.ultralytics.com/tasks/pose/) by Ultralytics rarely does. It is licensed AGPL-3.0, so it is not part of this repository: it is published on its own in [Am4nn/nosnooze-models](https://github.com/Am4nn/nosnooze-models).
+
+In Camera setup, step 1, press Download next to Person detection. The file (about 12 MB) is checked against a pinned hash and saved to `data\models`; any other file is refused. Without it, NoSnooze uses the built-in model.
 
 ## Development
 

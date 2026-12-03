@@ -52,7 +52,7 @@ test('openAlarmPage starts kiosk chrome with an absolute profile folder', async 
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
   assert.ok(isAbsolute(profile.slice('--user-data-dir='.length)));
-  assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', 'http://127.0.0.1:4748/alarm.html']);
+  assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', 'http://127.0.0.1:4748/alarm.html']);
 });
 
 test('prepareAudio sets the volume to 0.8', async () => {
@@ -357,6 +357,6 @@ test('openApp closes the alarm profile, then opens the app window on Settings wi
   const [cmd, profile, ...rest] = started[0];
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
-  assert.deepEqual(rest, ['--app=http://127.0.0.1:4748/app.html#/settings', '--window-size=1116,807', '--autoplay-policy=no-user-gesture-required']);
+  assert.deepEqual(rest, ['--app=http://127.0.0.1:4748/app.html#/settings', '--window-size=1116,807', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu']);
   assert.deepEqual(started[0].options, { detached: true });
 });

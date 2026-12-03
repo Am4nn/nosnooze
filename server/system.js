@@ -13,6 +13,9 @@ const ALARM_URL = `${ORIGIN}/alarm.html`;
 const APP_URL = `${ORIGIN}/app.html#/settings`;
 // The same size the launcher opens it at: Windows counts invisible borders and the title bar, which leaves the 1100×768 page area.
 const APP_WINDOW_SIZE = '1116,807';
+// The pose models run on the GPU, and on a laptop with two Chrome picks the slower built-in one unless told: there the
+// YOLO11 tracker managed about 11 poses a second next to the camera, and 24 on the discrete GPU.
+const HIGH_PERFORMANCE_GPU = '--force_high_performance_gpu';
 // From the Windows folder, so an explorer.exe placed earlier on the path is never the one started.
 const explorer = () => join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'explorer.exe');
 // Hearing-safety cap for the alarm sound.
@@ -119,7 +122,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
       const profile = alarmProfile();
       // Failing to tidy up must not stop the alarm from opening.
       await closeChromeOnProfile(profile).catch(() => {});
-      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--kiosk', '--autoplay-policy=no-user-gesture-required', ALARM_URL], { detached: true }));
+      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--kiosk', '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU, ALARM_URL], { detached: true }));
     },
     readVolume: async () => (await run(helper, ['volume', 'get'])).stdout,
     listPorts: async () => (await run(helper, ['ports'])).stdout.split(/\r?\n/).filter(Boolean),
@@ -129,7 +132,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     openApp: async () => {
       const profile = alarmProfile();
       await closeChromeOnProfile(profile).catch(() => {});
-      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, `--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`, '--autoplay-policy=no-user-gesture-required'], { detached: true }));
+      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, `--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU], { detached: true }));
     },
     // The wake test only shows a notification, so it can never start the alarm. Sleeping runs detached because the helper blocks until the laptop wakes.
     sleepTest: async () => {

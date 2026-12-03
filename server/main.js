@@ -7,6 +7,7 @@ import { Arming, earlyRefusal, rehearsalRefusal } from './arming.js';
 import { liveChecks, runChecks } from './checks.js';
 import { createServer } from './http.js';
 import { awaitsAlarm, shouldExit } from './lifetime.js';
+import { modelFile, POSE_MODEL } from './models.js';
 import { listSongs, queue, readMusic, recordPlayed, saveMusic, skip, songsDir, update, view } from './music.js';
 import { createOllama, needsOllama, OllamaUnavailable } from './ollama.js';
 import { addOwn, readOwn, removeOwn } from './own-thoughts.js';
@@ -16,7 +17,7 @@ import { endNotice } from './session.js';
 import * as store from './store.js';
 import { createSystem } from './system.js';
 import { loadLibrary, nextThought, readHidden, setHidden } from './thoughts.js';
-import { askYesNo, BED_QUESTION, findDoors } from './vision.js';
+import { askYesNo, BED_QUESTION, findDoors, seesPerson } from './vision.js';
 
 const HOST = '127.0.0.1';
 const PORT = 4748;
@@ -34,6 +35,10 @@ const REHEARSAL_COUNTDOWNS_SEC = [10, 30, 60];
 // A rehearsal is practice, so what the mornings note and learn about the room stays as it was.
 const KEPT_AS_IT_WAS = { status: 409, json: { error: 'A rehearsal keeps no records' } };
 const NO_SUCH_SONG = { status: 404, json: { error: 'no such song' } };
+// Camera setup's questions to the local AI are worded for the wizard: 503 when it is not on this laptop, 502 when it did
+// not answer.
+const NO_SETUP_MODEL = { status: 503, json: { error: 'Vision model not set up' } };
+const setupModelFailure = (error) => (error instanceof OllamaUnavailable ? { status: 503, json: { error: error.message } } : { status: 502, json: { error: "The local AI didn't answer" } });
 
 const system = createSystem({ lampPort: () => store.read('settings', defaultSettings()).lampPort });
 const ollama = createOllama();
@@ -42,7 +47,9 @@ const liveTools = {
   system,
   collectChecks: () => runChecks(liveChecks({ system, ollama, loadSettings: () => store.read('settings', defaultSettings()), loadArmed: () => store.read('armed', null) })),
   findDoors: needsOllama(ollama, findDoors),
+  seesPerson: needsOllama(ollama, seesPerson),
   appWindow: createAppWindow({ open: () => system.openApp() }),
+  poseModel: modelFile(POSE_MODEL, fetch),
 };
 const askBed = needsOllama(ollama, askYesNo);
 
@@ -226,10 +233,10 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       const { room, error } = saveRoom(body, new Date());
       return error ? { status: 400, json: { error } } : { status: 200, json: room };
     }],
-    // Only the boxes come back; the picture is passed in memory and never kept. Errors are worded for Camera setup.
+    // Only the boxes come back; the picture is passed in memory and never kept.
     ['POST /api/room/doors', async (req, body) => {
       const model = loadSettings().visionModel;
-      if (!model) return { status: 503, json: { error: 'Vision model not set up' } };
+      if (!model) return NO_SETUP_MODEL;
       const { imageBase64, width, height } = body ?? {};
       if (typeof imageBase64 !== 'string' || !imageBase64 || ![width, height].every((v) => Number.isInteger(v) && v > 0)) {
         return { status: 400, json: { error: 'imageBase64, width and height are required' } };
@@ -237,13 +244,39 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       try {
         return { status: 200, json: { doors: await tools.findDoors({ model, imageBase64, width, height }) } };
       } catch (error) {
-        return error instanceof OllamaUnavailable ? { status: 503, json: { error: error.message } } : { status: 502, json: { error: "The local AI didn't answer" } };
+        return setupModelFailure(error);
+      }
+    }],
+    // Camera setup asks this when its pose model goes on seeing someone in what may be an empty chair or a rumpled bed.
+    // The local AI misses most people lying half hidden, so no morning ever asks it. The picture is never kept.
+    ['POST /api/room/empty', async (req, body) => {
+      const model = loadSettings().visionModel;
+      if (!model) return NO_SETUP_MODEL;
+      if (typeof body?.imageBase64 !== 'string' || !body.imageBase64) return { status: 400, json: { error: 'imageBase64 is required' } };
+      try {
+        return { status: 200, json: { empty: !(await tools.seesPerson({ model, imageBase64: body.imageBase64 })) } };
+      } catch (error) {
+        return setupModelFailure(error);
       }
     }],
     ['POST /api/room/trips', async (req, body) => {
       if (rehearsing()) return KEPT_AS_IT_WAS;
       const { trip, error } = addTrip(body);
       return error ? { status: 400, json: { error } } : { status: 200, json: trip };
+    }],
+    ['GET /api/models/pose', async () => {
+      const file = await tools.poseModel.verified();
+      return file ? { status: 200, file } : { status: 404, json: { error: 'no pose model' } };
+    }],
+    // Only ever asked for from Camera setup, and never while an alarm needs the laptop.
+    ['POST /api/models/pose/download', async () => {
+      if (alarmOn()) return { status: 409, json: { error: 'an alarm is ringing' } };
+      try {
+        await tools.poseModel.download();
+      } catch (error) {
+        return { status: 502, json: { error: error.message } };
+      }
+      return { status: 200, json: {} };
     }],
     ['GET /api/checks', async () => ({ status: 200, json: await tools.collectChecks() })],
     // Kept here so Settings and a reopened Test tonight can show the last run, with each result's line.

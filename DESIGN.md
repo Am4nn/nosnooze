@@ -737,11 +737,18 @@ Reference mock: `private/design/mock-camera-setup.html`. The camera is on for th
 **Steps:**
 1. **Check:**
    - Camera, Picture and Light each tick as their check passes; Light shows a % bar.
+   - Person detection names the model in use: "YOLO11", or "Built-in · more mistakes" with a "YOLO11" download button (Downloading…, then the models reload; "Download failed" keeps the button). It never holds up Next.
    - Next turns on when all three pass.
    - Failure states: "No camera" and "Too dark".
 2. **Step out:**
    - "Walk out and back" runs on a 10 s count, then the local model maps the bed and doors as outlines.
    - "Still see you · step out" appears as a banner if you're in view.
+   - The pose model can see someone in an empty chair or a rumpled bed. After about 6 s of "Still see you" with nobody standing, the local AI is asked once whether a real person is in the picture:
+     - While it thinks, the Room empty row reads "Checking with the local AI · about 20 s", and a "Checking" bar shows the elapsed time, like the doors search.
+     - "No": the room counts as empty for the rest of the step, and the row reads "Nobody here · furniture fooled the camera". From then on only a standing person counts as in view.
+     - "Yes", or no answer: "Still see you · step out" again, and it is asked again only after another 20 s of the same.
+     - Without the local AI, it waits as before, with the hint "Fooled by furniture? Move it, or step 2 waits".
+     - Only setup asks it; a morning never does.
    - If the AI fails, he gets "Try again" or "Add doors by hand".
 3. **Name doors:**
    - Picking the washroom door is required: until then the line reads "Pick the washroom door to continue".

@@ -3,6 +3,7 @@ import { OLLAMA_URL, requestBody } from './ollama.js';
 
 // The model must never see a question the page supplied.
 export const BED_QUESTION = 'Look at the bed in this photo. Is it neatly made, with the blanket spread flat over it and nobody in it? Answer only yes or no.';
+export const PERSON_QUESTION = 'Look at this bedroom photo. Is a real person visible anywhere: standing, sitting or lying, even partly hidden? Chairs, blankets, pillows and clothes are not people. Answer only yes or no.';
 export const DOOR_PROMPT = 'Locate every door in this photo, open or closed, and output their bbox coordinates in JSON format.';
 // A model that starts repeating itself stops here instead of filling the whole context.
 const MAX_DOOR_TOKENS = 512;
@@ -11,7 +12,7 @@ const MIN_DOOR_AREA = 0.005;
 const MAX_DOOR_AREA = 0.5;
 const SAME_DOOR_IOU = 0.5;
 // Camera setup can wait out a cold first load, which once took almost five minutes.
-const DOORS_TIMEOUT_MS = 8 * 60_000;
+const SETUP_TIMEOUT_MS = 8 * 60_000;
 const DOOR_LABEL = /\bdoor/i;
 // A furniture door is not a way out of the room.
 const FURNITURE = /wardrobe|cabinet|closet|cupboard/i;
@@ -34,6 +35,8 @@ export async function askYesNo({ model, imageBase64, question, timeoutMs = 30000
   if (word === 'no') return false;
   throw new Error('vision model gave no yes/no answer');
 }
+
+export const seesPerson = ({ model, imageBase64, baseUrl = OLLAMA_URL }) => askYesNo({ model, imageBase64, question: PERSON_QUESTION, timeoutMs: SETUP_TIMEOUT_MS, baseUrl });
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const centreX = (b) => b.x + b.w / 2;
@@ -63,6 +66,6 @@ export function parseDoors(text, width, height) {
 }
 
 export async function findDoors({ model, imageBase64, width, height, baseUrl = OLLAMA_URL }) {
-  const answer = await ask({ model, prompt: DOOR_PROMPT, imageBase64, options: { num_predict: MAX_DOOR_TOKENS }, timeoutMs: DOORS_TIMEOUT_MS, baseUrl });
+  const answer = await ask({ model, prompt: DOOR_PROMPT, imageBase64, options: { num_predict: MAX_DOOR_TOKENS }, timeoutMs: SETUP_TIMEOUT_MS, baseUrl });
   return parseDoors(answer, width, height);
 }

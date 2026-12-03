@@ -7,11 +7,12 @@ import { join } from 'node:path';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-'));
 process.env.DATA_DIR = dataDir;
-const { askYesNo, BED_QUESTION, DOOR_PROMPT, findDoors, parseDoors } = await import('../server/vision.js');
+const { askYesNo, BED_QUESTION, DOOR_PROMPT, findDoors, parseDoors, PERSON_QUESTION, seesPerson } = await import('../server/vision.js');
 const { createRoutes } = await import('../server/main.js');
 const { createServer } = await import('../server/http.js');
 const store = await import('../server/store.js');
 const { defaultSettings } = await import('../server/schedule.js');
+const { OllamaUnavailable } = await import('../server/ollama.js');
 
 let fake;
 let baseUrl;
@@ -158,6 +159,65 @@ test('a 720p-sized photo fits the request body limit', async () => {
   });
   server.close();
   assert.deepEqual(await response.json(), { bedMade: true });
+});
+
+test('seesPerson asks the fixed question about anyone in the room, with the picture, and a yes means someone is there', async () => {
+  assert.equal(PERSON_QUESTION, 'Look at this bedroom photo. Is a real person visible anywhere: standing, sitting or lying, even partly hidden? Chairs, blankets, pillows and clothes are not people. Answer only yes or no.');
+  requests = [];
+  reply = answer('Yes, someone is lying on the bed.');
+  assert.equal(await seesPerson({ model: 'm', imageBase64: 'QUJD', baseUrl }), true);
+  reply = answer('No.');
+  assert.equal(await seesPerson({ model: 'm', imageBase64: 'QUJD', baseUrl }), false);
+  assert.equal(requests[0].body.prompt, PERSON_QUESTION);
+  assert.deepEqual(requests[0].body.images, ['QUJD']);
+  assert.equal(requests[0].body.options.temperature, 0);
+});
+
+const emptyRoute = (seesPersonTool) => createRoutes({}, {}, {}, undefined, { seesPerson: seesPersonTool }).get('POST /api/room/empty');
+const askModel = (args) => seesPerson({ ...args, baseUrl });
+
+test('POST /api/room/empty answers from the model reply, never asks what the page sent, and stores nothing', async () => {
+  store.write('settings', { ...defaultSettings(), visionModel: 'qwen2.5vl:3b' });
+  const before = readdirSync(dataDir);
+  requests = [];
+  reply = answer('no');
+  assert.deepEqual(await emptyRoute(askModel)({}, { imageBase64: 'QUJD', question: 'Is the sky blue?' }), { status: 200, json: { empty: true } });
+  reply = answer('Yes.');
+  assert.deepEqual(await emptyRoute(askModel)({}, { imageBase64: 'QUJD' }), { status: 200, json: { empty: false } });
+  assert.deepEqual(requests.map(({ body }) => [body.model, body.prompt]), [['qwen2.5vl:3b', PERSON_QUESTION], ['qwen2.5vl:3b', PERSON_QUESTION]]);
+  assert.deepEqual(readdirSync(dataDir), before);
+});
+
+test('POST /api/room/empty is 502 when the model answers neither or too late, 503 without the local AI, 400 without a picture', async () => {
+  store.write('settings', { ...defaultSettings(), visionModel: 'qwen2.5vl:3b' });
+  const frame = { imageBase64: 'QUJD' };
+  const silent = { status: 502, json: { error: "The local AI didn't answer" } };
+  reply = answer('maybe');
+  assert.deepEqual(await emptyRoute(askModel)({}, frame), silent);
+  reply = () => {};
+  assert.deepEqual(await emptyRoute((args) => askYesNo({ ...args, question: PERSON_QUESTION, timeoutMs: 50, baseUrl }))({}, frame), silent);
+  const missing = emptyRoute(async () => {
+    throw new OllamaUnavailable('Ollama is not installed');
+  });
+  assert.deepEqual(await missing({}, frame), { status: 503, json: { error: 'Ollama is not installed' } });
+  assert.equal((await emptyRoute(askModel)({}, {})).status, 400);
+  assert.equal((await emptyRoute(askModel)({}, { imageBase64: '' })).status, 400);
+  store.write('settings', { ...defaultSettings(), visionModel: '' });
+  assert.deepEqual(await emptyRoute(askModel)({}, frame), { status: 503, json: { error: 'Vision model not set up' } });
+});
+
+test('POST /api/room/empty takes a full camera frame, only from this app', async () => {
+  store.write('settings', { ...defaultSettings(), visionModel: 'qwen2.5vl:3b' });
+  const server = createServer({ routes: createRoutes({}, {}, {}, undefined, { seesPerson: async () => false }) });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const post = (headers) => fetch(`http://127.0.0.1:${port}/api/room/empty`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ imageBase64: Buffer.alloc(500_000).toString('base64') }) });
+  try {
+    assert.deepEqual(await (await post({ Origin: `http://127.0.0.1:${port}` })).json(), { empty: true });
+    assert.equal((await post({ Origin: 'http://evil.test' })).status, 403);
+  } finally {
+    server.close();
+  }
 });
 
 test('doors of a wardrobe, cabinet, closet or cupboard are furniture, not a way out of the room', () => {

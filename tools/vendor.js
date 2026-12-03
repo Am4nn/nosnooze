@@ -12,8 +12,8 @@ mkdirSync(vendorDir, { recursive: true });
 cpSync(`${visionDir}wasm`, `${vendorDir}wasm`, { recursive: true });
 cpSync(`${visionDir}vision_bundle.mjs`, `${vendorDir}vision_bundle.mjs`);
 
-const { models } = JSON.parse(readFileSync(path('vendor.lock.json'), 'utf8'));
-for (const [name, { url, sha256: expected }] of Object.entries(models)) {
+const { models, onnxruntime } = JSON.parse(readFileSync(path('vendor.lock.json'), 'utf8'));
+for (const [name, { url, sha256: expected }] of Object.entries({ ...models, ...onnxruntime })) {
   const target = `${vendorDir}${name}`;
   if (existsSync(target) && sha256(readFileSync(target)) === expected) continue;
   const response = await fetch(url);

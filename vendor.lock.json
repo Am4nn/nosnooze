@@ -9,6 +9,16 @@
       "sha256": "4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993"
     }
   },
+  "onnxruntime": {
+    "ort.bundle.min.mjs": {
+      "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.bundle.min.mjs",
+      "sha256": "5d801ce7f8f6957a32a789322dcac612e22abed275d702d8af3fa75ea74be62e"
+    },
+    "ort-wasm-simd-threaded.jsep.wasm": {
+      "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.jsep.wasm",
+      "sha256": "5ab8361783822d02a57d1e97cf2514bceb451a628f2b29ae0d7b6e618201ff8f"
+    }
+  },
   "ollama": {
     "qwen2.5vl:3b": {
       "digest": "fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1"

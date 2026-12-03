@@ -7,7 +7,7 @@ import { hipCentre } from '../logic/pose.js';
 import { seePeople, startPresence } from '../logic/presence.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
 import { addBed, addDoor, areaPoints, areasOf, deleteArea, hitTest, insertPoint, movePoint, removePoint, splitEdge } from '../logic/room-edit.js';
-import { holdFor, lieVerdict, standVerdict, startWalk, stepWalk } from '../logic/setup.js';
+import { answerRoomCheck, EMPTY_MS, holdFor, lieVerdict, standVerdict, startRoomCheck, startWalk, stepRoomCheck, stepWalk } from '../logic/setup.js';
 
 const STEPS = ['Check', 'Step out', 'Name doors', 'Fine-tune', 'You in the room'];
 const SUMMARY = STEPS.length + 1;
@@ -18,15 +18,14 @@ const LIGHT_EVERY_MS = 500;
 const FPS_WINDOW_MS = 1000;
 const TICK_MS = 250;
 const COUNTDOWN_S = 10;
-// Nobody seen for this long means the room is empty, so one missed frame never counts.
-const EMPTY_MS = 1500;
 // With the room empty and lit this long and still no bed, the detector does not see one.
 const BED_WAIT_MS = 8000;
-// The local AI usually answers in about this long; its bar is drawn against it and never quite fills before the answer.
+// The local AI usually answers in about these times; its bars are drawn against them and never quite fill before the answer.
 const DOORS_USUAL_MS = 30_000;
-const DOORS_BAR_MAX = 0.94;
+const EMPTY_CHECK_USUAL_MS = 20_000;
+const AI_BAR_MAX = 0.94;
 // The server gives a cold model eight minutes; the page waits a little longer so it hears the server's answer.
-const DOORS_WAIT_MS = 9 * 60_000;
+const LOCAL_AI_WAIT_MS = 9 * 60_000;
 // The model enlarges any picture under about this many pixels before it looks, and its boxes would then be in the
 // enlarged picture's pixels, so a smaller frame is enlarged here instead.
 const MODEL_MIN_PIXELS = 1036 * 784;
@@ -58,6 +57,7 @@ const ICONS = {
   bed: '<path d="M3 19V6M3 15h18v4M21 15v-2.5A2.5 2.5 0 0 0 18.5 10H11v5"/><circle cx="7" cy="11.5" r="2"/>',
   door: '<path d="M6 21V3h12v18M3 21h18"/><path d="M14.5 12h.01"/>',
   drop: '<path d="M12 3.5c3.2 4.2 5.5 7.3 5.5 10.3a5.5 5.5 0 0 1-11 0c0-3 2.3-6.1 5.5-10.3z"/>',
+  down: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
 };
 const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#cs-${name}"/></svg>`;
 const SPRITE = `<svg class="sprite" aria-hidden="true"><defs>${Object.entries(ICONS).map(([id, d]) => `<symbol id="cs-${id}" viewBox="0 0 24 24">${d}</symbol>`).join('')}</defs></svg>`;
@@ -122,7 +122,7 @@ const OUTLINE_PROBLEMS = {
 };
 
 const freshEdit = () => ({ area: null, point: null, history: [], fresh: null });
-const freshMap = () => ({ phase: 'count', countFrom: Date.now(), seen: false, emptySince: null, lastMs: null, bed: null, bedMs: 0, bedResult: null, doorsFrom: null, doorsMs: null, found: 0, problem: null });
+const freshMap = () => ({ phase: 'count', countFrom: Date.now(), seen: false, check: startRoomCheck(), emptySince: null, lastMs: null, bed: null, bedMs: 0, bedResult: null, doorsFrom: null, doorsMs: null, found: 0, problem: null });
 
 // Kept while the page is away, so leaving by a tab and coming back resumes where it was.
 const wizard = { step: 1, done: new Set(), room: null, edited: false, saveError: null, cameraName: '', lightPct: null, map: null, edit: freshEdit(), tasks: { lie: 'todo', stand: 'todo', walk: 'todo' } };
@@ -278,6 +278,25 @@ async function loadModel(p) {
   render();
 }
 
+// Asked for here only, never by the alarm. Once the file is in place the models load again, so YOLO11 takes over at once.
+async function downloadYolo() {
+  const p = page;
+  p.download = 'running';
+  render();
+  try {
+    const response = await api('/api/models/pose/download', { method: 'POST', headers: JSON_HEADERS, body: '{}' });
+    if (!response.ok) throw new Error((await response.json()).error);
+    p.download = null;
+    if (page !== p) return;
+    p.perception?.close();
+    p.perception = null;
+    p.modelLoad = loadModel(p);
+  } catch {
+    p.download = 'failed';
+  }
+  render();
+}
+
 // Each step does only its own work per frame: the readings in step 1, the models in steps 2 and 5. Elsewhere the picture
 // plays by itself and nothing is redrawn.
 function onFrame(p, now) {
@@ -304,7 +323,7 @@ function onFrame(p, now) {
     const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, nowMs: now });
     p.presence = obs.tracker;
     p.pose = obs.person;
-    if (wizard.step === 2) observeRoom(obs.person !== null, objects, now);
+    if (wizard.step === 2) observeRoom(obs, objects, now);
     else observeTask(obs, now);
     changed = true;
   }
@@ -313,10 +332,13 @@ function onFrame(p, now) {
 }
 
 // The bed is looked for only while nobody is in view, since a body on it changes its box.
-function observeRoom(someone, objects, now) {
+function observeRoom(obs, objects, now) {
   const map = wizard.map;
   if (map.phase !== 'empty' && map.phase !== 'bed') return;
-  map.seen = someone;
+  const step = stepRoomCheck(map.check, { seen: obs.person !== null, up: obs.up }, now);
+  map.check = step.check;
+  if (step.ask) askRoomEmpty(map);
+  map.seen = step.someone;
   if (map.seen) {
     map.emptySince = null;
     map.lastMs = null;
@@ -329,6 +351,17 @@ function observeRoom(someone, objects, now) {
   map.lastMs = now;
   map.bed = smoothBed(map.bed, objects);
   if (map.bed.samples >= BED_SAMPLES || map.bedMs >= BED_WAIT_MS) findDoors(map);
+}
+
+// The frame goes to the local AI once, in memory, and is never kept, as in the door search below.
+async function askRoomEmpty(map) {
+  const { imageBase64 } = grabFrame(page.video, page.video.videoWidth);
+  const answer = await fetch('/api/room/empty', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ imageBase64 }), signal: AbortSignal.timeout(LOCAL_AI_WAIT_MS) })
+    .then(async (response) => (response.status === 503 ? 'missing' : !response.ok ? 'silent' : (await response.json()).empty ? 'empty' : 'someone'))
+    .catch(() => 'silent');
+  if (wizard.map !== map) return;
+  map.check = answerRoomCheck(map.check, answer, performance.now());
+  render();
 }
 
 // The frame goes to the local AI once, in memory, and is never kept. Leaving the page does not stop the search, so a
@@ -349,7 +382,7 @@ async function findDoors(map) {
   map.abort = new AbortController();
   // Not through api(): a request kept alive past the page is capped at 64 KB, far below one frame.
   try {
-    const signal = AbortSignal.any([map.abort.signal, AbortSignal.timeout(DOORS_WAIT_MS)]);
+    const signal = AbortSignal.any([map.abort.signal, AbortSignal.timeout(LOCAL_AI_WAIT_MS)]);
     const response = await fetch('/api/room/doors', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(frame), signal });
     const data = await response.json();
     if (response.status === 503) map.problem = 'missing';
@@ -584,6 +617,7 @@ function act(button) {
     model: () => {
       page.modelLoad = loadModel(page);
     },
+    download: downloadYolo,
     remap: restartMap,
     'by-hand': () => {
       wizard.done.add(2);
@@ -634,6 +668,19 @@ function shapesOf(room, look) {
   return shapes;
 }
 
+// Which model finds people: YOLO11 once downloaded, which takes far fewer chairs and blankets for someone, else the built-in one.
+function trackerRow(p) {
+  const name = 'Person detection';
+  if (p.download === 'running') return row('tracker', 'busy', name, 'Downloading YOLO11 · about 12 MB');
+  if (p.model === 'failed') return row('tracker', 'fail', name, "Didn't load", { side: { buttons: [button('model', 'Load again', 'retry')] } });
+  if (p.model !== 'ready') return p.cam === 'live' ? row('tracker', 'busy', name, 'Loading…') : row('tracker', 'todo', name, 'Waits for the camera');
+  if (p.perception.engine === 'yolo11-webgpu') return row('tracker', 'ok', name, 'YOLO11');
+  if (p.perception.engine === 'yolo11-wasm') return row('tracker', 'warn', name, 'YOLO11 · slow without the GPU');
+  const failed = p.download === 'failed';
+  // The button names what it gets, so the line stays short enough to sit beside it.
+  return row('tracker', failed ? 'warn' : 'ok', name, failed ? 'Download failed' : 'Built-in · more mistakes', { side: { buttons: [button('download', 'YOLO11', 'down')] } });
+}
+
 function checkView(p) {
   const problem = p.cam === 'failed' ? (PROBLEMS[p.problem] ?? STOPPED) : null;
   const live = p.cam === 'live';
@@ -647,6 +694,7 @@ function checkView(p) {
       row('camera', problem ? 'fail' : live ? 'ok' : 'busy', 'Camera', problem ? problem[1] : live ? wizard.cameraName : p.cam === 'paused' ? 'Paused while this window is hidden' : 'Looking for it…'),
       row('picture', !live ? 'todo' : p.fps ? 'ok' : 'busy', 'Picture', !live ? 'Waits for the camera' : p.fps ? `${p.video.videoWidth}×${p.video.videoHeight} · ${p.fps} fps` : 'Checking the picture…'),
       row('light', !measured ? 'todo' : lit ? 'ok' : 'warn', 'Light', !measured ? 'Waits for the camera' : lit ? 'Enough to see you' : 'Too dark · turn a light on', { meter: measured ? p.light : null }),
+      trackerRow(p),
     ],
     acts: problem ? [button('retry', 'Try again', 'retry', 'primary')] : [next(!ready)],
     why: problem ? problem[2] : measured && !lit ? 'The room is too dark to see a person. The reading updates live, so turn a lamp on and watch it pass.' : 'Looking for the camera, then checking the picture is clear and bright enough. Nothing is saved.',
@@ -656,11 +704,22 @@ function checkView(p) {
 
 function mapView(p) {
   const map = wizard.map;
-  const { phase } = map;
+  const { phase, check } = map;
   const waiting = phase === 'count';
   const looking = phase === 'empty' || phase === 'bed';
   const taken = !waiting && !looking;
   const elapsed = map.doorsMs ?? (map.doorsFrom ? Date.now() - map.doorsFrom : 0);
+  // Shown while the question is out and someone not standing is still seen, through the pose model's short gaps.
+  const checking = looking && check.askedAt !== null && check.since !== null;
+  const checkMs = checking ? performance.now() - check.askedAt : 0;
+  const emptyLine =
+    waiting ? ['todo', 'After the countdown']
+    : taken ? ['ok', 'Picture taken · you can come back']
+    : checking ? ['busy', 'Checking with the local AI · about 20 s']
+    : map.seen ? ['warn', 'Still see you · step out']
+    : check.outcome === 'empty' ? ['ok', 'Nobody here · furniture fooled the camera']
+    : phase === 'bed' ? ['ok', 'Nobody in view']
+    : ['busy', 'Checking nobody is in view'];
   // A bed not seen after the camera moved leaves the old outline untrusted until it is confirmed by hand.
   const stale = map.bedResult === 'earlier' && wizard.room.moved;
   const bedLine = stale ? 'Not seen · confirm the old outline in step 4' : { found: 'Found · built-in detector', kept: 'Found · your outline is kept', earlier: 'Not seen · the earlier outline is kept', none: 'Not found · draw it in step 4' }[map.bedResult];
@@ -675,7 +734,7 @@ function mapView(p) {
     calm: phase === 'done',
     sub: phase === 'done' ? 'You can come back now.' : phase === 'failed' ? 'Try again, or add them by hand.' : "Leave the room or stand behind the camera. I'll map the empty room.",
     rows: [
-      row('empty', waiting ? 'todo' : taken ? 'ok' : map.seen ? 'warn' : phase === 'bed' ? 'ok' : 'busy', 'Room empty', waiting ? 'After the countdown' : taken ? 'Picture taken · you can come back' : map.seen ? 'Still see you · step out' : phase === 'bed' ? 'Nobody in view' : 'Checking nobody is in view'),
+      row('empty', emptyLine[0], 'Room empty', emptyLine[1]),
       row('bed', map.bedResult ? (map.bedResult === 'none' || stale ? 'warn' : 'ok') : phase === 'bed' ? 'busy' : 'todo', 'Finding the bed', bedLine ?? (phase === 'bed' ? 'Looking…' : 'Built-in detector, instant')),
       doorRow,
     ],
@@ -685,14 +744,19 @@ function mapView(p) {
       : map.problem === 'missing' ? [button('by-hand', 'Add doors by hand', 'plus', 'primary'), button('remap', 'Try again', 'retry')]
       : [button('remap', 'Try again', 'retry', 'primary'), button('by-hand', 'Add doors by hand', 'plus')],
     why: waiting ? 'Get out of the picture. When the count reaches 0 the camera checks the room is empty.'
+      : checking ? 'The camera may be taking a chair or a blanket for you, so the local AI on this laptop is checking the picture. It is never kept.'
       : map.seen ? 'You are in view, so the room is not mapped yet. Step out and it carries on by itself.'
       : looking ? 'The built-in detector outlines the bed. It takes a moment.'
       : phase === 'doors' ? 'The local AI on this laptop is looking for doors in the empty room. It usually takes about 30 s. Only the shapes are kept, never a picture.'
       : phase === 'failed' ? DOOR_PROBLEMS[map.problem][1]
       : `Done: ${wizard.room.bed ? '1 bed' : 'no bed'} and ${plural(map.found, 'door')}. Next, tell me which door is the washroom.`,
+    status: looking && map.seen && check.outcome === 'missing' ? { kind: '', text: 'Fooled by furniture? Move it, or step 2 waits' } : null,
     count: waiting ? Math.max(1, COUNTDOWN_S - Math.floor((Date.now() - map.countFrom) / 1000)) : null,
-    banner: looking && map.seen,
-    bar: phase === 'doors' || doorsFound ? { label: 'Doors', p: doorsFound ? 1 : Math.min(DOORS_BAR_MAX, elapsed / DOORS_USUAL_MS), value: clock(elapsed) } : null,
+    banner: looking && map.seen && !checking,
+    bar:
+      checking ? { label: 'Checking', p: Math.min(AI_BAR_MAX, checkMs / EMPTY_CHECK_USUAL_MS), value: clock(checkMs) }
+      : phase === 'doors' || doorsFound ? { label: 'Doors', p: doorsFound ? 1 : Math.min(AI_BAR_MAX, elapsed / DOORS_USUAL_MS), value: clock(elapsed) }
+      : null,
     // Only what this run found is drawn, as it is found.
     shapes: shapesOf(wizard.room, (area) => (area === 'bed' ? { look: 'bed', tag: 'Bed', tagIcon: 'bed', shown: Boolean(map.bedResult) } : { look: 'door', tag: `Door ${doorNumber(wizard.room, area)}`, tagIcon: 'door', shown: doorsFound })).filter((s) => s.shown),
     skeleton: true,
@@ -1115,10 +1179,10 @@ function render() {
   renderFoot(p, v);
 }
 
-// Redraws only what time alone changes: the count, the door search's clock and a toast running out.
+// Redraws only what time alone changes: the count, the local AI's clocks and a toast running out.
 function tick() {
   const map = wizard.map;
-  const counting = wizard.step === 2 && (map?.phase === 'count' || map?.phase === 'doors');
+  const counting = wizard.step === 2 && (map?.phase === 'count' || map?.phase === 'doors' || Number.isFinite(map?.check.askedAt));
   if (wizard.step === 2 && map?.phase === 'count' && Date.now() - map.countFrom >= COUNTDOWN_S * 1000) map.phase = 'empty';
   const expired = page.toast && Date.now() - page.toast.at > TOAST_MS;
   if (expired) page.toast = null;
@@ -1136,7 +1200,7 @@ export function mount(container, ctx) {
     Object.entries({ back: '.cs-back', inst: '.cs-inst', sub: '.cs-sub', rows: '.cs-rows', acts: '.cs-acts', pic: '.cs-pic', frame: '.cs-frame', shapes: '.cs-shapes', bones: '.cs-bones', joints: '.cs-joints', marks: '.cs-marks', plate: '.cs-plate', count: '.cs-count', banner: '.cs-banner', msg: '.cs-msg', toast: '.cs-toast', text: '.cs-text', status: '.cs-status', bar: '.cs-bar', hints: '.cs-hints' }).map(([k, sel]) => [k, root.querySelector(sel)]),
   );
   el.steps = [...root.querySelectorAll('.cs-step')];
-  const p = { ctx, root, el, video: root.querySelector('video'), cam: 'idle', model: 'loading', light: 0, lightAt: -Infinity, fps: 0, frames: 0, framesSince: 0, pose: null, presence: startPresence(false), liveBed: null, hover: null, drag: null, naming: null, note: null, toast: null, cameraMatch: '' };
+  const p = { ctx, root, el, video: root.querySelector('video'), cam: 'idle', model: 'loading', download: null, light: 0, lightAt: -Infinity, fps: 0, frames: 0, framesSince: 0, pose: null, presence: startPresence(false), liveBed: null, hover: null, drag: null, naming: null, note: null, toast: null, cameraMatch: '' };
   page = p;
   resetTask();
 
