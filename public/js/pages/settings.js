@@ -1,13 +1,13 @@
 // Settings: the alarm, tonight and your name beside the week, checks, thoughts and devices, and a footer that saves, or
 // stops a ringing alarm.
-import { api, icon } from '../app-window.js';
+import { api, hint, icon } from '../app-window.js';
 import { lastStates, summarize } from '../check-rows.js';
 import { hhmm, humanDate, parseTime } from '../clock.js';
 import { isActive } from '../logic/active.js';
 import { pickCamera } from '../logic/camera.js';
-import { dateKey, nextAlarm } from '../logic/next-alarm.js';
+import { dateKey, nextAlarm, reminderFor } from '../logic/next-alarm.js';
 import { restoreDraft } from '../settings-draft.js';
-import { alarmLine, describeChanges, runWhen, tonight } from '../wording.js';
+import { alarmLine, describeChanges, EXTRAS, runWhen, tonight } from '../wording.js';
 
 const DAYS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const BY_WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -19,8 +19,13 @@ const REFRESH_MS = 5000;
 const PLAY_MS = 3000;
 const SAVE_FILL_MS = 700;
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
-
-const hint = (text, place = '') => `<span class="hint" tabindex="0">${icon('q')}<span class="vh">${text}</span><span class="tip ${place}" aria-hidden="true">${text}</span></span>`;
+const EXTRA_HINTS = {
+  plan: 'One line you write the night before. It shows when you first stand, then it is cleared.',
+  bedtime: 'The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down.',
+  quieter: 'While you stand, the song steps down from 40% to 15% as you finish tasks. Lying down still raises it.',
+  squats: 'Adds 10 squats to the morning tasks, counted by the camera.',
+  selfie: 'After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it.',
+};
 
 const TEMPLATE = `<form class="settings" novalidate>
   <h1 class="vh" tabindex="-1">Settings</h1>
@@ -69,9 +74,13 @@ const TEMPLATE = `<form class="settings" novalidate>
           <i class="base"></i>
           <span class="slp" data-el="sleep"></span>
           <span class="skipnote" data-el="skipnote"></span>
-          <span class="stop s1"><i></i><b>Reminder</b><input class="fld t" data-el="reminder" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Reminder time"></span>
+          <span class="stop s1" data-el="reminder-stop"><i></i><b>Reminder</b><input class="fld t" data-el="reminder" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Reminder time"><span class="lg v" data-el="bedtime" hidden></span></span>
           <span class="stop s2 ring" data-el="ring"><i></i><b>Ring</b><span class="lg v" data-el="ring-t"></span></span>
           <span class="stop s3" data-el="recheck"><i></i><b>Re-check</b><span class="lg v" data-el="recheck-t"></span></span>
+        </div>
+        <div data-el="plan-row" hidden>
+          <label class="small plan-l" for="settings-plan" data-el="plan-word">Tomorrow's plan</label>
+          <input class="fld plan" id="settings-plan" data-el="plan" maxlength="120" autocomplete="off" placeholder="When the music drops, I will…">
         </div>
       </section>
       <section class="sec">
@@ -122,6 +131,10 @@ const TEMPLATE = `<form class="settings" novalidate>
             <div class="acts"><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button><a class="lnk" href="#/music">Manage${icon('arrow')}</a></div>
           </div>
         </div>
+      </section>
+      <section class="sec">
+        <h2 class="st">Morning extras</h2>
+        <div class="xtr">${Object.entries(EXTRAS).map(([key, label]) => `<div class="xr"><label><input type="checkbox" class="tgl" role="switch" data-extra="${key}">${label}</label>${hint(EXTRA_HINTS[key], 'up end')}</div>`).join('')}</div>
       </section>
     </div>
   </div>
@@ -194,8 +207,9 @@ export function mount(root, ctx) {
 
   const timeField = (day) => root.querySelector(`[data-time="${day}"]`);
   const dayOn = (day) => root.querySelector(`[data-on="${day}"]`);
+  const extraOn = (key) => root.querySelector(`[data-extra="${key}"]`);
   const mode = () => form.elements.mode.value;
-  const editableTimes = () => [...all('.wd .fld.t').filter((f) => !f.disabled), ...(mode() === 'time' ? [el('other')] : []), el('reminder')];
+  const editableTimes = () => [...all('.wd .fld.t'), ...(mode() === 'time' ? [el('other')] : []), el('reminder')].filter((f) => !f.disabled);
   const invalid = () => editableTimes().some((field) => parseTime(field.value) === null);
   const timeOf = (field) => parseTime(field.value);
 
@@ -204,7 +218,8 @@ export function mount(root, ctx) {
     const weekdays = {};
     for (const day of Object.keys(DAYS)) weekdays[day] = dayOn(day).checked ? timeOf(timeField(day)) ?? baseline.weekdays[day] ?? DEFAULT_TIME : null;
     const override = mode() === 'usual' ? null : { date: overrideDate, time: mode() === 'skip' ? null : timeOf(el('other')) ?? DEFAULT_TIME };
-    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim() };
+    const extras = Object.fromEntries(Object.keys(EXTRAS).map((key) => [key, extraOn(key).checked]));
+    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim() };
   }
 
   // The controls show `shown`: the saved settings, or unsaved changes kept from before a page change.
@@ -226,8 +241,11 @@ export function mount(root, ctx) {
     el('other').value = override?.time ?? DEFAULT_TIME;
     el('reminder').value = shown.reminderTime;
     el('name').value = shown.name;
+    el('plan').value = shown.plan;
+    for (const key of Object.keys(EXTRAS)) extraOn(key).checked = shown.extras[key];
     picked = { cameraMatch: shown.cameraMatch, lampPort: shown.lampPort };
     el('word').textContent = word === 'today' ? 'Today' : 'Tomorrow';
+    el('plan-word').textContent = word === 'today' ? "Today's plan" : "Tomorrow's plan";
     for (const field of all('.fld.t')) field.removeAttribute('aria-invalid');
     render();
   }
@@ -248,15 +266,25 @@ export function mount(root, ctx) {
       line.append(rest.map((part) => ` · ${part}`).join(''));
       if (rises()) line.animate([{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2, .8, .2, 1)' });
     }
-    const night = tonight(next, draft.reminderTime, now);
+    // With bedtime from wake time on, the reminder follows the ring: it is shown rather than edited, and goes with the ring.
+    const bedtime = draft.extras.bedtime;
+    const reminder = reminderFor(draft, next);
+    const night = tonight(next, reminder, now);
+    el('reminder').hidden = bedtime;
+    el('reminder').disabled = bedtime;
+    el('bedtime').hidden = !bedtime;
+    el('reminder-stop').classList.toggle('gone', bedtime && !night);
     for (const name of ['ring', 'recheck', 'sleep']) el(name).classList.toggle('gone', !night);
     if (night) {
+      if (bedtime) swapText(el('bedtime'), reminder, 10);
       swapText(el('ring-t'), night.ring, 10);
       swapText(el('recheck-t'), night.recheck, 10);
       el('sleep').textContent = `${night.sleep} sleep`;
     }
     el('skipnote').textContent = `No ring ${word}`;
     el('skipnote').classList.toggle('on', !night);
+    // The plan is written here only while Plan when you stand is on.
+    el('plan-row').hidden = !draft.extras.plan;
   }
 
   function renderWeek(draft) {

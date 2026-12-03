@@ -26,6 +26,7 @@ const RIGHT_HIP = 24;
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 const JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 27, 28];
 const NOSE = 0;
+const SELFIE_REFERENCE = '/api/selfies/reference.jpg';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = (id) => document.getElementById(id);
@@ -66,7 +67,8 @@ const STATUS = `<div class="si song">${icon('vol')}<span class="sn">Song</span><
 const skeleton = '<path class="bones"/><path class="head"/><path class="joints-edge"/><path class="joints"/><path class="knees"/>';
 
 function cameraMarkup(clipId) {
-  return `<div class="cam-in"><video muted playsinline></video><svg class="over" aria-hidden="true">
+  return `<div class="cam-in"><video muted playsinline></video><img class="sghost" alt="">
+    <svg class="rings" aria-hidden="true"><circle/><circle/><circle/></svg><svg class="over" aria-hidden="true">
     <defs><clipPath id="${clipId}"><rect class="fill-clip" x="0" y="0" width="0" height="0"/></clipPath></defs>
     <g class="sk">${skeleton}</g><g class="fill" clip-path="url(#${clipId})">${skeleton}</g>
     <svg class="fig ghost" viewBox="0 0 120 140">${FIGURE}</svg></svg></div>
@@ -74,7 +76,7 @@ function cameraMarkup(clipId) {
     <span class="kneetag">${icon('down')}Knees out of frame</span>
     <span class="plate empty">Out of frame · waiting</span>
     <span class="plate starting">Starting camera<span class="bar"><i></i></span></span>
-    <div class="camoff"><div>${icon('camoff')}<b>Camera off</b><span>Nothing was saved</span></div></div>`;
+    <div class="camoff"><div>${icon('camoff')}<b>Camera off</b><span></span></div></div>`;
 }
 
 const segment = (a, b) => `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
@@ -102,10 +104,33 @@ function createCamera(el, clipId) {
   const ghost = q('.ghost');
   const tag = q('.ptag');
   const clip = q('.fill-clip');
+  const selfieGhost = q('.sghost');
+  const rings = q('.rings');
   let follow = null;
   let sensor = null;
   let ghostPose = null;
   let tagKey = '';
+  let markKey = '';
+
+  // The reference photo sits faint under the live picture, mirrored with it, and a ring as wide as the tolerance
+  // marks where each of the nose and shoulders goes: on the mirrored picture a frame-space x lands at w − x·h.
+  function drawSelfie(selfie) {
+    const mark = selfie?.mark;
+    selfieGhost.classList.toggle('on', Boolean(mark));
+    rings.classList.toggle('on', Boolean(mark));
+    rings.classList.toggle('held', Boolean(selfie?.holding));
+    const key = JSON.stringify(mark ?? null);
+    if (!mark || key === markKey) return;
+    markKey = key;
+    if (!selfieGhost.getAttribute('src')) selfieGhost.src = SELFIE_REFERENCE;
+    [mark.nose, mark.leftShoulder, mark.rightShoulder].forEach((p, i) => {
+      const ring = rings.children[i];
+      ring.setAttribute('cx', (sensor.w - p.x * sensor.h).toFixed(1));
+      ring.setAttribute('cy', (p.y * sensor.h).toFixed(1));
+      ring.setAttribute('r', (selfie.reach * sensor.h).toFixed(1));
+    });
+  }
+
   return {
     video,
     async attach(stream) {
@@ -114,9 +139,13 @@ function createCamera(el, clipId) {
       sensor = { w: video.videoWidth, h: video.videoHeight };
       video.style.width = `${sensor.w}px`;
       video.style.height = `${sensor.h}px`;
-      over.setAttribute('viewBox', `0 0 ${sensor.w} ${sensor.h}`);
-      over.setAttribute('width', sensor.w);
-      over.setAttribute('height', sensor.h);
+      selfieGhost.style.width = `${sensor.w}px`;
+      selfieGhost.style.height = `${sensor.h}px`;
+      for (const svg of [over, rings]) {
+        svg.setAttribute('viewBox', `0 0 ${sensor.w} ${sensor.h}`);
+        svg.setAttribute('width', sensor.w);
+        svg.setAttribute('height', sensor.h);
+      }
     },
     // Returns the framed box centre on screen, or null when there is no one to frame.
     render(cam, view, chest, nowMs) {
@@ -124,7 +153,9 @@ function createCamera(el, clipId) {
       q('.starting').classList.toggle('on', cam.starting);
       q('.empty').classList.toggle('on', cam.empty);
       q('.kneetag').classList.toggle('on', cam.kneesOut);
+      setText(q('.camoff span'), cam.offNote);
       if (!sensor) return null;
+      drawSelfie(cam.selfie);
       const points = cam.on ? cam.points : null;
       const box = points && (chest ? chestBox(points, sensor) : bodyBox(points, sensor));
       follow = followCrop(follow, { view, sensor, box, nowMs, snap: reducedMotion.matches });
@@ -246,16 +277,21 @@ export function createView() {
   const fullLayer = $('full');
   stage.insertAdjacentHTML('beforeend', '<div class="label rtag" hidden><span>Rehearsal</span></div>');
   const rehearsalTag = stage.lastElementChild;
+  // The selfie's one control, on the camera it is about; Esc does the same.
+  $('cam').insertAdjacentHTML('afterend', '<button class="skip" type="button" hidden>Skip today<kbd>Esc</kbd></button>');
+  const skip = $('cam').nextElementSibling;
   let rowsKey = '';
   let targetPose = null;
   let quoteKey = '';
   let phraseKey = '';
+  let planKey = '';
 
   function renderStatus(m) {
     for (const song of document.querySelectorAll('.song')) {
+      const silent = { off: 'Off', muted: 'Muted' }[m.song.mode];
       setClass(song, `si song ${m.song.mode}`);
-      setHref(song.querySelector('use'), m.song.mode === 'off' ? '#i-voloff' : '#i-vol');
-      setText(song.querySelector('b'), m.song.mode === 'off' ? 'Off' : `${Math.round(m.song.level * 100)}%`);
+      setHref(song.querySelector('use'), silent ? '#i-voloff' : '#i-vol');
+      setText(song.querySelector('b'), silent ?? `${Math.round(m.song.level * 100)}%`);
     }
     for (const lamp of document.querySelectorAll('.lamp')) lamp.hidden = !m.lamp;
     for (const cam of document.querySelectorAll('.camera')) {
@@ -263,7 +299,7 @@ export function createView() {
       setClass(cam, `si camera ${off ? 'off' : 'on'}`);
       setHref(cam.querySelector('use'), off ? '#i-camoff' : '#i-cam');
       setText(cam.querySelector('.cv'), { starting: 'Starting', on: 'On', off: 'Off' }[m.camera]);
-      setText(cam.querySelector('small'), off ? '· nothing was saved' : '· nothing saved');
+      setText(cam.querySelector('small'), m.cameraNote);
     }
     const vb = $('vb');
     setClass(vb, `track-bar vb ${m.song.mode}`);
@@ -325,6 +361,20 @@ export function createView() {
     else if (centre !== null) fullLayer.classList.toggle('flip', centre < STAGE_W / 2);
   }
 
+  // After the pass their plan takes the camera cell, with the thought under it.
+  function renderPlan(plan) {
+    $('donep').classList.toggle('on', Boolean(plan));
+    const key = JSON.stringify(plan);
+    if (!plan || key === planKey) return;
+    planKey = key;
+    $('dpt').textContent = plan.text;
+    $('dpt').className = `dpt ${quoteSize(plan.text)}`;
+    $('dq').hidden = !plan.thought;
+    $('dqt').textContent = plan.thought?.text ?? '';
+    $('dqa').textContent = plan.thought?.author ?? '';
+    $('dqw').textContent = plan.thought?.source ?? '';
+  }
+
   function renderTyping(typing) {
     const panel = $('typing');
     setText($('cam-label').lastElementChild, typing ? 'Type this' : 'You · live');
@@ -344,8 +394,29 @@ export function createView() {
     $('entry').classList.toggle('wrong', typing.wrong);
   }
 
+  function renderControls(mute, pilot) {
+    const muteBox = $('mute');
+    muteBox.hidden = !mute;
+    if (mute) {
+      setHref(muteBox.querySelector('use'), mute.on ? '#i-vol' : '#i-voloff');
+      setText(muteBox.querySelector('span'), mute.on ? 'Unmute' : 'Mute');
+      setText($('mute-note'), mute.note);
+    }
+    $('pilot').hidden = !pilot;
+    const box = $('pbox');
+    if (!pilot?.open) return void (box.hidden = true);
+    if (box.hidden) {
+      box.hidden = false;
+      $('pentry').focus();
+    }
+    setText($('pphrase'), pilot.phrase);
+  }
+
   return {
     entry: $('entry'),
+    muteButton: $('mute-btn'),
+    pilot: $('pilot'),
+    pilotEntry: $('pentry'),
     video: split.video,
     attach(stream) {
       return Promise.all([split.attach(stream), full.attach(stream)]);
@@ -354,6 +425,7 @@ export function createView() {
       renderStatus(m);
       renderFull(m, nowMs);
       rehearsalTag.hidden = !m.rehearsal;
+      skip.hidden = !m.skip;
       const cmd = $('cmd');
       setText(cmd, m.command[0], 60);
       setClass(cmd, `lg cmd ${m.command[1]}`);
@@ -368,6 +440,7 @@ export function createView() {
       setClass($('phase'), `lg ph ${m.phase[1]}`);
       timeline(m.timeline, Date.now());
       renderTyping(m.typing);
+      renderControls(m.mute, m.pilot);
       split.render(m.cam, VIEWS.split, false, nowMs);
     },
   };

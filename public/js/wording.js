@@ -6,6 +6,7 @@ const MIN_MS = 60_000;
 const DAY_MS = 24 * 60 * MIN_MS;
 const RECHECK_MS = 30 * MIN_MS;
 const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+export const EXTRAS = { plan: 'Plan when you stand', bedtime: 'Bedtime from wake time', quieter: 'Quieter with each task', squats: 'Squats task', selfie: 'Morning selfie' };
 
 // Rounded up, so a countdown never says less time than is left.
 export function duration(ms) {
@@ -51,6 +52,10 @@ export function describeChanges(saved, draft, word) {
   if (saved.cameraMatch !== draft.cameraMatch) changes.push('camera');
   if (saved.lampPort !== draft.lampPort) changes.push(draft.lampPort ? `lamp ${draft.lampPort}` : 'no lamp');
   if (saved.name !== draft.name) changes.push('your name');
+  if (saved.plan !== draft.plan) changes.push("tomorrow's plan");
+  for (const [key, label] of Object.entries(EXTRAS)) {
+    if (saved.extras[key] !== draft.extras[key]) changes.push(`${label} ${draft.extras[key] ? 'on' : 'off'}`);
+  }
   return changes;
 }
 

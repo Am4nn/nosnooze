@@ -18,6 +18,8 @@ const POSES = {
   walk: { uaL: -22, uaR: 22, faL: -8, faR: 10, thL: 24, thR: -20, shL: -4, shR: 14 },
   makeBed: { uaL: 112, uaR: 120, thL: 6, thR: -4, shL: -10, tor: -68, root: 'translate(16px, 0px) rotate(0deg) scale(1)' },
   lie: { uaL: 4, uaR: -4, thL: 3, thR: -3, root: 'translate(0px, 42px) rotate(-90deg) scale(.85)' },
+  // Knees out and shins upright, so the hips sink by what the thighs lose in height; the hands meet in front.
+  squat: { uaL: 45, uaR: -45, faL: -135, faR: 135, thL: 55, thR: -55, shL: -55, shR: 55, root: 'translate(0px, 11px) rotate(0deg) scale(1)' },
 };
 
 const limb = (bone, d, inner = '') => `<g class="bn" data-b="${bone}"><path d="${d}"/>${inner}</g>`;

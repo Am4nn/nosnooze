@@ -1,6 +1,6 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,11 +13,16 @@ const { defaultSettings, nextAlarm } = await import('../server/schedule.js');
 const MIN = 60_000;
 let session;
 let started;
+let passes;
 const alarm = {
   current: () => session,
   start: async (kind, details) => {
     started.push({ kind, ...details });
     session = { kind, phase: 'ringing', ...details };
+    return session;
+  },
+  pass: async (details) => {
+    passes.push(details);
     return session;
   },
 };
@@ -32,6 +37,7 @@ const armIn = (ms) => {
 beforeEach(() => {
   session = null;
   started = [];
+  passes = [];
   rmSync(join(dataDir, 'armed.json'), { force: true });
 });
 
@@ -112,7 +118,7 @@ test('POST /api/alarm/rehearse takes only a 10, 30 or 60 s countdown, and refuse
 });
 
 test('a rehearsal and its re-check leave the skip notes, the trips and the room map as they were', async () => {
-  const room = { bed: null, bedDetected: null, doors: null, washroom: null, moved: true, source: 'auto' };
+  const room = { bed: null, bedDetected: null, doors: null, washroom: null, moved: true, source: 'auto', checkedAt: null };
   for (const rehearsal of [{ kind: 'rehearsal', phase: 'ringing' }, { kind: 'recheck', phase: 'ringing', rehearsal: true }]) {
     session = rehearsal;
     assert.equal((await call('POST /api/routine/skipped', { step: 'drink' })).status, 409);
@@ -124,4 +130,37 @@ test('a rehearsal and its re-check leave the skip notes, the trips and the room 
   assert.equal((await call('POST /api/routine/skipped', { step: 'drink' })).status, 200);
   assert.equal((await call('POST /api/room/trips', { exit: null, back: null })).status, 200);
   assert.equal((await call('PUT /api/room', room)).status, 200);
+});
+
+test('POST /api/alarm/pass takes when they first stood and how long each task took, and refuses anything else', async () => {
+  session = { kind: 'morning', phase: 'ringing', startedAt: '2026-12-03T06:30:00.000Z' };
+  const body = { startedAt: session.startedAt, upAt: '2026-12-03T06:32:10.000Z', tasks: [{ type: 'drink', ms: 3100 }] };
+  const bad = [{ upAt: 'soon' }, { upAt: '2026-12-03' }, { upAt: undefined }, { tasks: undefined }, { tasks: [{ type: 'drink' }] }, { tasks: [{ type: 5, ms: 1 }] },
+    { tasks: [{ type: 'drink', ms: -1 }] }, { tasks: [null] }, { tasks: Array(13).fill({ type: 'drink', ms: 1 }) }];
+  for (const change of bad) assert.equal((await call('POST /api/alarm/pass', { ...body, ...change })).status, 400, JSON.stringify(change));
+  assert.deepEqual(passes, []);
+  assert.equal((await call('POST /api/alarm/pass', { ...body, upAt: null, tasks: [] })).status, 200);
+  assert.equal((await call('POST /api/alarm/pass', { ...body, tasks: [{ type: 'drink', ms: 3100, extra: 'kept out' }] })).status, 200);
+  assert.deepEqual(passes, [{ upAt: null, tasks: [] }, { upAt: body.upAt, tasks: body.tasks }]);
+});
+
+test('GET /api/mornings lists the recorded mornings, newest first', async () => {
+  rmSync(join(dataDir, 'mornings.jsonl'), { force: true });
+  assert.deepEqual(await call('GET /api/mornings'), { status: 200, json: { mornings: [] } });
+  writeFileSync(join(dataDir, 'mornings.jsonl'), '{"date":"2026-12-02"}\n{"date":"2026-12-03"}\n');
+  assert.deepEqual((await call('GET /api/mornings')).json, { mornings: [{ date: '2026-12-03' }, { date: '2026-12-02' }] });
+});
+
+test('GET /api/plan gives the plan only while Plan when you stand is on and one is written', async () => {
+  const save = (on, plan) => store.write('settings', { ...defaultSettings(), extras: { ...defaultSettings().extras, plan: on }, plan });
+  save(false, 'Kettle on, then stretch');
+  assert.deepEqual(await call('GET /api/plan'), { status: 200, json: { plan: null } });
+  save(true, '');
+  assert.deepEqual((await call('GET /api/plan')).json, { plan: null });
+  save(true, 'Kettle on, then stretch');
+  assert.deepEqual((await call('GET /api/plan')).json, { plan: 'Kettle on, then stretch' });
+  const { extras, plan, ...older } = defaultSettings();
+  store.write('settings', older);
+  assert.deepEqual((await call('GET /api/plan')).json, { plan: null });
+  rmSync(join(dataDir, 'settings.json'));
 });

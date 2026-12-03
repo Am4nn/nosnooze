@@ -1,5 +1,6 @@
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
 import { log } from './log.js';
+import { recordMorning } from './mornings.js';
 import { dueRecheck, reduce, startSession } from './session.js';
 
 export const STOP_PHRASE = 'i am awake and i choose to stop this alarm';
@@ -72,8 +73,10 @@ export class AlarmController {
     if (!hidden) this.#pageDueAt = this.#clock.now().getTime() + HEARTBEAT_TIMEOUT;
   }
 
-  async pass() {
-    return this.#apply({ type: 'pass' });
+  // The page's pass says how the morning went: when they first stood and how long each task took.
+  async pass(details) {
+    const morning = this.#session?.phase === 'ringing' && this.#session.kind !== 'recheck' && !isRehearsal(this.#session);
+    return this.#apply({ ...details, type: 'pass', plan: morning ? this.#takePlan() : '' });
   }
 
   async stop(phrase) {
@@ -91,7 +94,8 @@ export class AlarmController {
   async tick() {
     const now = this.#clock.now();
     if (!this.#session) return;
-    if (dueRecheck(this.#session, now)) return void (await this.start('recheck', isRehearsal(this.#session) ? { rehearsal: true } : undefined));
+    // The re-check takes the morning's place, so it carries the morning along for its record.
+    if (dueRecheck(this.#session, now)) return void (await this.start('recheck', isRehearsal(this.#session) ? { rehearsal: true } : { morning: this.#session }));
     this.#apply({ type: 'tick' });
     if (this.#session.phase !== 'ringing') return;
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.
@@ -116,7 +120,10 @@ export class AlarmController {
       this.#system.keepDisplayOn(false);
       this.#attempt('volume', () => this.#volume.restore());
     }
-    if (isActive(before) && !isActive(after)) this.#system.keepAwake(false);
+    if (isActive(before) && !isActive(after)) {
+      this.#system.keepAwake(false);
+      this.#attempt('record', () => recordMorning(after));
+    }
     this.#onChange(before, after);
     return after;
   }
@@ -149,6 +156,16 @@ export class AlarmController {
       log.warn('session', 'step failed', { step: name, error: error.message });
       return false;
     }
+  }
+
+  // A plan is for one morning: the pass uses it up, and the morning keeps it for its record. Only while Plan when you
+  // stand is on was it shown, so only then is it used.
+  #takePlan() {
+    const settings = this.#store.readSafely('settings', null);
+    if (!settings?.extras?.plan || !settings.plan) return '';
+    this.#store.write('settings', { ...settings, plan: '' });
+    log.info('session', 'plan used');
+    return settings.plan;
   }
 
   #ringingMorning() {

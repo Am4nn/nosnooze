@@ -9,11 +9,13 @@ import { createServer } from './http.js';
 import { awaitsAlarm, shouldExit } from './lifetime.js';
 import { log, logsWritten, prepareLogs } from './log.js';
 import { modelFile, POSE_MODEL } from './models.js';
+import { readMornings } from './mornings.js';
 import { listSongs, queue, readMusic, recordPlayed, saveMusic, skip, songsDir, update, view } from './music.js';
 import { createOllama, needsOllama, OllamaUnavailable } from './ollama.js';
 import { addOwn, readOwn, removeOwn } from './own-thoughts.js';
 import { addTrip, readRoom, saveRoom } from './room.js';
 import { defaultSettings, nextAlarm, validateSettings } from './schedule.js';
+import { selfieRoutes } from './selfies.js';
 import { endNotice } from './session.js';
 import { parsePowerLog, sleepTestResult } from './sleep-test.js';
 import * as store from './store.js';
@@ -33,7 +35,7 @@ const APP_ROUTES = ['settings', 'test', 'camera', 'thoughts'];
 // Long enough for the response to leave before the process does.
 const EXIT_DELAY_MS = 200;
 const MAX_SKIPPED_STEPS = 40;
-const SKIPPABLE_STEPS = ['drink', 'makeBed', 'washroom'];
+const SKIPPABLE_STEPS = ['drink', 'makeBed', 'washroom', 'squats'];
 const REHEARSAL_COUNTDOWNS_SEC = [10, 30, 60];
 // A rehearsal is practice, so what the mornings note and learn about the room stays as it was.
 const KEPT_AS_IT_WAS = { status: 409, json: { error: 'A rehearsal keeps no records' } };
@@ -55,6 +57,8 @@ const MAX_PAGE_EVENT = 40;
 const MAX_PAGE_FIELDS = 12;
 const PAGE_LINES_PER_WINDOW = 240;
 const PAGE_LOG_WINDOW_MS = 60_000;
+// More than any routine has, even one with every extra task.
+const MAX_PASSED_TASKS = 12;
 
 const isFlat = (fields) => fields !== null && typeof fields === 'object' && !Array.isArray(fields) && Object.keys(fields).length <= MAX_PAGE_FIELDS
   && Object.values(fields).every((value) => value === null || ['string', 'number', 'boolean'].includes(typeof value));
@@ -64,6 +68,9 @@ function pageLine(body) {
   const valid = PAGE_LOG_LEVELS.includes(level) && PAGE_LOG_AREAS.includes(area) && typeof event === 'string' && event.length > 0 && event.length <= MAX_PAGE_EVENT && isFlat(fields);
   return valid ? { level, area, event, fields } : null;
 }
+
+const isIsoTime = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
+const isTaskList = (tasks) => Array.isArray(tasks) && tasks.length <= MAX_PASSED_TASKS && tasks.every((task) => typeof task?.type === 'string' && Number.isFinite(task.ms) && task.ms >= 0);
 
 // Each page's lines are counted from its first one in a window.
 function pageLineCounter() {
@@ -169,6 +176,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
     }],
     // Shown wherever it is asked for: the phrase is there to take effort, not to be a secret.
     ['GET /api/stop-phrase', async () => ({ status: 200, json: { phrase: STOP_PHRASE } })],
+    ...selfieRoutes({ loadSettings, alarm }),
     ['GET /api/song', async () => {
       const file = randomSong();
       return file ? { status: 200, file } : { status: 404, json: { error: 'no songs' } };
@@ -429,7 +437,15 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
     // The page names the session it ran, so a page left over from a rehearsal cannot pass the morning that replaced it.
     ['POST /api/alarm/pass', async (req, body) => {
       if (typeof body?.startedAt !== 'string' || body.startedAt !== alarm.current()?.startedAt) return { status: 409, json: { error: 'That alarm is over.' } };
-      return { status: 200, json: await alarm.pass() };
+      const { upAt, tasks } = body;
+      if (!(upAt === null || isIsoTime(upAt)) || !isTaskList(tasks)) return { status: 400, json: { error: `upAt must be a time or null, and tasks at most ${MAX_PASSED_TASKS} {type, ms}` } };
+      return { status: 200, json: await alarm.pass({ upAt, tasks: tasks.map(({ type, ms }) => ({ type, ms })) }) };
+    }],
+    ['GET /api/mornings', async () => ({ status: 200, json: { mornings: readMornings() } })],
+    // Shown when they first stand, only while Plan when you stand is on.
+    ['GET /api/plan', async () => {
+      const { extras, plan } = loadSettings();
+      return { status: 200, json: { plan: extras.plan && plan ? plan : null } };
     }],
     ['POST /api/alarm/rehearse/end', async (req, body) => {
       try {
@@ -501,6 +517,8 @@ if (import.meta.main) {
       const onChange = (before, after) => {
         const notice = endNotice(before, after);
         if (notice) appWindow.sessionEnded(before.startedAt, notice);
+        // A morning that used its plan up leaves tonight's reminder to ask for the next one.
+        if (before.phase === 'ringing' && after.plan) arming.refreshReminder().catch((error) => log.error('arming', 'reminder refresh failed', { error: error.message }));
         // What the alarm played is drawn into the next pass once it is over, so the next alarm finds it ready. A songs
         // folder that can't be read must not stand in the way of the alarm ending.
         if (!isActive(before) || isActive(after)) return;

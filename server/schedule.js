@@ -4,6 +4,8 @@ const WEEK_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_NAME_LENGTH = 40;
+export const MAX_PLAN_LENGTH = 120;
+const EXTRAS = ['plan', 'bedtime', 'quieter', 'squats', 'selfie'];
 // The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
 export const WAKE_LEAD_MS = 2 * 60_000;
 
@@ -16,6 +18,9 @@ export function defaultSettings() {
     visionModel: 'qwen2.5vl:3b',
     lampPort: null,
     name: '',
+    // Each morning extra is opt-in, so none turns on by itself.
+    extras: Object.fromEntries(EXTRAS.map((key) => [key, false])),
+    plan: '',
   };
 }
 
@@ -50,6 +55,13 @@ function problem(input) {
   if (typeof input.visionModel !== 'string') return 'visionModel must be a string';
   if (input.lampPort !== null && typeof input.lampPort !== 'string') return 'lampPort must be a string or null';
   if (typeof input.name !== 'string' || input.name.length > MAX_NAME_LENGTH) return `name must be text of at most ${MAX_NAME_LENGTH} characters`;
+
+  const { extras } = input;
+  if (extras === null || typeof extras !== 'object') return 'extras must be an object';
+  const extraKeys = Object.keys(extras);
+  if (extraKeys.length !== EXTRAS.length || extraKeys.some((k) => !EXTRAS.includes(k))) return `extras must be ${EXTRAS.join(', ')}`;
+  if (!EXTRAS.every((k) => typeof extras[k] === 'boolean')) return 'extras must be true or false';
+  if (typeof input.plan !== 'string' || input.plan.length > MAX_PLAN_LENGTH) return `plan must be text of at most ${MAX_PLAN_LENGTH} characters`;
   return null;
 }
 

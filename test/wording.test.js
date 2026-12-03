@@ -8,7 +8,8 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes);
 const WEEK = { mon: '06:30', tue: '06:30', wed: '06:30', thu: '06:30', fri: '06:30', sat: '08:00', sun: null };
-const SAVED = { weekdays: WEEK, override: null, reminderTime: '23:30', cameraMatch: 'C270', visionModel: 'qwen2.5vl:3b', lampPort: null, name: '' };
+const EXTRAS_OFF = { plan: false, bedtime: false, quieter: false, squats: false, selfie: false };
+const SAVED = { weekdays: WEEK, override: null, reminderTime: '23:30', cameraMatch: 'C270', visionModel: 'qwen2.5vl:3b', lampPort: null, name: '', extras: EXTRAS_OFF, plan: '' };
 
 test('durations are hours and minutes, or days and hours past a day', () => {
   assert.equal(duration(7 * HOUR + 12 * MIN), '7 h 12 min');
@@ -51,6 +52,9 @@ test('unsaved changes are named the way they were made', () => {
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, reminderTime: '22:45', cameraMatch: 'Logitech', lampPort: 'COM3', name: 'Sam' }, 'tomorrow'), ['reminder 22:45', 'camera', 'lamp COM3', 'your name']);
   assert.deepEqual(describeChanges({ ...SAVED, lampPort: 'COM3' }, SAVED, 'tomorrow'), ['no lamp']);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED }, 'tomorrow'), []);
+  assert.deepEqual(describeChanges(SAVED, { ...SAVED, extras: { ...EXTRAS_OFF, bedtime: true, selfie: true } }, 'tomorrow'), ['Bedtime from wake time on', 'Morning selfie on']);
+  assert.deepEqual(describeChanges({ ...SAVED, extras: { ...EXTRAS_OFF, quieter: true } }, SAVED, 'tomorrow'), ['Quieter with each task off']);
+  assert.deepEqual(describeChanges(SAVED, { ...SAVED, plan: 'Kettle on' }, 'tomorrow'), ["tomorrow's plan"]);
 });
 
 test('a run from today says only its time, an older one its date', () => {

@@ -1,7 +1,7 @@
 import { boxPolygon, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, outlineProblem } from '../public/js/logic/room.js';
 import * as store from './store.js';
 
-const ROOM_KEYS = ['bed', 'bedDetected', 'doors', 'washroom', 'moved', 'source'];
+const ROOM_KEYS = ['bed', 'bedDetected', 'doors', 'washroom', 'moved', 'source', 'checkedAt'];
 const MAX_TRIPS = 20;
 // Normalized boxes are sums of floats, so an edge can land a hair past 1.
 const EDGE_SLACK = 1e-6;
@@ -12,6 +12,7 @@ const hasKeys = (value, keys) => value !== null && typeof value === 'object' && 
 const isBox = (b) => hasKeys(b, ['x', 'y', 'w', 'h']) && [b.x, b.y, b.w, b.h].every(isUnit) && b.w > 0 && b.h > 0 && b.x + b.w <= 1 + EDGE_SLACK && b.y + b.h <= 1 + EDGE_SLACK;
 const isSpot = (p) => p === null || (hasKeys(p, ['x', 'y']) && isUnit(p.x) && isUnit(p.y));
 const isOutline = (points) => Array.isArray(points) && points.length <= MAX_POINTS && points.every((p) => hasKeys(p, ['x', 'y']) && isEdge(p.x) && isEdge(p.y)) && outlineProblem(points) === null;
+const isStamp = (t) => typeof t === 'string' && Number.isFinite(Date.parse(t)) && new Date(t).toISOString() === t;
 const isName = (name) => typeof name === 'string' && name.length > 0 && name.length <= MAX_DOOR_NAME && name === name.trim();
 const isDoor = (door) => hasKeys(door, ['points', 'name']) && isOutline(door.points) && isName(door.name);
 
@@ -40,18 +41,21 @@ function problem(input) {
   if (room.washroom !== null && !(Number.isInteger(room.washroom) && room.washroom >= 0 && room.washroom < (room.doors?.length ?? 0))) return 'washroom must point at a door';
   if (typeof room.moved !== 'boolean') return 'moved must be true or false';
   if (room.source !== 'auto' && room.source !== 'manual') return 'source must be auto or manual';
+  if (room.checkedAt !== null && !isStamp(room.checkedAt)) return 'checkedAt must be a time stamp or null';
   return null;
 }
 
 const washroomOutline = (room) => JSON.stringify(room.washroom === null ? null : room.doors[room.washroom].points);
 
 // Exits are measured against the washroom door, so a different door, or the same one moved, starts them over; a new name
-// for it does not.
+// for it does not. The in-room check was made against the bed and that door, so changing either clears it too.
 export function saveRoom(input, now) {
   const error = problem(input);
   if (error) return { error };
   const room = { ...Object.fromEntries(ROOM_KEYS.map((k) => [k, input[k]])), updatedAt: now.toISOString() };
-  if (washroomOutline(room) !== washroomOutline(readRoom())) store.write('room-stats', { trips: [] });
+  const before = readRoom();
+  if (washroomOutline(room) !== washroomOutline(before)) store.write('room-stats', { trips: [] });
+  if (washroomOutline(room) !== washroomOutline(before) || JSON.stringify(room.bed) !== JSON.stringify(before.bed)) room.checkedAt = null;
   store.write('room', room);
   return { room };
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextAlarm, validateSettings, defaultSettings } from '../server/schedule.js';
+import { MAX_PLAN_LENGTH, nextAlarm, validateSettings, defaultSettings } from '../server/schedule.js';
+import { bedtimeFor, reminderFor } from '../public/js/logic/next-alarm.js';
 
 const settingsWith = (changes) => ({ ...defaultSettings(), ...changes });
 const withWeekdays = (changes) => ({ weekdays: { ...defaultSettings().weekdays, ...changes } });
@@ -52,6 +53,12 @@ for (const [name, changes] of Object.entries({
   'non-string name': { name: 5 },
   'name over 40 characters': { name: 'x'.repeat(41) },
   'bad override date': { override: { date: '2026-13-01', time: null } },
+  'a switch that is not true or false': { extras: { ...defaultSettings().extras, selfie: 'yes' } },
+  'an unknown switch': { extras: { ...defaultSettings().extras, snooze: false } },
+  'a missing switch': { extras: { plan: false, bedtime: false, quieter: false, squats: false } },
+  'no switches at all': { extras: null },
+  'a plan over 120 characters': { plan: 'x'.repeat(MAX_PLAN_LENGTH + 1) },
+  'a plan that is not text': { plan: 5 },
 })) {
   test(`rejects ${name}`, () => {
     assert.equal(validateSettings(settingsWith(changes)).ok, false);
@@ -64,4 +71,28 @@ test('a name of up to 40 characters is accepted', () => {
 
 test('rejects non-objects', () => {
   assert.equal(validateSettings(null).ok, false);
+});
+
+test('every morning extra is off by default, and there is no plan', () => {
+  assert.deepEqual(defaultSettings().extras, { plan: false, bedtime: false, quieter: false, squats: false, selfie: false });
+  assert.equal(defaultSettings().plan, '');
+});
+
+test('a plan of up to 120 characters and any switch turned on are accepted', () => {
+  const extras = { plan: true, bedtime: true, quieter: false, squats: true, selfie: true };
+  assert.equal(validateSettings(settingsWith({ extras, plan: 'x'.repeat(MAX_PLAN_LENGTH) })).ok, true);
+});
+
+test('bedtime is 8 h of sleep and 15 min to wind down before the ring, across midnight too', () => {
+  assert.equal(bedtimeFor(new Date(2026, 11, 4, 7, 30)), '23:15');
+  assert.equal(bedtimeFor(new Date(2026, 11, 4, 9, 5)), '00:50');
+});
+
+test('the reminder is the set time, or the bedtime while bedtime from wake time is on, and none without an alarm', () => {
+  const ring = new Date(2026, 11, 4, 7, 30);
+  const bedtime = (on) => settingsWith({ extras: { ...defaultSettings().extras, bedtime: on } });
+  assert.equal(reminderFor(bedtime(false), ring), '23:30');
+  assert.equal(reminderFor(bedtime(true), ring), '23:15');
+  assert.equal(reminderFor(bedtime(true), null), null);
+  assert.equal(reminderFor(bedtime(false), null), null);
 });

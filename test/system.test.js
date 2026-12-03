@@ -213,6 +213,12 @@ test('syncTasks registers a one-shot reminder at the last reminder time before t
   assert.ok(!xml.includes('WakeToRun>true') && !xml.includes('{{'));
 });
 
+test("with Plan when you stand on and none written, the reminder also asks for tomorrow's plan", async () => {
+  const { system, ran } = setup();
+  await system.syncTasks(new Date(2026, 11, 3, 6, 30), '22:15', true);
+  assert.match(taskXml(remindCall(ran)), /<Arguments>notify "NoSnooze" "Alarm 06:30 — keep laptop on, lid open, plugged in\. Write tomorrow's plan in NoSnooze"<\/Arguments>/);
+});
+
 test('the reminder is on the same day as the alarm when its time is earlier, otherwise on the day before', async () => {
   const { system, ran } = setup();
   await system.syncTasks(new Date(2026, 11, 3, 23, 50), '23:30');

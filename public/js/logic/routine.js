@@ -2,6 +2,7 @@ import { PROMPTS } from './gestures.js';
 import { isDrinking } from './drink.js';
 import { LEFT_SHOULDER, RIGHT_SHOULDER, bodyCentre, distance, hipCentre, toFrameSpace } from './pose.js';
 import { DOOR_MARGIN, nearPolygon } from './room.js';
+import { countSquat, startSquats } from './squats.js';
 
 export const PROMPT_HOLD_MS = 1500;
 export const DRINK_MS = 3000;
@@ -15,6 +16,7 @@ export const WASHROOM_AWAY_MS = 180000;
 export const PRESENCE_DEBOUNCE_MS = 2000;
 const MORNING_STRETCHES = 3;
 const RECHECK_STRETCHES = 2;
+export const SQUAT_TARGET = 10;
 // A stalled camera loop must not let one late frame fill a hold.
 export const MAX_FRAME_GAP_MS = 1000;
 // The bed outline hugs the mattress, and lying on its edge puts their hips just outside it.
@@ -36,18 +38,19 @@ function shuffle(items, rng) {
   return out;
 }
 
-// Every kind but the re-check runs the whole morning routine.
-export function buildRoutine(kind, rng) {
+// Every kind but the re-check runs the whole morning routine, with squats among its tasks when they are switched on.
+export function buildRoutine(kind, rng, { squats } = {}) {
   const recheck = kind === 'recheck';
   const stretches = shuffle(PROMPTS.map((p) => p.id), rng)
     .slice(0, recheck ? RECHECK_STRETCHES : MORNING_STRETCHES)
     .map((id) => ({ type: 'prompt', id }));
   if (recheck) return stretches;
-  return shuffle([...stretches, { type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }], rng);
+  const tasks = [{ type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }, ...(squats ? [{ type: 'squats', target: SQUAT_TARGET }] : [])];
+  return shuffle([...stretches, ...tasks], rng);
 }
 
 // Everything a step tracks starts over with each new step.
-const freshStep = (nowMs) => ({ heldMs: 0, stepStartedMs: nowMs, awaySinceMs: null, awayFlipMs: null, awayMs: null, leftDesk: false, bedVisited: false, wantsBedCheck: false, baseline: null, seenMs: 0, drinkMissMs: 0 });
+const freshStep = (nowMs) => ({ heldMs: 0, stepStartedMs: nowMs, awaySinceMs: null, awayFlipMs: null, awayMs: null, leftDesk: false, bedVisited: false, wantsBedCheck: false, baseline: null, seenMs: 0, drinkMissMs: 0, squats: startSquats() });
 
 // lyingSinceMs carries over lying in bed that began before the routine did.
 export function startRoutine(steps, nowMs, lyingSinceMs = null) {
@@ -71,6 +74,9 @@ export function startRoutine(steps, nowMs, lyingSinceMs = null) {
     skipped: [],
   };
 }
+
+// Mid-squat they are not standing, yet doing what the step asks, so the song must not take it for staying down.
+export const squatting = (rs, state) => state === 'sitting' && Boolean(rs) && !rs.done && rs.steps[rs.index].type === 'squats';
 
 export const hipsInBed = (pose, bed) => nearPolygon(hipCentre(pose), bed, BED_MARGIN);
 
@@ -166,6 +172,11 @@ export function stepRoutine(rs, obs, nowMs, rng) {
     if (heldMs >= DRINK_MS) return advance(next, nowMs);
     const drinkMissMs = drinking ? 0 : next.drinkMissMs + (standing ? dt : 0);
     return drinkMissMs >= DRINK_MISS_MS ? giveUp(next, nowMs, rng) : { ...next, heldMs, drinkMissMs };
+  }
+
+  if (step.type === 'squats') {
+    const squats = countSquat(next.squats, person, aspect, nowMs);
+    return squats.count >= step.target ? advance(next, nowMs) : { ...next, squats };
   }
 
   // A trip counts when they left and came back by the washroom door; with no door known, the time away is enough.

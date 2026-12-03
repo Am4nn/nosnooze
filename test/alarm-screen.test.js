@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countdownLeft, screenModel } from '../public/js/alarm-screen.js';
+import { countdownLeft, screenModel, standLine } from '../public/js/alarm-screen.js';
 import { boxPolygon } from '../public/js/logic/room.js';
 import { startRoutine } from '../public/js/logic/routine.js';
+import { startSelfie } from '../public/js/logic/selfie.js';
 
 const RING = Date.parse('2026-12-03T06:30:00');
 const STEPS = [{ type: 'prompt', id: 'handsOnHips' }, { type: 'drink' }];
@@ -13,6 +14,7 @@ const state = (over = {}) => ({
   obs: { state: 'standing' },
   points: null,
   level: 0.4,
+  mute: { on: false },
   thought: null,
   steps: STEPS,
   rs: startRoutine(STEPS, 0),
@@ -254,4 +256,123 @@ test('lying outside the bed is not tagged as in bed', () => {
   const bed = boxPolygon({ x: 0.1, y: 0.4, w: 0.4, h: 0.3 });
   assert.equal(screenModel(state({ obs: { state: 'lying', person, bed }, points }), 0, RING).cam.tag[0], 'You');
   assert.equal(screenModel(state({ obs: { state: 'lying', person, bed: null }, points }), 0, RING).cam.tag[0], 'In bed');
+});
+
+test('the squats step shows the count out of ten, and the song does not read as rising mid-squat', () => {
+  const steps = [{ type: 'squats', target: 10 }];
+  const started = startRoutine(steps, 0);
+  const m = screenModel(state({ obs: { state: 'sitting' }, unsteadySince: 0, steps, rs: { ...started, squats: { ...started.squats, count: 4 } } }), 5000, RING);
+  assert.deepEqual(m.command, ['10 squats', '']);
+  assert.deepEqual([m.meter.kind, m.meter.value, m.meter.unit, m.meter.p], ['hold', '4', '/ 10', 0.4]);
+  assert.equal(m.song.mode, 'steady');
+  assert.equal(m.rows[0].name, 'Squats');
+});
+
+const MARK = { nose: { x: 0.5, y: 0.15 }, leftShoulder: { x: 0.55, y: 0.25 }, rightShoulder: { x: 0.45, y: 0.25 } };
+const PASSED_AT = RING + 16 * 60_000;
+const PASSED = { kind: 'morning', phase: 'passed', startedAt: new Date(RING).toISOString(), passedAt: new Date(PASSED_AT).toISOString(), recheckDueAt: new Date(PASSED_AT + 30 * 60_000).toISOString() };
+const atDone = (selfie, over = {}) => state({ stage: 'done', session: PASSED, camera: 'on', selfie, ...over });
+
+test('the first selfie asks them to set their spot and counts down to skipping it, with the camera said to be on for it', () => {
+  const m = screenModel(atDone(startSelfie(null, 1000)), 19_000, PASSED_AT);
+  assert.deepEqual(m.command, ['Set your selfie spot', '']);
+  assert.equal(m.sub, 'Stand anywhere, facing the camera.');
+  assert.deepEqual(m.phase, ['Selfie', 'yellow']);
+  assert.deepEqual([m.meter.kind, m.meter.label, m.meter.value], ['count', 'Skips in', '0:42']);
+  assert.equal(m.meter.p, 0.3);
+  assert.equal(m.skip, true);
+  assert.equal(m.cameraNote, '· for your selfie');
+  assert.deepEqual(m.cam.selfie, { mark: null, reach: null, holding: false });
+});
+
+test('a later selfie shows the reference with rings as wide as the tolerance, and the hold fills while they keep still', () => {
+  const selfie = { ...startSelfie(MARK, 0), hold: { sinceMs: 2000, mark: MARK } };
+  const m = screenModel(atDone(selfie), 2600, PASSED_AT);
+  assert.deepEqual(m.command, ['Find your spot', '']);
+  assert.equal(m.sub, 'Head and shoulders on the dots.');
+  assert.deepEqual([m.meter.kind, m.meter.label, m.meter.value], ['hold', 'Hold still', '0.4']);
+  assert.equal(m.cam.hold, 0.6);
+  assert.equal(m.cam.selfie.mark, MARK);
+  assert.ok(Math.abs(m.cam.selfie.reach - 0.015) < 1e-9);
+  assert.equal(m.cam.selfie.holding, true);
+  assert.equal(m.cam.ghost, null);
+});
+
+test('once the selfie is saved the Done screen says so, and so does the camera', () => {
+  const m = screenModel(atDone({ ...startSelfie(null, 0), result: 'capture', saved: true }, { camera: 'off' }), 5000, PASSED_AT + 60_000);
+  assert.deepEqual(m.command, ['Done', 'c']);
+  assert.equal(m.sub, 'Selfie saved.');
+  assert.deepEqual(m.phase, ['Waiting', 'amber']);
+  assert.equal(m.meter.label, 'Re-check in');
+  assert.equal(m.skip, false);
+  assert.equal(m.cameraNote, '· selfie saved');
+  assert.equal(m.cam.offNote, 'Only the selfie was saved');
+  assert.equal(m.cam.selfie, null);
+  const failed = screenModel(atDone({ ...startSelfie(null, 0), result: 'capture', saved: false }, { camera: 'off' }), 5000, PASSED_AT);
+  assert.equal(failed.sub, "The selfie didn't save.");
+  assert.equal(failed.cam.offNote, 'Nothing was saved');
+});
+
+test('a skipped selfie leaves the Done screen and the camera notes as they always were', () => {
+  for (const result of ['skipped', 'timeout']) {
+    const m = screenModel(atDone({ ...startSelfie(MARK, 0), result }, { camera: 'off' }), 60_000, PASSED_AT);
+    assert.deepEqual([m.command, m.sub], [['Done', 'c'], "You're up."]);
+    assert.equal(m.cameraNote, '· nothing was saved');
+    assert.equal(m.cam.offNote, 'Nothing was saved');
+  }
+  assert.equal(screenModel(state(), 0, RING).cameraNote, '· nothing saved');
+  assert.equal(screenModel(state(), 0, RING).skip, false);
+});
+
+const THOUGHT = { text: 'Look within.', author: 'Marcus Aurelius', work: 'Meditations', locator: 'Book 7, 59', translator: 'George Long' };
+const QUOTED = { text: 'Look within.', author: 'Marcus Aurelius', source: 'Meditations, Book 7, 59 · tr. George Long' };
+
+test('when they first stand, their plan shows in place of the thought, and the thought shows when there is none', () => {
+  const stand = (over) => screenModel(state({ stage: 'thought', thought: THOUGHT, ...over }), 7000, RING).thought;
+  assert.deepEqual(stand({ plan: 'Kettle on, then stretch' }), { text: 'Kettle on, then stretch', author: 'Your plan', source: '', progress: 0.5, secondsLeft: 7 });
+  assert.equal(stand({ plan: 'Kettle on, then stretch', thought: null }).text, 'Kettle on, then stretch');
+  assert.deepEqual(stand({ plan: null }), { ...QUOTED, progress: 0.5, secondsLeft: 7 });
+  assert.equal(standLine(state({ plan: null, thought: null })), null);
+});
+
+test('after the pass the plan shows large with the thought under it; with no plan the done screen is as it was', () => {
+  const passedAt = RING + 16 * 60_000;
+  const session = { kind: 'morning', phase: 'passed', startedAt: new Date(RING).toISOString(), passedAt: new Date(passedAt).toISOString(), recheckDueAt: new Date(passedAt + 30 * 60_000).toISOString() };
+  const done = (over) => screenModel(state({ stage: 'done', camera: 'off', session, thought: THOUGHT, ...over }), 0, passedAt + 60_000);
+  assert.deepEqual(done({ plan: 'Kettle on, then stretch' }).plan, { text: 'Kettle on, then stretch', thought: QUOTED });
+  assert.deepEqual(done({ plan: 'Kettle on, then stretch', thought: null }).plan, { text: 'Kettle on, then stretch', thought: null });
+  assert.deepEqual(done({ plan: 'Kettle on, then stretch' }).command, ['Done', 'c']);
+  assert.equal(done({ plan: null }).plan, null);
+  assert.equal(screenModel(state({ plan: 'Kettle on, then stretch' }), 0, RING).plan, null);
+});
+
+test('on the routine they can mute: the song reads muted at 0, no volume meter, and a line says what brings it back', () => {
+  const muted = screenModel(state({ obs: { state: 'sitting' }, level: 0.7, mute: { on: true, idleSinceMs: 0 } }), 0, RING);
+  assert.deepEqual(muted.song, { level: 0, mode: 'muted' });
+  assert.equal(muted.meter.kind, 'hold');
+  assert.deepEqual(muted.mute, { on: true, note: 'Muted · back if you lie down or stop for 3 min' });
+  assert.deepEqual(screenModel(state(), 0, RING).mute, { on: false, note: '' });
+  assert.equal(screenModel(state({ mute: { on: false, back: 'lying' } }), 0, RING).mute.note, 'Back on · you lay down');
+  assert.equal(screenModel(state({ mute: { on: false, back: 'stuck' } }), 0, RING).mute.note, 'Back on · you stopped for 3 min');
+  const steady = screenModel(state({ steps: [{ type: 'makeBed' }], rs: startRoutine([{ type: 'makeBed' }], 0), mute: { on: true, idleSinceMs: 0 } }), 0, RING);
+  assert.equal(steady.meter.kind, 'none');
+  assert.equal(screenModel(state({ darkSince: 0, mute: { on: true, idleSinceMs: 0 } }), 6000, RING).meter.label, 'Muted');
+});
+
+test('there is no mute before the routine, after it, while typing, or while they are back in bed', () => {
+  for (const stage of ['ring', 'up', 'thought', 'typing', 'done']) assert.equal(screenModel(state({ stage, phrase: 'amber' }), 0, RING).mute, false);
+  assert.equal(screenModel(state({ restarted: true }), 0, RING).mute, false);
+});
+
+test('the pilot exit shows while a real alarm or re-check rings, until 7 December, and never in a rehearsal', () => {
+  const until = Date.parse('2026-12-07T00:00:00');
+  assert.deepEqual(screenModel(state({ stage: 'ring', pilotOpen: false, stopPhrase: '' }), 0, RING).pilot, { open: false, phrase: '' });
+  assert.ok(screenModel(state({ stage: 'typing', phrase: 'amber' }), 0, RING).pilot);
+  const recheck = { kind: 'recheck', phase: 'ringing', startedAt: new Date(RING).toISOString() };
+  assert.ok(screenModel(state({ session: recheck }), 0, until - 1).pilot);
+  assert.equal(screenModel(state(), 0, until).pilot, false);
+  assert.equal(screenModel(state({ session: REHEARSAL }), 0, RING).pilot, false);
+  assert.equal(screenModel(state({ stage: 'done' }), 0, RING).pilot, false);
+  const stopped = { kind: 'morning', phase: 'stopped', startedAt: new Date(RING).toISOString() };
+  assert.equal(screenModel(state({ stage: 'ended', session: stopped }), 0, RING).pilot, false);
 });

@@ -120,6 +120,14 @@ test('settings saved before the name existed read back with an empty name', asyn
   assert.equal(JSON.parse((await request('GET', '/api/settings')).text).name, '');
 });
 
+test('settings saved before the morning extras existed read back with every switch off and no plan, and save back as they are', async () => {
+  const { extras, plan, ...older } = defaultSettings();
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ ...older, reminderTime: '22:40' }));
+  const loaded = JSON.parse((await request('GET', '/api/settings')).text);
+  assert.deepEqual(loaded, { ...defaultSettings(), reminderTime: '22:40' });
+  assert.equal((await putSettings(loaded)).status, 200);
+});
+
 test('invalid settings give 400 with the validation error', async () => {
   const res = await putSettings({ ...defaultSettings(), reminderTime: '24:00' });
   assert.equal(res.status, 400);
@@ -132,6 +140,10 @@ test('malformed JSON gives 400', async () => {
     body: '{nope',
   });
   assert.equal(res.status, 400);
+});
+
+test('a body over the 1 MB limit gives 413', async () => {
+  assert.equal((await putSettings({ ...defaultSettings(), name: 'x'.repeat(1_000_000) })).status, 413);
 });
 
 test('next alarm is an ISO time', async () => {
@@ -245,7 +257,7 @@ test('quit during a ringing alarm needs the stop phrase and stops the alarm firs
 
 test('quit with a re-check pending needs the stop phrase', async () => {
   await alarm.start('morning');
-  assert.equal((await post('/api/alarm/pass', { startedAt: alarm.current().startedAt })).status, 200);
+  assert.equal((await post('/api/alarm/pass', { startedAt: alarm.current().startedAt, upAt: null, tasks: [] })).status, 200);
   const before = lifetime.exits;
   assert.equal((await post('/api/quit', {})).status, 400);
   assert.equal((await post('/api/quit', { phrase: 'i am awake and i choose to stop this alarm' })).status, 200);
@@ -353,7 +365,7 @@ test('a pass names its session, so a page left over from another one cannot pass
     assert.equal((await post('/api/alarm/pass', body)).status, 409, JSON.stringify(body));
   }
   assert.equal(alarm.current().phase, 'ringing');
-  const passed = await post('/api/alarm/pass', { startedAt: alarm.current().startedAt });
+  const passed = await post('/api/alarm/pass', { startedAt: alarm.current().startedAt, upAt: null, tasks: [] });
   assert.equal(JSON.parse(passed.text).phase, 'passed');
   await alarm.stop(STOP_PHRASE);
 });

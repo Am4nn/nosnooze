@@ -17,6 +17,7 @@ const MIME = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
   '.mp3': 'audio/mpeg',
@@ -32,11 +33,11 @@ function send(res, status, json) {
   res.end(body);
 }
 
-async function sendFile(res, file) {
+async function sendFile(res, file, headers) {
   try {
     const info = await stat(file);
     if (!info.isFile()) return send(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': info.size });
+    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': info.size, ...headers });
     await pipeline(createReadStream(file), res);
   } catch {
     // Headers already sent means the body is cut short; dropping the connection is all that is left.
@@ -66,18 +67,23 @@ function refusal(req, mutating) {
   return null;
 }
 
-async function readJsonBody(req) {
+class BodyTooLarge extends Error {}
+
+// A body declared too large is refused before it is read; the server drops the rest of it once the answer is sent.
+async function readJsonBody(req, limit) {
+  if (Number(req.headers['content-length']) > limit) throw new BodyTooLarge();
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Error('body too large');
+    if (size > limit) throw new BodyTooLarge();
     chunks.push(chunk);
   }
   return size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
 }
 
-// A route registered with one ":id" segment takes any value in that place, which it gets as its third argument.
+// A route registered with one ":id" segment takes any value in that place, which it gets as its third argument. A route
+// that takes bigger bodies than most says so in its own maxBodyBytes.
 function findRoute(routes, method, pathname) {
   const exact = `${method} ${pathname}`;
   if (routes.has(exact)) return { key: exact, route: routes.get(exact) };
@@ -117,13 +123,13 @@ export function createServer({ routes }) {
       name = key;
       let body;
       try {
-        body = mutating ? await readJsonBody(req) : undefined;
-      } catch {
-        return send(res, 400, { error: 'invalid JSON body' });
+        body = mutating ? await readJsonBody(req, route.maxBodyBytes ?? MAX_BODY_BYTES) : undefined;
+      } catch (thrown) {
+        return thrown instanceof BodyTooLarge ? send(res, 413, { error: 'body too large' }) : send(res, 400, { error: 'invalid JSON body' });
       }
       const result = await route(req, body, id);
       error = result.json?.error;
-      return result.file ? await sendFile(res, result.file) : send(res, result.status, result.json);
+      return result.file ? await sendFile(res, result.file, result.headers) : send(res, result.status, result.json);
     } catch (thrown) {
       error = thrown;
       return send(res, 500, { error: 'server error' });

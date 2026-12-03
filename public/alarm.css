@@ -64,7 +64,7 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .song.rising > svg.i, .song.rising .sv { color: var(--amber); }
 .song.max > svg.i, .song.max .sv { color: var(--red); }
 .song.rising .sv .up, .song.max .sv .up { display: inline-block; }
-.si.off > svg.i, .si.off .sv { color: var(--dim); }
+.si.off > svg.i, .si.off .sv, .song.muted > svg.i, .song.muted .sv { color: var(--dim); }
 .camera.on > svg.i { color: var(--yellow); }
 .lamp[hidden] { display: none; }
 
@@ -113,6 +113,10 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .rc.again .nm { color: var(--chalk); }
 .rc.again .sw { color: var(--red); }
 .rc.again svg.fig { visibility: hidden; }
+/* The squats task adds a seventh row; the rows narrow so the list keeps its height and nothing above it moves. */
+.rlist:has(> :nth-child(7)) .rc { height: 37px; }
+.rlist:has(> :nth-child(7)) .rc .n { width: 34px; height: 34px; }
+.rlist:has(> :nth-child(7)) .rc svg.fig { height: 34px; }
 
 /* Pose figure rig: one jointed figure for the target box, the routine list and the ghost. */
 svg.fig path { fill: none; stroke: currentColor; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
@@ -147,6 +151,13 @@ svg.fig.cup .cup { opacity: 1; }
 .over .ghost.on { opacity: .26; }
 .over .ghost path { stroke-width: 15; }
 .over .ghost .hd { stroke-width: 25; }
+/* The selfie: the reference photo faint under the live picture, and a ring where each of the nose and shoulders goes. */
+.cam-in .sghost { position: absolute; left: 0; top: 0; transform: scaleX(-1); opacity: 0; transition: opacity .5s; }
+.cam-in .sghost.on { opacity: .3; }
+.rings { position: absolute; left: 0; top: 0; overflow: visible; opacity: 0; transition: opacity .3s; }
+.rings.on { opacity: 1; }
+.rings circle { fill: none; stroke: var(--chalk); stroke-width: 4; transition: stroke .3s; }
+.rings.held circle { stroke: var(--yellow); }
 
 .plate { position: absolute; left: 50%; top: 50%; padding: 12px 20px; background: var(--ground); font-size: var(--s-value); font-weight: 750; color: var(--chalk); white-space: nowrap; opacity: 0; transform: translate(-50%, -50%); transition: opacity .4s; }
 .plate.on { opacity: 1; }
@@ -182,6 +193,10 @@ svg.fig.cup .cup { opacity: 1; }
 .stamp { position: absolute; top: 250px; right: 28px; z-index: 2; display: grid; place-items: center; width: 104px; height: 104px; background: var(--yellow); color: var(--ink); opacity: 0; transform: scale(.55); transition: opacity .2s, transform .26s cubic-bezier(.2, .9, .3, 1.25); }
 .stamp.on { opacity: 1; transform: none; }
 .stamp svg.i { font-size: 68px; stroke-width: 3; }
+.skip { position: absolute; right: 28px; bottom: 28px; z-index: 2; display: inline-flex; align-items: center; gap: 18px; height: 72px; padding: 0 18px 0 26px; border: 0; border-radius: 4px; background: var(--ground); box-shadow: inset 0 0 0 2px var(--chalk-2); color: var(--chalk); font: 750 var(--s-value)/1 "Sofia Sans", sans-serif; cursor: pointer; }
+.skip[hidden] { display: none; }
+.skip:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--chalk-2), 0 0 0 2px var(--ground), 0 0 0 6px var(--yellow); }
+.skip kbd { padding: 7px 10px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--chalk-2); color: var(--chalk-2); font: 800 var(--s-small)/1 "Sofia Sans", sans-serif; }
 
 /* Typing fallback: the camera cell becomes the phrase to type. */
 .typing { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: center; gap: 48px; padding: 96px 60px 60px; background: var(--ground); }
@@ -192,6 +207,26 @@ svg.fig.cup .cup { opacity: 1; }
 .entry { width: 100%; height: 88px; padding: 0 24px; border: 0; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--rule); color: var(--chalk); font: 650 var(--s-sub)/1 "Sofia Sans", sans-serif; caret-color: var(--yellow); cursor: text; outline: none; transition: box-shadow .2s, color .2s; }
 .entry:focus-visible { box-shadow: inset 0 0 0 2px var(--rule), 0 0 0 2px var(--ground), 0 0 0 6px var(--yellow); }
 .entry.wrong { box-shadow: inset 0 0 0 3px var(--red); color: var(--red); }
+
+/* Stage controls: Mute on the routine, and the pilot's early exit. The pointer shows while there is one to reach. */
+.stage:has(.mute:not([hidden]), .pilot:not([hidden])) { cursor: default; }
+.sbtn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--ground); box-shadow: inset 0 0 0 2px #3A3934; color: var(--chalk); font: 750 var(--s-label)/1 "Sofia Sans", sans-serif; cursor: pointer; transition: box-shadow .15s; }
+.sbtn:hover { box-shadow: inset 0 0 0 2px var(--chalk-2); }
+.sbtn:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.sbtn svg.i { font-size: 28px; }
+.sbtn kbd { padding: 4px 7px; background: var(--chalk-2); color: var(--ink); font: 800 var(--s-small)/1 "Sofia Sans", sans-serif; }
+.mute { position: absolute; left: 160px; top: 24px; z-index: 2; display: flex; gap: 12px; }
+.mnote { display: flex; align-items: center; padding: 0 14px; background: var(--ground); font-size: var(--s-label); font-weight: 750; color: var(--chalk-2); white-space: nowrap; }
+.mnote:empty { display: none; }
+/* Small and low in contrast: there for a morning that has to end, not as a way out of every one. */
+.pilot { position: absolute; right: 28px; bottom: 176px; z-index: 4; height: 40px; padding: 0 14px; box-shadow: inset 0 0 0 2px var(--rule); color: var(--dim); font-size: var(--s-small); }
+.pbox { position: absolute; right: 28px; bottom: 228px; z-index: 4; display: grid; gap: 16px; width: 640px; padding: 24px; background: var(--ground); box-shadow: inset 0 0 0 2px #3A3934; }
+.pbox p { font-size: var(--s-label); color: var(--chalk-2); }
+.pbox b { font-size: var(--s-value); font-weight: 650; line-height: 1.25; }
+.pbox .entry { height: 64px; font-size: var(--s-value); }
+.mute[hidden], .pilot[hidden], .pbox[hidden] { display: none; }
+.stage.full-on .pilot { right: 64px; bottom: 44px; }
+.stage.full-on .pbox { right: 64px; bottom: 148px; }
 
 /* Morning timeline */
 .mrow { grid-column: 1 / -1; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 2px; background: var(--rule); }

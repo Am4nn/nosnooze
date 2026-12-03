@@ -6,8 +6,10 @@
 import { api, icon, pageContext, request } from './app-window.js';
 import { lastStates } from './check-rows.js';
 import { logErrors, pageLog } from './log.js';
+import { dateKey } from './logic/next-alarm.js';
+import { streaks } from './logic/stats.js';
 
-const PAGES = { settings: 'settings', music: 'music', test: 'test', camera: 'camera-setup', thoughts: 'thoughts' };
+const PAGES = { settings: 'settings', music: 'music', test: 'test', camera: 'camera-setup', thoughts: 'thoughts', stats: 'stats' };
 // A sub-page has no tab of its own, so the tab of the page it belongs to stays current.
 const TAB_OF = { music: 'settings' };
 const ORDER = Object.keys(PAGES);
@@ -146,6 +148,20 @@ async function showFixCount() {
   }
 }
 
+// The Stats tab carries the current streak, and nothing while there is none, so a broken streak never shows as a zero.
+async function showStreak() {
+  try {
+    const { ok, data } = await api('GET', '/api/mornings');
+    if (!ok) return;
+    const { current } = streaks(data.mornings, dateKey(new Date()));
+    $('streak').hidden = current < 1;
+    $('streak').querySelector('b').textContent = current;
+    placeTabLine(false);
+  } catch {
+    // Without the mornings there is simply no streak on the tab.
+  }
+}
+
 // An unknown address lands on Settings, the default page.
 function route() {
   if (!routeOf(location.hash)) history.replaceState(null, '', '#/settings');
@@ -155,10 +171,12 @@ function route() {
 logErrors(pageLog('app'));
 addEventListener('hashchange', route);
 addEventListener('focus', beat);
+addEventListener('focus', showStreak);
 route();
 beat();
 setInterval(beat, UI_BEAT_MS);
 showFixCount();
+showStreak();
 document.fonts.ready.then(() => placeTabLine(false));
 // The tabs grow with the window, so the underline follows them.
 addEventListener('resize', () => placeTabLine(false));

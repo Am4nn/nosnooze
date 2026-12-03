@@ -2,7 +2,9 @@
 import { darkness } from './camera-readings.js';
 import { humanDate } from './clock.js';
 import { isRehearsal } from './logic/active.js';
-import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
+import { muteOffered } from './logic/mute.js';
+import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, SQUAT_TARGET, squatting, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
+import { matchReach, SELFIE_HOLD_MS, SELFIE_TIMEOUT_MS } from './logic/selfie.js';
 import { FULL_VOLUME, QUIET_VOLUME, roomQuiet } from './logic/volume.js';
 
 const THOUGHT_PROGRESS_MS = 14_000;
@@ -22,10 +24,16 @@ const TASKS = {
   drink: { name: 'Water', pose: 'drink', command: 'Drink water', sub: 'Cup or bottle to your mouth.' },
   makeBed: { name: 'Bed', pose: 'makeBed', command: 'Make the bed', sub: 'Then come back to the desk.' },
   washroom: { name: 'Washroom', pose: 'walk', command: 'Go to the washroom', sub: 'Three minutes away, then back here.' },
+  squats: { name: 'Squats', pose: 'squat', command: `${SQUAT_TARGET} squats`, sub: 'Down and up, knees in view.' },
 };
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
 const QUIET_LINE = "Quiet while nobody's here";
+const MUTED_LINE = 'Muted · back if you lie down or stop for 3 min';
+const BACK_LINES = { lying: 'Back on · you lay down', stuck: 'Back on · you stopped for 3 min' };
+// An early way out with the stop phrase for the first days of real mornings, while the routine is still new; it is to
+// be removed once they are over.
+const PILOT_EXIT_UNTIL = new Date(2026, 11, 7).getTime();
 export const ENDED = ['done', 'ended'];
 // Every kind but the re-check runs the morning: the ring, the thought and the whole routine.
 const runsMorning = (session) => Boolean(session) && session.kind !== 'recheck';
@@ -45,16 +53,17 @@ const mmss = (ms) => {
 
 function songState(alarm, now) {
   if (ENDED.includes(alarm.stage) || alarm.stage === 'countdown') return { level: 0, mode: 'off' };
+  if (alarm.mute.on) return { level: 0, mode: 'muted' };
   if (roomQuiet(alarm.absence, now)) return { level: QUIET_VOLUME, mode: 'quiet' };
   if (alarm.level >= FULL_VOLUME) return { level: alarm.level, mode: 'max' };
-  const rising = alarm.stage !== 'thought' && alarm.obs?.state !== 'standing';
+  const rising = alarm.stage !== 'thought' && alarm.obs?.state !== 'standing' && !squatting(alarm.rs, alarm.obs?.state);
   return { level: alarm.level, mode: rising ? 'rising' : 'steady' };
 }
 
 function volumeMeter(alarm, song) {
   const max = song.mode === 'max';
   const rising = alarm.stage === 'typing' ? 'Louder until it matches' : 'Louder until you stand';
-  const label = song.mode === 'quiet' ? QUIET_LINE : max ? 'Full volume' : rising;
+  const label = { quiet: QUIET_LINE, muted: 'Muted' }[song.mode] ?? (max ? 'Full volume' : rising);
   return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label, red: max };
 }
 
@@ -100,7 +109,7 @@ function routineScreen(alarm, now, song) {
   const rs = alarm.rs;
   const step = rs.steps[rs.index];
   const info = describe(step);
-  const screen = { command: [info.command, ''], sub: info.sub, meter: song.mode === 'steady' ? NO_METER : volumeMeter(alarm, song), target: null };
+  const screen = { command: [info.command, ''], sub: info.sub, meter: ['steady', 'muted'].includes(song.mode) ? NO_METER : volumeMeter(alarm, song), target: null };
   if (isDark(alarm, now)) return { ...screen, command: ['Turn a light on', ''], sub: "I can't see you in the dark.", meter: volumeMeter(alarm, song) };
   if (alarm.restarted) return { ...screen, command: ['Get up', 'r'], sub: 'Full volume until you stand.', meter: volumeMeter(alarm, song) };
   if (now - alarm.countedAt < COUNTED_MS) {
@@ -114,6 +123,7 @@ function routineScreen(alarm, now, song) {
     return { ...screen, target: step.id, meter: holdMeter(rs.heldMs, PROMPT_HOLD_MS, label) };
   }
   if (step.type === 'drink') return { ...screen, target: 'drink', meter: holdMeter(rs.heldMs, DRINK_MS, 'Drinking') };
+  if (step.type === 'squats') return { ...screen, meter: { kind: 'hold', p: rs.squats.count / step.target, value: String(rs.squats.count), unit: `/ ${step.target}`, label: 'Squats' } };
   if (step.type === 'makeBed') {
     if (alarm.bed.pending) return { ...screen, command: ['Checking the bed', ''], sub: 'Stay at the desk.', meter: { kind: 'work', label: 'Looking at the bed' } };
     return alarm.bed.notMade ? { ...screen, command: ['Fix the bed', ''], sub: 'Walk over to it, then come back.' } : screen;
@@ -129,9 +139,28 @@ function routineScreen(alarm, now, song) {
   return screen;
 }
 
+// The selfie waits on the Done screen until it is taken or skipped.
+const selfieRunning = (alarm) => alarm.selfie?.result === null;
+
+// Saved is unknown until the photo has reached the server, and stays so when it was skipped.
+function doneSub(selfie) {
+  if (selfie?.saved === undefined) return "You're up.";
+  return selfie.saved ? 'Selfie saved.' : "The selfie didn't save.";
+}
+
+function selfieScreen({ selfie }, now) {
+  const first = { command: ['Set your selfie spot', ''], sub: 'Stand anywhere, facing the camera.' };
+  const later = { command: ['Find your spot', ''], sub: 'Head and shoulders on the dots.' };
+  const waited = now - selfie.startedAt;
+  const meter = selfie.hold
+    ? holdMeter(now - selfie.hold.sinceMs, SELFIE_HOLD_MS, 'Hold still')
+    : { kind: 'count', p: Math.min(1, waited / SELFIE_TIMEOUT_MS), value: mmss(SELFIE_TIMEOUT_MS - waited), label: 'Skips in' };
+  return { ...(selfie.mark ? later : first), meter, phase: ['Selfie', 'yellow'] };
+}
+
 // While the pass is still on its way the session reads ringing, but the screen already says done. A stop or give-up
 // after the pass is how the session ended, so it reads before the pass does.
-function endedScreen(alarm, wallMs) {
+function endedScreen(alarm, now, wallMs) {
   const session = alarm.session;
   const next = alarm.nextAt ? `Next alarm ${humanDate(new Date(alarm.nextAt))}.` : alarm.nextAt === null ? 'No alarm is set.' : '';
   const finished = { meter: NO_METER, phase: ['Finished', ''] };
@@ -141,7 +170,8 @@ function endedScreen(alarm, wallMs) {
   if (session?.phase === 'gaveUp') return { ...finished, command: ['Re-check over', 'c'], sub: 'It stops after 10 minutes.' };
   if (alarm.stage === 'done' || session?.phase === 'passed') {
     if (session.kind === 'recheck') return { ...finished, command: ['All done', 'c'], sub: next };
-    const waiting = { command: ['Done', 'c'], sub: "You're up.", meter: NO_METER, phase: ['Waiting', 'amber'] };
+    if (selfieRunning(alarm)) return selfieScreen(alarm, now);
+    const waiting = { command: ['Done', 'c'], sub: doneSub(alarm.selfie), meter: NO_METER, phase: ['Waiting', 'amber'] };
     if (!session.recheckDueAt) return waiting;
     const due = Date.parse(session.recheckDueAt);
     const from = Date.parse(session.passedAt);
@@ -186,7 +216,7 @@ function stageScreen(alarm, now, wallMs, song) {
     case 'typing':
       return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback] };
     default:
-      return { ...endedScreen(alarm, wallMs), target: null };
+      return { ...endedScreen(alarm, now, wallMs), target: null };
   }
 }
 
@@ -213,35 +243,48 @@ function sourceLine({ work, locator, translator }) {
   return [[work, locator].filter(Boolean).join(', '), translator && `tr. ${translator}`].filter(Boolean).join(' · ');
 }
 
+const quoted = (thought) => (thought ? { text: thought.text, author: thought.author ?? '', source: sourceLine(thought) } : null);
+
+// What shows when they first stand: the plan they wrote the night before, in place of the thought.
+export const standLine = (alarm) => (alarm.plan ? { text: alarm.plan, author: 'Your plan', source: '' } : quoted(alarm.thought));
+
 // `now` is the page's monotonic clock that the routine runs on; `wallMs` is the time of day.
 export function screenModel(alarm, now, wallMs) {
   const song = songState(alarm, now);
   const screen = stageScreen(alarm, now, wallMs, song);
   const elapsed = now - alarm.stageAt;
   const thinking = alarm.stage === 'thought';
+  const line = thinking ? standLine(alarm) : null;
   const live = alarm.camera !== 'off';
-  const holding = alarm.stage === 'routine' && screen.meter.kind === 'hold';
+  // Only the routine's steps and the selfie are held.
+  const holding = screen.meter.kind === 'hold';
+  const selfie = selfieRunning(alarm) ? alarm.selfie : null;
+  const saved = alarm.selfie?.saved === true;
   return {
     ...screen,
     full: runsMorning(alarm.session) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
     ring: ringLines(alarm, now, wallMs, song),
-    thought: thinking && alarm.thought && {
-      text: alarm.thought.text,
-      author: alarm.thought.author ?? '',
-      source: sourceLine(alarm.thought),
+    thought: line && {
+      ...line,
       progress: Math.min(1, elapsed / THOUGHT_PROGRESS_MS),
       secondsLeft: Math.max(0, Math.ceil((THOUGHT_PROGRESS_MS - elapsed) / 1000)),
     },
+    // Once they are done, the plan is shown large, and the thought it took the place of moves under it.
+    plan: alarm.stage === 'done' && alarm.plan ? { text: alarm.plan, thought: quoted(alarm.thought) } : null,
     clock: hhmm(wallMs),
     rehearsal: isRehearsal(alarm.session),
     song,
     lamp: alarm.lamp,
     camera: alarm.camera,
+    cameraNote: live ? (selfie ? '· for your selfie' : '· nothing saved') : saved ? '· selfie saved' : '· nothing was saved',
+    skip: Boolean(selfie),
     band: alarm.stage === 'routine' && now - alarm.restartAt < BAND_MS,
     stamp: alarm.stage === 'routine' && now - alarm.countedAt < STAMP_MS,
     rows: rows(alarm),
     timeline: timeline(alarm),
     typing: alarm.stage === 'typing' && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
+    mute: muteOffered(alarm) && { on: alarm.mute.on, note: alarm.mute.on ? MUTED_LINE : BACK_LINES[alarm.mute.back] ?? '' },
+    pilot: alarm.session?.phase === 'ringing' && !isRehearsal(alarm.session) && !ENDED.includes(alarm.stage) && wallMs < PILOT_EXIT_UNTIL && { open: alarm.pilotOpen, phrase: alarm.stopPhrase },
     cam: {
       on: live,
       starting: alarm.camera === 'starting',
@@ -251,6 +294,8 @@ export function screenModel(alarm, now, wallMs) {
       ghost: holding && screen.target !== 'drink' ? screen.target : null,
       kneesOut: live && kneesOut(alarm),
       empty: alarm.camera === 'on' && alarm.obs?.state === 'away' && settled(alarm, now) && !isDark(alarm, now),
+      offNote: saved ? 'Only the selfie was saved' : 'Nothing was saved',
+      selfie: selfie && { mark: selfie.mark, reach: selfie.mark && matchReach(selfie.mark), holding: Boolean(selfie.hold) },
     },
   };
 }

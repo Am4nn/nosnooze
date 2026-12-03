@@ -1,14 +1,16 @@
-import { countdownLeft, ENDED, ringTime, screenModel } from './alarm-screen.js';
+import { countdownLeft, ENDED, ringTime, screenModel, standLine } from './alarm-screen.js';
 import { createView } from './alarm-view.js';
 import { findCamera, frameLight, grabFrame, openCamera, stopStream } from './camera-access.js';
 import { darkness, darkSince } from './camera-readings.js';
 import { framePoints } from './framing.js';
 import { isActive, isRehearsal } from './logic/active.js';
+import { muteOffered, muteStep, toggleMute } from './logic/mute.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
 import { seePeople, startPresence } from './logic/presence.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
-import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
-import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
+import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
+import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
+import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, standingVolume, START_VOLUME, trackAbsence } from './logic/volume.js';
 import { logErrors, pageLog } from './log.js';
 import { playSongs } from './songs.js';
 
@@ -39,6 +41,7 @@ const VOLUME_LOG_MS = 10_000;
 const VOLUME_LOG_JUMP = 0.1;
 // A presence reading can flip on every frame; a line a second at most leaves room in the page's log limit for the rest.
 const PRESENCE_LOG_MS = 1000;
+const SELFIE_QUALITY = 0.85;
 
 const log = pageLog('alarm');
 logErrors(log);
@@ -62,14 +65,20 @@ const alarm = {
   unsteadySince: null,
   lyingSince: null,
   level: START_VOLUME,
+  mute: { on: false },
   absence: { since: null, flipAt: null },
   thought: undefined,
   thoughtUsed: false,
+  // The plan written the night before, if any: it shows in place of the thought, then on the Done screen.
+  plan: null,
   steps: [],
   rs: null,
   restarted: false,
   restartAt: -Infinity,
   restartTimes: [],
+  // How the morning went, sent with the pass for its record: when they first stood, and each task of the run that finished.
+  upAt: null,
+  tasks: [],
   countedAt: -Infinity,
   counted: null,
   bed: { pending: false, lastAt: -Infinity, answer: undefined, notMade: false },
@@ -91,8 +100,14 @@ const alarm = {
   phrase: null,
   typed: '',
   fallback: null,
+  pilotOpen: false,
+  stopPhrase: '',
   lamp: false,
   name: '',
+  quieter: false,
+  selfieOn: false,
+  // The Done screen's selfie once it has started: selfieStep's state, and then whether the photo was saved.
+  selfie: null,
   sound: null,
   // Unknown until the server answers; null means it has no next alarm.
   nextAt: undefined,
@@ -204,8 +219,12 @@ async function startCamera(match) {
 
 // `details` says what led to it, for the log.
 function fallback(reason, details) {
+  if (alarm.selfie?.result === null) return void endSelfie(reason);
   if (!CAMERA_STAGES.includes(alarm.stage)) return;
   log.warn('fallback', { reason, ...details });
+  // Mute rests on the camera seeing them; without it the songs come back.
+  if (alarm.mute.on) log.info('unmute', { reason: 'fallback' });
+  alarm.mute = { on: false };
   stopCamera();
   alarm.fallback = reason;
   alarm.phrase = makePhrase(Math.random);
@@ -272,13 +291,16 @@ function stepOnce(now) {
     alarm.restartAt = now;
     alarm.level = FULL_VOLUME;
     alarm.restartTimes = [...alarm.restartTimes, Date.now()];
+    alarm.tasks = [];
     log.info('restart', { step: stepName(before.steps[before.index]) });
   } else if (rs.index > before.index) {
     alarm.countedAt = now;
     alarm.counted = { done: before.steps[before.index], next: rs.steps[rs.index] };
     alarm.bed.notMade = false;
+    alarm.tasks = [...alarm.tasks, { type: before.steps[before.index].type, ms: Math.round(now - before.stepStartedMs) }];
     log.info('step pass', { step: stepName(before.steps[before.index]) });
   }
+  if (rs.squats.count > before.squats.count) log.info('squat', { count: rs.squats.count });
   // A pass, a restart and a step swapped for a stretch all put a new step in front of them.
   if (!rs.done && rs.steps[rs.index] !== before.steps[before.index]) log.info('step start', { step: stepName(rs.steps[rs.index]) });
   // Where they really leave and come back, kept as numbers, shows whether the mapped washroom door is right.
@@ -290,6 +312,9 @@ function stepOnce(now) {
   if (alarm.obs.state === 'standing') alarm.restarted = false;
   alarm.rs = rs;
   if (rs.done) return void finish();
+  const mute = muteStep(alarm.mute, before, rs, now);
+  if (mute.on !== alarm.mute.on) log.info('unmute', { reason: mute.back });
+  alarm.mute = mute;
   if (rs.wantsBedCheck && !alarm.bed.pending && now - alarm.bed.lastAt >= BED_RETRY_MS) checkBed();
 }
 
@@ -312,26 +337,107 @@ async function checkBed() {
   }
 }
 
+// A real morning with the switch on ends in a selfie, so its camera stays on through the pass.
+const wantsSelfie = (session) => alarm.selfieOn && !isRehearsal(session) && session?.kind !== 'recheck';
+
+// Taken only once the server has the pass, so a selfie is always of a morning that is done. A camera that fell back to
+// typing has nothing to take it with, and a list that can't be read skips it rather than set a new spot over the old one.
+async function beginSelfie() {
+  const list = alarm.camera === 'off' ? null : await quietly(call('GET', '/api/selfies'));
+  if (alarm.selfie) return;
+  alarm.selfie = startSelfie(list?.mark ?? null, performance.now());
+  if (alarm.camera === 'off') endSelfie('no camera');
+  else if (!list) endSelfie('no list');
+  else log.info('selfie start', { first: !list.mark });
+}
+
+// However the selfie ends, the camera goes off with it.
+function endSelfie(why) {
+  if (alarm.selfie?.result === null) {
+    alarm.selfie = { ...alarm.selfie, result: why };
+    log.info('selfie skipped', { why, date: dateKey(new Date(alarm.session.startedAt)) });
+  }
+  stopCamera();
+}
+
+// The frame just observed is the one drawn, at the camera's own size, and the camera is off before it is sent.
+async function takeSelfie() {
+  const video = view.video;
+  const canvas = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const jpeg = canvas.toDataURL('image/jpeg', SELFIE_QUALITY).split(',')[1];
+  const first = alarm.selfie.mark ? {} : { reference: true, mark: markFrom(alarm.obs.person, alarm.obs.aspect) };
+  stopCamera();
+  const res = await fetch('/api/selfies', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ jpeg, ...first }) }).catch(() => null);
+  alarm.selfie = { ...alarm.selfie, saved: Boolean(res?.ok) };
+  if (!res?.ok) log.warn('selfie not saved', { status: res?.status ?? null });
+}
+
+// The bed the presence reading uses, so hips anywhere near it never count as out of bed.
+function stepSelfie(now) {
+  const obs = alarm.obs && { ...alarm.obs, bed: bedZoneOrSeen(alarm.room, alarm.liveBed) };
+  const step = selfieStep(alarm.selfie, obs, now);
+  if (step.result === 'timeout') return void endSelfie('timeout');
+  alarm.selfie = step;
+  if (step.result === 'capture') takeSelfie();
+}
+
 async function finish() {
   if (alarm.stage === 'done') return;
   enter('done', performance.now());
-  stopCamera();
+  if (!wantsSelfie(alarm.session)) stopCamera();
   alarm.sound?.stop();
   // The pass has to reach the server, or it keeps the morning ringing; it is retried until it does. A refusal means
   // another session took this one's place, and that one opens a page of its own.
   for (;;) {
-    const res = await fetch('/api/alarm/pass', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ startedAt: alarm.session.startedAt }) }).catch(() => null);
+    const res = await fetch('/api/alarm/pass', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ startedAt: alarm.session.startedAt, upAt: alarm.upAt, tasks: alarm.tasks }) }).catch(() => null);
     if (res?.ok) return void settle(await res.json());
     if (res?.status === 409) return void window.close();
     await new Promise((resolve) => setTimeout(resolve, PASS_RETRY_MS));
   }
 }
 
+view.skip.addEventListener('click', () => endSelfie('skipped'));
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && alarm.selfie?.result === null) endSelfie('skipped');
+});
+
 // Esc ends a rehearsal at any point; a real alarm still needs the stop phrase, and the server checks which this is.
 addEventListener('keydown', async (event) => {
   if (event.key !== 'Escape' || !isRehearsal(alarm.session)) return;
   const session = await quietly(call('POST', '/api/alarm/rehearse/end', { startedAt: alarm.session.startedAt }));
   if (session) settle(session);
+});
+
+// Mute only quiets the songs: the camera keeps watching, and muteStep brings them back.
+function pressMute(reason) {
+  if (!muteOffered(alarm)) return;
+  alarm.mute = toggleMute(alarm.mute, performance.now());
+  log.info(alarm.mute.on ? 'mute' : 'unmute', { reason });
+}
+view.muteButton.addEventListener('click', () => pressMute('button'));
+addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() === 'm' && !event.repeat) pressMute('key');
+});
+
+// The pilot exit takes the stop phrase, as Settings' emergency stop does, and ends the session the same way.
+view.pilot.addEventListener('click', async () => {
+  alarm.pilotOpen = !alarm.pilotOpen;
+  if (!alarm.pilotOpen) return;
+  log.info('pilot exit open');
+  alarm.stopPhrase ||= (await quietly(call('GET', '/api/stop-phrase')))?.phrase ?? '';
+});
+view.pilotEntry.addEventListener('keydown', (event) => {
+  // What is typed here is the phrase, never one of the alarm's own keys.
+  event.stopPropagation();
+  if (event.key === 'Escape') alarm.pilotOpen = false;
+});
+view.pilotEntry.addEventListener('input', async () => {
+  if (!alarm.stopPhrase || !phraseMatches(view.pilotEntry.value, alarm.stopPhrase)) return;
+  const session = await quietly(call('POST', '/api/alarm/stop', { phrase: view.pilotEntry.value }));
+  if (!session) return;
+  log.info('pilot exit stop', { stage: alarm.stage });
+  settle(session);
 });
 
 // The alarm ended on the server side: passed here, stopped with the phrase, or a re-check that gave up. Once nothing
@@ -343,6 +449,8 @@ async function settle(session) {
     alarm.sound?.stop();
     enter('ended', performance.now());
   }
+  if (alarm.stage === 'done' && session.phase === 'passed' && wantsSelfie(session)) beginSelfie();
+  else endSelfie('ended');
   if (!isActive(session)) setTimeout(() => window.close(), CLOSE_AFTER_MS);
   const next = await quietly(call('GET', '/api/next'));
   if (next) alarm.nextAt = next.at ? Date.parse(next.at) : null;
@@ -375,6 +483,7 @@ function advance(now, dt) {
   alarm.absence = trackAbsence(alarm.absence, ringing && state === 'away' && !alarm.obs.bedMaybeTaken && alarm.darkSince === null, now);
   const elapsed = now - alarm.stageAt;
   if (alarm.stage === 'ring' && alarm.obs?.up) {
+    alarm.upAt = new Date().toISOString();
     enter('up', now);
     if (alarm.thought === undefined) {
       alarm.thought = null;
@@ -386,14 +495,15 @@ function advance(now, dt) {
     enter('routine', now);
     stepOnce(now);
   } else if (alarm.stage === 'up' && elapsed >= UP_MS) {
-    enter(alarm.thought && !alarm.thoughtUsed ? 'thought' : 'routine', now);
+    enter(standLine(alarm) && !alarm.thoughtUsed ? 'thought' : 'routine', now);
+    if (alarm.stage === 'thought' && alarm.plan) log.info('plan shown');
   } else if (alarm.stage === 'thought' && elapsed >= THOUGHT_MS) {
     enter('routine', now);
   }
   if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
-  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing', dt);
+  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.quieter ? standingVolume(alarm.rs?.index ?? 0, alarm.steps.length) : START_VOLUME);
   if (!alarm.sound) return;
-  const level = roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level;
+  const level = alarm.mute.on ? 0 : roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level;
   alarm.sound.set(level);
   logVolume(level, now);
 }
@@ -432,6 +542,7 @@ function frame() {
     }
   }
   advance(now, dt);
+  if (alarm.selfie?.result === null) stepSelfie(now);
   view.render(screenModel(alarm, now, Date.now()), now);
 }
 
@@ -451,9 +562,14 @@ if (session?.phase === 'ringing') {
     if (ENDED.includes(alarm.stage)) sound.stop();
   }), countdownMs);
   heartbeat();
+  if (session.kind !== 'recheck') quietly(call('GET', '/api/plan')).then((answer) => (alarm.plan = answer?.plan ?? null));
   const [settings, room] = await Promise.all([quietly(call('GET', '/api/settings')), quietly(call('GET', '/api/room'))]);
   alarm.lamp = Boolean(settings?.lampPort);
   alarm.name = settings?.name ?? '';
+  alarm.quieter = Boolean(settings?.extras.quieter);
+  // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.
+  if (settings?.extras.squats && session.kind !== 'recheck') alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
+  alarm.selfieOn = Boolean(settings?.extras.selfie);
   alarm.room = room;
   startCamera(settings?.cameraMatch ?? '');
 } else {

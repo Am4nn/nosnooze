@@ -15,6 +15,8 @@ export async function api(method, path, body) {
 }
 
 export const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
+// A "?" that shows its tip on hover or focus; `place` opens it upward ("up") or leftward ("end") near an edge.
+export const hint = (text, place = '') => `<span class="hint" tabindex="0">${icon('q')}<span class="vh">${text}</span><span class="tip ${place}" aria-hidden="true">${text}</span></span>`;
 
 // A page's own stylesheet is added once. Every later mount gets the same answer, so a sheet that already loaded, or
 // failed to, never keeps the page waiting.

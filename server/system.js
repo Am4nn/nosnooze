@@ -129,12 +129,12 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
   return {
     // Ring fires two minutes early so the laptop is awake and the server is up before the alarm time. The reminder is a one-shot
     // notification, so nothing has to be running for it. A task being absent is the normal case, so a failed delete is not an error.
-    syncTasks: async (nextAt, reminderTime) => {
+    syncTasks: async (nextAt, reminderTime, asksForPlan) => {
       const remindAt = nextAt && reminderMoment(nextAt, reminderTime);
       if (nextAt) await register('Ring', 'task-ring.xml', localStamp(new Date(nextAt.getTime() - WAKE_LEAD_MS)), launcher, '--ring');
       else await deleteTask('Ring');
       if (remindAt > now()) {
-        const text = `Alarm ${pad(nextAt.getHours())}:${pad(nextAt.getMinutes())} \u2014 keep laptop on, lid open, plugged in`;
+        const text = `Alarm ${pad(nextAt.getHours())}:${pad(nextAt.getMinutes())} \u2014 keep laptop on, lid open, plugged in${asksForPlan ? ". Write tomorrow's plan in NoSnooze" : ''}`;
         await register('Remind', 'task-remind.xml', localStamp(remindAt), helper, `notify "NoSnooze" "${text}"`);
       } else await deleteTask('Remind');
     },

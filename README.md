@@ -9,7 +9,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 - The camera checks your pose in the browser. You stand, hold a few stretch prompts, drink water, make the bed and go to the washroom, in a random order each day.
 - Lying back down restarts the routine and brings the volume back up.
 - A short re-check rings 30 minutes after you finish, to make sure you stayed up.
-- Privacy: everything runs on your laptop. The camera is on only while the alarm runs, frames stay in memory, nothing is saved or uploaded.
+- Privacy: everything runs on your laptop. The camera is on only while the alarm runs, frames stay in memory, and nothing is uploaded. The only pictures ever saved are the morning selfies, if you turn them on: one a morning, in `data\selfies`, kept until you delete them.
 - Logs: `data\logs`, kept 14 days, no pictures or names.
 
 ## Requirements
@@ -46,4 +46,4 @@ YOLO11 misses someone lying down, so with it the built-in model still watches th
 - `content/`: starter library of daily thoughts
 - `tools/`: vendoring and vision benchmarks
 - `test/`: unit and route tests
-- `data/`: your settings, songs and Chrome profiles (not in git)
+- `data/`: your settings, songs, selfies and Chrome profiles (not in git)

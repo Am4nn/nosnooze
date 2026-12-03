@@ -125,6 +125,9 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 /* Near the bottom edge a tip opens upward; even hidden, one hanging below would make the page scroll. */
 .tip.up { top: auto; bottom: calc(100% + .625rem); }
 .tip.up::before { top: auto; bottom: -5px; }
+/* Near the right edge it opens leftward, for the same reason. */
+.tip.end { left: auto; right: -.75rem; }
+.tip.end::before { left: auto; right: 1rem; }
 .hint:hover .tip, .hint:focus-visible .tip { opacity: 1; visibility: visible; }
 
 /* Result marks: chalk with a check for a pass, red with a cross for a fail, a yellow ring while it runs. */

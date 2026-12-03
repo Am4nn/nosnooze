@@ -252,7 +252,7 @@ Product truth lives in `PRODUCT.md`.
 
 One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.
 
-The camera picture is the centrepiece and the privacy promise at once. It is cropped and followed live (auto-framing), drawn over with your pose skeleton, and never saved. Every surface says so in words ("nothing saved"). Settings and Test tonight are used at night before bed and speak the same language, quieter.
+The camera picture is the centrepiece and the privacy promise at once. It is cropped and followed live (auto-framing), drawn over with your pose skeleton, and never saved. Every surface says so in words ("nothing saved"). The one exception is the opt-in morning selfie, and the screen says so while it is taken. Settings and Test tonight are used at night before bed and speak the same language, quieter.
 
 Motion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.
 
@@ -322,7 +322,7 @@ These are the stage's only sizes, kept as `--s-*` tokens in `alarm.css`; the thr
 
 ### Hierarchy (app window)
 One scale, kept as tokens in `style.css`; no page sets a size of its own. Sizes in rem grow with the window (see Layout), so the values below are at the default 1100×800 window.
-- **Window hero** `--t-hero` (Extra Condensed 800, 140px, growing to 260px): the next alarm time and the setup countdown.
+- **Window hero** `--t-hero` (Extra Condensed 800, 140px, growing to 260px): the next alarm time, the setup countdown and the streak.
 - **Page title** `--t-title` (Extra Condensed 800, 46px, growing to 84px): "Test tonight", "Thoughts", and the wizard instruction (in yellow).
 - **Lead** `--t-lead` (1.5rem, 24px): times in fields and on the Tonight stops, condensed numbers, the wordmark, the camera-off message.
 - **Body** `--t-body` (Sofia Sans 650–750, 1.0625rem, 17px, line-height 1.35–1.45): values, list lines, sub sentences, field text.
@@ -351,7 +351,7 @@ Build the alarm as a fixed 1920×1080 stage and scale it uniformly to the screen
 - Command box (margin-top 34px, fixed 252px).
 - Sub-line (margin-top 18px, min-height 60px, one line, no wrap).
 - Meter (margin-top 30px): label row, then a 30px bar plus a number.
-- Routine list, pinned to the bottom (5 rows × 50px, 2px gaps).
+- Routine list, pinned to the bottom (6 rows × 44px, 2px gaps; 7 rows × 37px with the squats task).
 
 The restart band overlays the left column at top 402px. The meter keeps its space when empty (opacity 0), so the list never moves.
 
@@ -359,6 +359,8 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - "You · live" label on a Ground plate at 28px, 24px.
 - Target box at the top-right corner.
 - Move-counted stamp at right 28px, top 250px.
+- Mute (on the routine) 12px right of the label, at the same top.
+- Pilot exit, or a rehearsal's tag, at the bottom-right corner, 28px in and 24px up.
 
 **Morning row:** a 300px legend cell (label plus phase word, padding 22px 20px 18px 52px), then the timeline cell. The track is inset 40px left and 64px right, at y 84px.
 
@@ -374,8 +376,8 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - **Width.** Content is top-aligned and centred at most `--max` (80rem, about 1640px at 1080p) wide. Full-width blocks (the Settings footer, the step bar, scroll areas) run edge to edge and pad their content with `--inline`, the larger of the gutter (`clamp(24px, 3.2vw, 72px)`) and what centres `--max`, so text lines up across them while rules and scrollbars reach the window edge.
 - **Height.** Rows size to their content; nothing has a fixed height except controls and boxes whose content changes (No Shift Rule). There is no vertical centring: a tall window leaves plain Ground at the bottom, never gaps between sections.
 - **Sections.** Every page is a stack of sections, each a heading (`.st`) and its blocks. Sections sit `--group` apart, `clamp(36px, 5.2vmin, 84px)`, with a 1px Rule line halfway between them, as wide as the content; a hidden section takes no rule. Inside a section, the heading and each block sit `--inner` (0.75rem) apart, so half a section gap is always clearly more than `--inner` and the rule reads as the break. A label sits 0.375rem over its control, and list rows keep their own spacing. Two sections side by side share one rule above them and sit a `--group` apart, with no line between.
-- **Narrow (960px or less).** Settings becomes one column in reading order. The tab bar keeps the mark and drops the wordmark, and the wizard's steps tighten.
-- **Scrolling.** Only when the window is too small: the Settings sides, the Test tonight list and the Thoughts list scroll inside the page under a fixed title or above the fixed footer. Their scrollbar sits at the window edge and takes its 8px from the padding (`scrollbar-gutter: stable`), so nothing narrows when it appears. The window has a floor of 840×560; below it the window itself scrolls.
+- **Narrow (960px or less).** Settings becomes one column in reading order, and the wizard's steps tighten. The tab bar narrows sooner: under 1180px it keeps the mark but drops the wordmark, and under 1040px the tabs drop their icons, so every tab, a badge and the camera state still fit.
+- **Scrolling.** Only when the window is too small: the Settings sides, the Test tonight list, the Thoughts list and Stats scroll inside the page under a fixed title or above the fixed footer. Their scrollbar sits at the window edge and takes its 8px from the padding (`scrollbar-gutter: stable`), so nothing narrows when it appears. The window has a floor of 840×560; below it the window itself scrolls.
 
 **Spacing rhythm:** 4 / 8 / 12 / 16 / 24 / 28 / 40 / 52 / 64px on the stage, the same steps in rem in the app window. Region padding on the stage is 40–64px. In the app window there are two gaps: `--group` between sections (with the rule halfway) and `--inner` inside them. There's more space above a heading than under it, and spacing separates sections, not lines.
 
@@ -403,9 +405,9 @@ Square by default: regions, bars, camera panel, tags, stamp, band and routine nu
 The answer to "what is on?". Three items: **Song**, **Lamp**, **Camera**.
 - **Layout:** each item has a 36px icon spanning two lines, the name (20px/700, Chalk 2) on top and the state (30px/800) below. Items are separated by a 2px Rule line and 26px padding.
 - **States and words:**
-  - Song: "40%" steady (chalk); "64% ↑" rising (amber, with up arrow); "80% ↑" full (red); "Off" (dim, struck speaker icon).
+  - Song: "40%" steady (chalk); "64% ↑" rising (amber, with up arrow); "80% ↑" full (red); "Off" (dim, struck speaker icon); "Muted" (dim, struck speaker icon).
   - Lamp: "On" / "Off".
-  - Camera: "On · nothing saved" (yellow camera icon); "Off · nothing was saved" (dim, struck icon).
+  - Camera: "On · nothing saved" (yellow camera icon); "Off · nothing was saved" (dim, struck icon). During the morning selfie: "On · for your selfie", then "Off · selfie saved" once it is kept.
 - **Never** a pill, chip or button shape: these are facts, not controls.
 
 ### Command block
@@ -427,8 +429,10 @@ One bar plus a number under the sub-line, in one of four kinds:
 
 The track is Panel with a 2px Rule inset; the fill animates by `scaleX` only.
 
+**Squats task:** "10 squats" / "Down and up, knees in view." Its meter is a hold that fills a tenth per squat, with the count as the number ("4" and "/ 10" as the unit) and "Squats" as the label. A squat only counts with the knees in view. Mid-squat they are not standing, but the song stays steady, never rising, while they are seen and not lying down.
+
 ### Routine list
-Where you are in the routine. Five rows of 50px, 2px Rule gaps, pinned to the bottom of the left column. Columns: 46px number square, 40×48 mini pose figure, name (28px/750), state word on the right (24px/750).
+Where you are in the routine. Six rows of 44px, 2px Rule gaps, pinned to the bottom of the left column. The squats task makes seven rows of 37px, with 34px number squares and figures, so the list keeps its height. Columns: 46px number square, 40×48 mini pose figure, name (28px/750), state word on the right (24px/750).
 
 | State | Number square | Name | State word | Mini figure |
 |---|---|---|---|---|
@@ -458,7 +462,7 @@ Where you are in the whole morning. It is a real-time ruler from the ring time t
 | Wait | Text only, at the midpoint between Done and Re-check | "30 min" above, amber |
 
 - **Now dot:** 32px yellow with a 6px Ground ring. It moves continuously with real time (translateX as a fraction of the track).
-- **Legend:** the phase word, coloured by phase: Ringing amber, Routine yellow, Restart red, Waiting amber, Re-check yellow, Finished chalk.
+- **Legend:** the phase word, coloured by phase: Ringing amber, Routine yellow, Restart red, Selfie yellow, Waiting amber, Re-check yellow, Finished chalk.
 
 ### Live camera panel and auto-framing
 The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). The math uses the actual video size. The panel shows a scaled, translated crop of it. Frames stay in memory, are drawn to the screen, and are never saved or sent.
@@ -495,9 +499,24 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
 
 **Target box:** a Ground plate at the panel's top-right corner holding a 120×140 solid Chalk pose figure and "Target". It fades in and out (300ms) with each prompt.
 
-**Camera off:** video fades to 0 (500ms). A camera-off icon (110px), "Camera off" (42px/750) and "Nothing was saved" (24px) fade in.
+**Camera off:** video fades to 0 (500ms). A camera-off icon (110px), "Camera off" (42px/750) and "Nothing was saved" (24px) fade in; after a morning selfie was kept, "Only the selfie was saved".
 
 **Move-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
+
+### Mute and pilot exit
+The only controls on the alarm stage. Both are ghost buttons in the app's button style at stage size: 48px tall, 16px side padding, 4px radius, a Ground fill with a 2px #3A3934 outline (Chalk 2 on hover), Sofia Sans 750 24px, a 28px icon and the yellow focus ring. The stage hides the pointer, except while one of them is on screen.
+
+**Mute,** once they are up: on the routine screen, but not while it has them back in bed.
+- "Mute" with the struck speaker and an M key cap (Chalk 2 fill, Ink letter). Muted, it reads "Unmute" with the speaker. M on the keyboard does the same.
+- Muted, the songs go to 0 while the camera keeps watching and the routine runs on. The Song status reads "Muted", and the volume meter makes way as it does for a steady song (in the dark it reads "Muted").
+- A Ground plate beside it (24px/750, Chalk 2) says what brings the songs back: "Muted · back if you lie down or stop for 3 min".
+- They come back at once when they lie back in bed (the signal that restarts the routine) or after 3 minutes without progress: a step finished, a hold filling, a squat counted, the walk to the bed. Time out of view on the washroom step never counts. The plate then reads "Back on · you lay down" or "Back on · you stopped for 3 min" until the next mute. A camera that gives way to typing brings them back too.
+- A mute lasts one session, so the re-check starts unmuted. Rehearsals behave the same.
+
+**Pilot exit,** until 7 Dec 2026: for the first days of real mornings, and to be removed after them.
+- While a real alarm or re-check rings, a small, low-contrast "End early · pilot" sits where a rehearsal shows its tag: the bottom-right of the camera panel, or the right of the bottom bar in the full views. It is 40px tall, Sofia Sans 20px, Dim on Ground with a 2px Rule outline.
+- It opens a 640px Ground box above it with a 2px #3A3934 outline: "Type the stop phrase", the phrase (30px, Chalk) and a field in the typing fallback's style. The alarm stops the moment the phrase matches, as it does from Settings, and the screen reads "Stopped" / "Stopped with the stop phrase." Esc, or the button again, closes the box.
+- Rehearsals never show it; Esc ends those.
 
 ### Pose figure system
 One jointed rig used for the target box, the mini figures and the ghost.
@@ -517,6 +536,7 @@ One jointed rig used for the target box, the mini figures and the ghost.
 | walk | −22 / 22 | −8 / 10 | 24 / −20 | −4 / 14 | |
 | make the bed | 112 / 120 | | 6 / −4 | −10 / 0 | root translate(16,0), torso −68 |
 | lie | 4 / −4 | | 3 / −3 | | root translate(0,42) rotate(−90) scale(.85) |
+| squat | 45 / −45 | −135 / 135 | 55 / −55 | −55 / 55 | root translate(0,11) |
 
 - **Turn right** mirrors turn left.
 - **Step back** is stand with root translate(0,14) scale(.78).
@@ -543,6 +563,30 @@ The whole stage; the camera fills it.
 - **Timing:** holds 15 s (progress runs 14 s), then framing guidance only if needed ("Step back" etc. until you are fully in frame), then the routine. There is no "To the desk" step. Lying down during it restarts as usual; it does not show again that session.
 - **Not on the morning timeline:** at 60 min scale, 15 s is not a visible span.
 
+### Done screen and morning selfie
+After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-check in" countdown and the Waiting phase. With **Morning selfie** on, a real morning (never a rehearsal or a re-check) first takes the selfie here:
+- **When:** only once the server has the pass. The camera stays on through the pass for it, and goes off the moment the photo is taken or skipped.
+- **Who:** only someone classified standing, with their hips clear of the bed (the bed outline, or the bed the detector sees, plus its margin). Never in bed, never during the routine.
+- **First time:** "Set your selfie spot" / "Stand anywhere, facing the camera." It is taken after 1 s standing still with the nose and both shoulders in view, and that spot becomes the mark.
+- **Every morning after:** "Find your spot" / "Head and shoulders on the dots."
+  - The first photo lies faint (30%) under the live picture, mirrored and framed with it.
+  - Three Chalk rings (4 sensor px stroke) mark the nose and shoulders. Each is as wide as the match tolerance, 0.15 of the mark's shoulder width, and they turn yellow while you hold.
+  - It is taken after 1 s held on the mark.
+- **Meter:** "Skips in 0:42" (amber countdown from 1:00) while you are not in place; "Hold still" (yellow hold, seconds) once you are, with the skeleton filling yellow.
+- **Phase word:** "Selfie", yellow.
+- **Skip today:** the alarm's only button, and only during the selfie. It sits at the camera panel's bottom-right (28px in): a Ground plate with a 2px Chalk 2 inset outline, 4px radius, 72px tall, "Skip today" (30px/750) and an outlined "Esc" key. Esc does the same.
+- **Timeout:** after 60 s without a photo it skips, and nothing is saved.
+- **After:** "Done" / "Selfie saved." ("The selfie didn't save." if the server refused it; "You're up." when skipped). The camera reads "Off · selfie saved" and the camera panel "Only the selfie was saved".
+- **Stored:** `data/selfies/YYYY-MM-DD.jpg` (the date of the ring) at the camera's own resolution, JPEG quality 0.85, as the camera sees it (not mirrored). The first one is also kept as `reference.jpg` with its mark (`mark.json`).
+
+**Plan** (Plan when you stand on, with a plan written the night before): it takes the thought's place in the Thought view, at the quote size for its length, with "Your plan" as its author line and no source. It shows even when there is no thought to show. The rest of the view is unchanged.
+
+**Done with a plan:** once the routine is done, the plan takes the camera cell on a solid Ground plate that fades in (500ms) over the camera-off picture, under its own "Your plan" label in place of "You · live".
+- The plan: Sofia Sans 650, line-height 1.18, Chalk, 92px up to 70 characters, 70px up to 120.
+- The thought it stood in for, past a 2px Rule line 52px under the plan and 40px above the thought: sub size (42px/650, Chalk 2), then the author line (24px; author Chalk 2 800, source Dim). With no thought, just the plan.
+- Padded 110px 72px 72px and centred in the cell's height. The longest plan with a 220-character thought still fits.
+- The left column, the meter and the morning row are as on any Done screen. Without a plan the Done screen is unchanged.
+
 ### App shell
 One app window (Chrome app mode) holds every page; the alarm itself stays a separate full-screen stage. Reference mock: `private/design/mock-settings.html`.
 
@@ -551,12 +595,13 @@ One app window (Chrome app mode) holds every page; the alarm itself stays a sepa
 **Title bar** (32px, #070707): the app icon, then "NoSnooze".
 
 **Tab bar** (3rem, 1px Rule bottom line, gutter padding):
-- **Brand:** the app icon (the No Z mark, `/icon.png`, 1.75rem) plus "NOSNOOZE" (Extra Condensed 800, lead size). A narrow window shows the icon only.
+- **Brand:** the app icon (the No Z mark, `/icon.png`, 1.75rem) plus "NOSNOOZE" (Extra Condensed 800, lead size). A window under 1180px shows the icon only.
 - **Tabs:** an icon plus a label (label style), in this order:
   - Settings (gear)
   - Test tonight (task). Its red badge shows how many checks fail (18px pill, Ink 12px/800).
   - Camera setup (camera)
   - Thoughts (sun)
+  - Stats (chart). With a streak of at least 1, the flame icon and the streak number follow the label (Chalk 800). A broken streak shows nothing there, never a zero.
 - **Tab states:** a tab is Chalk 2 and turns Chalk when current. One 3px yellow underline slides to the current tab (translateX + scaleX, 320ms) and follows it when the window is resized. Hover fills the tab with Panel.
 - **Camera status,** at the far right on every page: "Camera off · nothing was saved" (Dim icon) or "Camera on · nothing saved" (yellow icon).
 
@@ -565,6 +610,7 @@ One app window (Chrome app mode) holds every page; the alarm itself stays a sepa
 - `#/test`
 - `#/camera`
 - `#/thoughts`
+- `#/stats`
 - `#/music`, a page under Settings with no tab of its own; Settings stays the current tab.
 
 These open other pages:
@@ -590,7 +636,7 @@ Everything else is a ghost button or a text link (icon + label, Chalk 2, with Pa
 **Segmented control.** A 1px Rule-strong outline around a 3px track; every choice is as wide as the longest label, with 1rem either side, so no label touches an edge. The chosen one fills Signal Yellow (2px corners) with Ink text; on Tomorrow and Starts in the fill slides between choices (280ms). The wizard's door names use the same control.
 
 ### Settings page
-Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit the default 1100×768 window without scrolling. A 3.5rem footer sits below and stays put while the sides scroll. At 960px or less the page is one column in reading order: next alarm, tonight, your name, the week, the checks and thoughts, then the devices.
+Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit the default 1100×768 window without scrolling. A 3.5rem footer sits below and stays put while the sides scroll. At 960px or less the page is one column in reading order: next alarm, tonight, your name, the week, the checks and thoughts, the devices, then the morning extras.
 
 **Left column: the alarm, tonight and you.**
 - **Next alarm:**
@@ -608,15 +654,17 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
     - In the 60 minutes before an alarm, it becomes a yellow "I'm up · do it now" button. That starts the routine at once, with no count.
 - **Tonight** (with a "?"): three stops on a 3px dashed Rule-strong line.
   - **Reminder** (left): an editable time field. This is the bedtime reminder setting.
+    - With Bedtime from wake time on, it shows the computed time as plain text in place of the field (ring − 8 h of sleep − 15 min to wind down, Extra Condensed lead, Chalk), and it can't be edited. It fades out with Ring and Re-check when there is no ring tonight.
   - **Ring** (at 62%): a yellow ring, with its name and time in yellow.
   - **Re-check** (right): Ring + 30 min.
   - Labels sit under each stop: name small/750, time Extra Condensed lead.
   - "7 h 45 min sleep" (small/650, Dim) sits above the long stretch.
   - The stops are deliberately not to scale, so the three can never collide. A new time swaps the labels in place (360ms swap-in).
   - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, small/750) appears at the right.
+- **Tomorrow's plan** (only while Plan when you stand is on): a small label, "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), over a full-width field with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze". The field can push Your name below the fold of the default window; that side then scrolls.
 - **Your name:** the heading is the field's label, "Your name · used in the morning greeting" (the second part label/650, Chalk 2), over a 16rem field with the placeholder "Optional". The Up view greets you by it.
 
-**Right column: the week, the checks and thoughts, the devices.**
+**Right column: the week, the checks and thoughts, the devices, the morning extras.**
 - **Every week** (with a "?", "Switch a day off and it never rings"): a seven-day strip of equal columns with 0.5rem gaps. Each column holds:
   - The day (800; tomorrow's day in yellow).
   - A time field, 4.5rem or the column's width if that is less.
@@ -630,6 +678,14 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits under it.
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
   - **Songs:** "5 songs", with "Play 3 s" and "Manage →" (opens Music) under it.
+- **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
+  - Plan when you stand: "One line you write the night before. It shows when you first stand, then it is cleared."
+  - Bedtime from wake time: "The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down."
+  - Quieter with each task: "While you stand, the song steps down from 40% to 15% as you finish tasks. Lying down still raises it."
+  - Squats task: "Adds 10 squats to the morning tasks, counted by the camera."
+  - Morning selfie: "After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it."
+
+  They flow as many to a line as fit (0.75rem × 2.5rem gaps), so a wide side takes them in two lines; under 34rem it is one a line. Their tips open upward and to the left, since the switches sit at the bottom right. A switch changed counts as an unsaved change ("Squats task on").
 
 **Footer** (3.5rem, 1px Rule top line, its content on the page's `--inline`):
 - **Clean:** a check and "All saved · 23:18" (Chalk 2).
@@ -680,6 +736,31 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - Hover or focus fills the row with Panel and shows its one action at the right: "Delete" for yours, "Hide" for built-in lines.
 - **Hide or delete:** the row slides 28px right and fades (220ms), the rows below glide up (260ms), and the hidden count pops.
 - **Long lists** scroll inside the page; the header and add row stay put.
+
+### Stats page
+`--group` above. One column at most 64rem wide, starting where the other pages' titles start. The header (title and its line) stays put and the sections scroll under it.
+- **Header:** "Stats" (page title), then "Every real morning on this laptop. Rehearsals don't count."
+- **Streak | Time to get up:** two sections side by side (1fr | 2fr, the left at least 14rem), a `--group` apart. Hidden until there is a morning.
+  - **Streak** (with a "?": "Good mornings in a row: up within 10 min of the ring, with every task done. A day without an alarm neither counts nor breaks it."):
+    - The flame icon and the current streak, window hero size, Chalk, with "in a row" (small) under it.
+    - With no current streak the hero is left out for "A good morning starts a streak." (body/750, Chalk 2). A broken streak never shows a big zero.
+    - Two labelled values under it (small/750 label, body/750 value): "Best" ("5 mornings", or "None yet") and "Last 14 days" ("11 of 14 mornings good").
+  - **Time to get up · last 30 mornings:** one bar per morning, oldest on the left.
+    - Bars are 1.75rem wide with 2px gaps, on a 9rem plot with a 1px Rule-strong baseline. A bar is Chalk up to 10 min and Dim after. A morning nobody was seen standing in keeps its place as a 3px Rule-strong stub.
+    - The height stands for at least 15 min and at most 30; a longer bar is cut at the top.
+    - A dashed 1px #5A574F line marks 10 min behind the bars, labelled "10 min" (small, Dim) in a gutter at the right. The first and last dates sit under the bars (small, Dim). The chart is as wide as its bars.
+    - Hover fills the bar's column with Panel and shows its tip: "Thu 3 Dec · up after 2:14".
+- **Mornings · N:** a table, newest first. Rows are one control tall with a 1px Rule line between; headers are small/750, Chalk 2. Columns:
+  - A check for a good morning, nothing otherwise.
+  - Day ("Thu 3 Dec", 750).
+  - Ring ("06:30", with a small Dim "· early" for an early check-in).
+  - Up after (m:ss from the ring, or "Not seen").
+  - Done after (m:ss from the ring, or "Stopped").
+  - Re-check ("Up", "Gave up", "Stopped" or "None").
+  - Plan (Chalk 2, one line, ending in an ellipsis).
+  - A missing value is a word in Dim, never a dash.
+  - The last 14 show until "Show all 20", a link under the table; "Show fewer" folds them again.
+- **Empty:** with no morning yet, only the Mornings heading and "No mornings yet. Your first one shows here." (label/650, Dim).
 
 ### Music page
 Opened from Settings → Songs → Manage. "← Settings" above the title, "Open folder" (the one primary) at the title's right. Two columns like Settings (2fr | 3fr, the 1px Rule between them), each a stack of ruled sections; under 960px, one column. The page scrolls as a whole under the title, with its scrollbar at the window edge.
@@ -767,7 +848,7 @@ Reference mock: `private/design/mock-camera-setup.html`. The camera is on for th
    - Walk out of the washroom door and back.
    - There's no spot area. Mornings keep the 3-minute washroom rule.
 
-**Summary:** what was saved (camera · light, 1 bed · 2 doors, points, door names, 3 of 3 tasks), one line under each step, then "Close".
+**Summary:** what was saved (camera · light, 1 bed · 2 doors, points, door names, 3 of 3 tasks), one line under each step, then "Close" and "Start over" (back to step 1, camera on). A saved map with a bed and a washroom door, not flagged as moved, opens on the summary with the camera off; step 5 reads "3 of 3 done" once all three tasks passed (saved as `checkedAt`, cleared when the bed or washroom outline changes), else "Not done yet".
 
 **Polygon editor:**
 - **Areas:** polygons in sensor coordinates (1280×720), with any number of points (3 or more), drawn with 2px non-scaling strokes.
@@ -795,6 +876,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 | Full view to routine | 700ms cubic-bezier(.4,0,.2,1), opacity + scale .985 | You're up / thought over |
 | Camera framing | Exponential follow, τ 450ms, 4% deadzone | Following you |
 | Camera on/off | 500ms opacity | Camera opened or closed |
+| Selfie reference and rings | Reference 500ms fade, rings 300ms fade; rings turn yellow over 300ms | Where to stand; you are holding |
 | Timeline nodes | 400ms scale .5 to 1 + opacity | A time became real |
 | Toggle knob | 220ms | Setting changed |
 | Page change | 300ms swap, translateX ±28px + opacity | You moved to another page |
@@ -815,7 +897,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer ("Step back", "Hands on hips", "Arms out"), uppercase via CSS, with no punctuation.
 - **Do** write sub-lines as one short sentence, second person, ending with a period ("I need to see your knees.", "Cup or bottle to your mouth.").
 - **Do** pair every number with a unit or format: "80%", "0.6 s", "1:48", 24-hour times ("06:30").
-- **Do** write status as name + state ("Song 80%", "Lamp On", "Camera On · nothing saved") and keep "nothing saved" next to every camera-on state.
+- **Do** write status as name + state ("Song 80%", "Lamp On", "Camera On · nothing saved") and keep "nothing saved" next to every camera-on state, except the morning selfie, which says "for your selfie".
 - **Do** write errors as problem then fix: "Laptop speakers: Bluetooth speakers not connected" / "Turn the speakers on and wait for the chime, then retest."
 - **Do** quote thoughts verbatim with attribution "Author · Work, Book · tr. Translator". Mark the user's own lines "Yours".
 - **Do** keep fixed boxes for anything that changes (command 2 lines, sub 1 line, meter reserved, tabular counters).
@@ -827,7 +909,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** put status in pills or chips; they read as buttons.
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
-- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it.
-- **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots.
+- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Mute is no way out: lying down or stalling ends it.
+- **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

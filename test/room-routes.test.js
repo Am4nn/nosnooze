@@ -19,7 +19,7 @@ const shape = (...pairs) => pairs.map(([x, y]) => ({ x, y }));
 // The bed in perspective, as traced by hand.
 const OUTLINE = shape([0.1, 0.5], [0.4, 0.48], [0.55, 0.7], [0.15, 0.8]);
 const door = (points = boxPolygon(DOOR), name = 'Washroom') => ({ points, name });
-const map = (over = {}) => ({ bed: OUTLINE, bedDetected: BED, doors: [door()], washroom: 0, moved: false, source: 'auto', ...over });
+const map = (over = {}) => ({ bed: OUTLINE, bedDetected: BED, doors: [door()], washroom: 0, moved: false, source: 'auto', checkedAt: null, ...over });
 let found;
 
 function routes(findDoors = async (args) => {
@@ -38,7 +38,7 @@ beforeEach(() => {
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test('GET /api/room is an empty map before anything is found', async () => {
-  assert.deepEqual(await call('GET /api/room'), { status: 200, json: { bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', updatedAt: null } });
+  assert.deepEqual(await call('GET /api/room'), { status: 200, json: { bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', checkedAt: null, updatedAt: null } });
 });
 
 test('a map saved with boxes and before the detector reference existed reads as outlines with every key', async () => {
@@ -174,10 +174,30 @@ test('POST /api/routine/skipped notes which step gave way, keeping the last 40',
   assert.equal(skipped.length, 40);
   assert.equal(skipped.at(-1).step, 'makeBed');
   assert.ok(Date.parse(skipped.at(-1).at) > Date.now() - 5000);
+  assert.equal((await call('POST /api/routine/skipped', { step: 'squats' })).status, 200);
   for (const body of [{ step: 'prompt' }, { step: 'constructor' }, {}, undefined]) assert.equal((await call('POST /api/routine/skipped', body)).status, 400, JSON.stringify(body));
 });
 
 test('the vision check counts only the bed steps that gave way', async () => {
   store.write('skipped-steps', { skipped: [{ step: 'drink', at: '2026-12-01T06:40:00Z' }, { step: 'makeBed', at: '2026-12-02T06:41:00Z' }] });
   assert.deepEqual(liveChecks({ system: {}, ollama: {}, loadSettings: () => null, loadArmed: () => null }).loadSkippedBedChecks(), ['2026-12-02T06:41:00Z']);
+});
+
+test('checkedAt is kept with the map and refused unless it is a time stamp or null', async () => {
+  const stamp = '2026-12-03T06:30:00.000Z';
+  assert.equal((await call('PUT /api/room', map())).status, 200);
+  assert.equal((await call('PUT /api/room', map({ checkedAt: stamp }))).json.checkedAt, stamp);
+  assert.equal((await call('GET /api/room')).json.checkedAt, stamp);
+  for (const checkedAt of ['yesterday', 7, '2026-12-03', undefined]) assert.equal((await call('PUT /api/room', map({ checkedAt }))).status, 400, String(checkedAt));
+});
+
+test('checkedAt is cleared when the bed or the washroom door changes, but not for a rename', async () => {
+  const stamp = '2026-12-03T06:30:00.000Z';
+  const saved = async (over) => (await call('PUT /api/room', map({ checkedAt: stamp, ...over }))).json.checkedAt;
+  await call('PUT /api/room', map({ checkedAt: stamp }));
+  assert.equal(await saved({ doors: [door(undefined, 'Bathroom')] }), stamp);
+  assert.equal(await saved({}), stamp);
+  assert.equal(await saved({ bed: shape([0.1, 0.5], [0.4, 0.48], [0.55, 0.7]) }), null);
+  assert.equal(await saved({ bed: shape([0.1, 0.5], [0.4, 0.48], [0.55, 0.7]) }), stamp);
+  assert.equal(await saved({ doors: [door(boxPolygon({ ...DOOR, y: 0.25 }))] }), null);
 });

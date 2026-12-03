@@ -41,11 +41,17 @@
     <section class="camwrap" aria-label="You, live">
       <div class="cam" id="cam"></div>
       <div class="label" id="cam-label"><span>You · live</span></div>
+      <div class="mute" id="mute" hidden><button class="sbtn" id="mute-btn" type="button"><svg class="i"><use href="#i-voloff"/></svg><span>Mute</span><kbd>M</kbd></button><span class="mnote" id="mute-note"></span></div>
       <div class="tbox" id="tbox"><svg class="fig" viewBox="0 0 120 140" aria-hidden="true"></svg><span>Target</span></div>
       <div class="stamp" id="stamp"><svg class="i"><use href="#i-check"/></svg></div>
       <div class="typing" id="typing" hidden>
         <p class="phrase" id="phrase"></p>
         <input class="entry" id="entry" type="text" autocomplete="off" spellcheck="false" aria-label="Type the phrase">
+      </div>
+      <div class="donep" id="donep">
+        <div class="label"><span>Your plan</span></div>
+        <p class="dpt" id="dpt"></p>
+        <div class="dq" id="dq"><p class="dqt" id="dqt"></p><p class="qa"><b id="dqa"></b><span id="dqw"></span></p></div>
       </div>
     </section>
     <section class="mrow" aria-label="Morning">
@@ -60,6 +66,12 @@
     <div class="quote"><p class="qt" id="qt"></p><p class="qa"><b id="qa"></b><span id="qw"></span></p></div>
     <div class="qline"><i class="base"></i><i class="past" id="qpast"></i><div class="nowdot" id="qdot"><i></i></div><span class="ql" id="ql"></span></div>
     <div class="rbar"><div class="status"></div><span class="track-bar vb" id="vb"><i class="fi"></i></span></div>
+  </div>
+  <button class="sbtn pilot" id="pilot" type="button" hidden>End early · pilot</button>
+  <div class="pbox" id="pbox" hidden>
+    <p>Type the stop phrase</p>
+    <b id="pphrase"></b>
+    <input class="entry" id="pentry" type="text" autocomplete="off" spellcheck="false" aria-label="Stop phrase">
   </div>
 </div>
 </body>

@@ -23,9 +23,13 @@ export const MAX_DOORS = 8;
 export const MAX_DOOR_NAME = 20;
 export const DEFAULT_DOOR_NAME = 'Other';
 
+// checkedAt is when the "You in the room" tasks last all passed on this map; any change to the bed or washroom door clears it.
 // bed is the outline the routine uses, which they may have drawn by hand; bedDetected is the detector's last box, the
 // reference a move is judged against. washroom is the index of the washroom door.
-export const emptyRoom = () => ({ bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', updatedAt: null });
+export const emptyRoom = () => ({ bed: null, bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', checkedAt: null, updatedAt: null });
+
+// Whether the saved map is whole enough for setup to open on its summary.
+export const roomComplete = (room) => Boolean(room.bed) && room.washroom !== null && !room.moved;
 
 const area = (b) => b.w * b.h;
 const centreX = (b) => b.x + b.w / 2;

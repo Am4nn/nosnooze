@@ -1,0 +1,42 @@
+/* Stats: the streak beside the time-to-up chart, then every morning. One column at most 64rem wide, starting where the
+   other page titles start; the title stays put while the rest scrolls. */
+.stats { --end: max(var(--inline), 100% - var(--inline) - 64rem); display: flex; flex-direction: column; height: 100%; padding-top: var(--group); }
+.stats .empty { color: var(--dim); font-size: var(--t-label); font-weight: 650; }
+.stats .empty.err { color: var(--red); }
+
+.stop { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); column-gap: var(--group); }
+.stop > section { display: grid; align-content: start; gap: var(--inner); min-width: 0; }
+.sk { display: flex; align-items: center; gap: .2em; color: var(--chalk); font-size: var(--t-hero); }
+.sk svg.i { font-size: .6em; stroke-width: 1.6; }
+.skw .small { margin-top: -.25rem; }
+.snone { color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; }
+.sfacts { display: flex; gap: 2.5rem; margin-top: .5rem; }
+.sfacts dt { color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; }
+.sfacts dd { margin-top: .1875rem; color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
+
+/* One bar per morning on a baseline, the 10 min line behind them, its label in a gutter on the right so no bar covers it.
+   The chart is as wide as its bars, so the dates under it stay under the first and last one. */
+.chart { --gutter-r: 3.75rem; display: grid; gap: .5rem; width: fit-content; max-width: 100%; }
+.plot { position: relative; height: 9rem; padding-right: var(--gutter-r); }
+.bars { display: flex; gap: 2px; height: 100%; box-shadow: inset 0 -1px 0 var(--rule-strong); }
+.cb { position: relative; display: flex; flex: 0 1 auto; align-items: flex-end; width: 1.75rem; min-width: 0; cursor: default; transition: background-color .15s; }
+.cb:hover { background: var(--panel); }
+.cb i { width: 100%; height: max(2px, calc(var(--h) * 100%)); background: var(--chalk); }
+.cb.late i { background: var(--dim); }
+.cb.none i { height: 3px; background: var(--rule-strong); }
+.cb:hover .tip { opacity: 1; visibility: visible; }
+.goal { position: absolute; left: 0; right: var(--gutter-r); bottom: calc(var(--goal) * 100%); border-top: 1px dashed var(--ring); }
+.goal-l { position: absolute; right: 0; bottom: calc(var(--goal) * 100%); color: var(--dim); font-size: var(--t-small); font-weight: 700; line-height: 1; white-space: nowrap; transform: translateY(50%); }
+.cx { display: flex; justify-content: space-between; gap: 1rem; margin-right: var(--gutter-r); color: var(--dim); font-size: var(--t-small); font-weight: 700; }
+
+/* The mornings, one row each with a hairline between; the plan takes what width is left and ends in an ellipsis. */
+.mtab { width: 100%; border-collapse: collapse; color: var(--chalk); font-size: var(--t-body); font-weight: 650; }
+.mtab th { padding: 0 1.25rem .5rem 0; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; text-align: left; white-space: nowrap; }
+.mtab td { height: var(--control); padding: 0 1.25rem 0 0; white-space: nowrap; box-shadow: inset 0 1px 0 var(--rule); }
+.mtab .g { width: 1.5rem; padding-right: .5rem; }
+.mtab .g svg.i { display: block; stroke-width: 3; }
+.mtab .d { font-weight: 750; }
+.mtab .no, .mtab small { color: var(--dim); }
+.mtab small { font-size: var(--t-small); font-weight: 700; }
+.mtab .p { width: 100%; max-width: 0; overflow: hidden; padding-right: 0; color: var(--chalk-2); text-overflow: ellipsis; }
+.stats .more { margin: .5rem 0 0 calc(-1 * var(--control-pad)); }

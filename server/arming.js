@@ -1,6 +1,10 @@
 import { log } from './log.js';
 import { WAKE_LEAD_MS, defaultSettings, nextAlarm } from './schedule.js';
 import { isActive } from '../public/js/logic/active.js';
+import { reminderFor } from '../public/js/logic/next-alarm.js';
+
+// With Plan when you stand on and none written yet, tonight's reminder asks for one.
+const asksForPlan = (settings) => settings.extras.plan && !settings.plan;
 
 // A laptop that was off for longer than this missed the alarm; ringing hours late would only be noise.
 export const LATE_GRACE_MS = 2 * 60 * 60_000;
@@ -46,7 +50,7 @@ export class Arming {
   async rearm() {
     const { next, settings } = this.#arm();
     this.#updateHold(next);
-    await this.#system.syncTasks(next, settings.reminderTime);
+    await this.#sync(next, settings);
   }
 
   async boot() {
@@ -62,7 +66,13 @@ export class Arming {
     if (!armed?.at) return;
     const { next, settings } = this.#arm(new Date(armed.at));
     this.#updateHold(next);
-    await this.#system.syncTasks(next, settings.reminderTime);
+    await this.#sync(next, settings);
+  }
+
+  // The reminder's words follow the plan, so a morning that used its plan up registers tonight's reminder again.
+  async refreshReminder() {
+    const armed = this.#store.readSafely('armed', null);
+    if (armed?.at) await this.#syncStored(armed.at);
   }
 
   async tick() {
@@ -79,11 +89,16 @@ export class Arming {
     const { next, settings } = this.#arm();
     const ringing = late < LATE_GRACE_MS ? this.#alarm.start('morning') : null;
     this.#updateHold(next);
-    await Promise.all([ringing, this.#system.syncTasks(next, settings.reminderTime)]);
+    await Promise.all([ringing, this.#sync(next, settings)]);
+  }
+
+  // Settings saved before a setting existed lack it, so the defaults fill the gap.
+  #settings() {
+    return { ...defaultSettings(), ...this.#store.read('settings', defaultSettings()) };
   }
 
   #arm(after = this.#clock.now()) {
-    const settings = this.#store.read('settings', defaultSettings());
+    const settings = this.#settings();
     const next = nextAlarm(settings, after);
     const at = next?.toISOString() ?? null;
     this.#store.write('armed', { at });
@@ -92,7 +107,11 @@ export class Arming {
   }
 
   #syncStored(at) {
-    return this.#system.syncTasks(new Date(at), this.#store.read('settings', defaultSettings()).reminderTime);
+    return this.#sync(new Date(at), this.#settings());
+  }
+
+  #sync(next, settings) {
+    return this.#system.syncTasks(next, reminderFor(settings, next), asksForPlan(settings));
   }
 
   // A running session keeps the laptop awake and the model loaded by itself, so this only releases what it took. A cold

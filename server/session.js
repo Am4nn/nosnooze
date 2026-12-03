@@ -29,8 +29,11 @@ export function reduce(session, event, now) {
   if (event.type === 'pass') {
     const passed = { ...session, phase: 'passed', passedAt: now.toISOString() };
     const delay = session.kind === 'rehearsal' ? REHEARSAL_RECHECK_DELAY : RECHECK_DELAY;
-    if (session.kind !== 'recheck') passed.recheckDueAt = new Date(now.getTime() + delay).toISOString();
-    else passed.endedAt = passed.passedAt;
+    if (session.kind !== 'recheck') {
+      passed.recheckDueAt = new Date(now.getTime() + delay).toISOString();
+      // Kept for the morning's record: when they first stood, how long each task took, and the plan it used.
+      Object.assign(passed, { upAt: event.upAt ?? null, tasks: event.tasks ?? [], plan: event.plan ?? '' });
+    } else passed.endedAt = passed.passedAt;
     return passed;
   }
   return session.kind === 'recheck' && recheckOver(session.startedAt, now) ? ended('gaveUp') : session;

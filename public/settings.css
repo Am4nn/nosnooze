@@ -53,6 +53,8 @@
 .t3 .skipnote { position: absolute; right: 0; top: -1.375rem; color: var(--amber); font-size: var(--t-small); font-weight: 750; opacity: 0; transition: opacity .3s; }
 .t3 .skipnote.on { opacity: 1; }
 
+.plan-l { margin-bottom: .375rem; }
+.plan { width: 100%; }
 .name { width: 16rem; max-width: 100%; }
 
 .wks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
@@ -84,13 +86,20 @@
 .pick.bare, .dval.empty { color: var(--chalk-2); }
 /* Wide enough for "Play 3 s", so "Stop" never shifts the Folder link. */
 .play { min-width: 7rem; }
-/* Too narrow for side by side: the checks over the thoughts, and one device a line, its label, value and actions
-   still in columns. */
+/* As many switches to a line as fit, so the five take two lines on a wide side; an extra that is off reads quieter
+   than one that is on. */
+.xtr { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
+.xr { display: flex; align-items: center; gap: .625rem; }
+.xr label { display: flex; align-items: center; gap: .75rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; cursor: pointer; transition: color .2s; }
+.xr label:has(:checked) { color: var(--chalk); }
+/* Too narrow for side by side: the checks over the thoughts, one device a line, its label, value and actions
+   still in columns, and one extra a line. */
 @container (width < 34rem) {
   .pair { display: block; }
   .pair > * + * { margin-top: var(--group); }
   .devs { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dv { grid-row: auto; grid-column: span 3; grid-template-rows: none; grid-template-columns: subgrid; }
+  .xtr { flex-direction: column; align-items: start; }
 }
 
 /* Device pickers open upward: they sit at the bottom of their column. A picker may shrink below its name, so a long

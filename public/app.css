@@ -9,6 +9,8 @@ body { display: grid; grid-template-rows: 3rem minmax(0, 1fr); height: 100vh; mi
 .tab:hover { background: var(--panel); color: var(--chalk); }
 .tab[aria-current="page"] { color: var(--chalk); }
 .tab:focus-visible { outline-offset: -2px; }
+.streak { display: flex; align-items: center; gap: .125rem; color: var(--chalk); font-weight: 800; }
+.streak svg.i { font-size: 1.1em; }
 .badge { display: grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 .3125rem; border-radius: .8125rem; background: var(--red); color: var(--ink); font-size: var(--t-tag); font-weight: 800; }
 /* One underline for all tabs, moved and stretched to the current one. */
 .tab-line { position: absolute; left: 0; bottom: 0; width: 1px; height: 3px; background: var(--yellow); transform-origin: 0 50%; transition: transform .32s var(--swap); }
@@ -19,10 +21,15 @@ body { display: grid; grid-template-rows: 3rem minmax(0, 1fr); height: 100vh; mi
 .cam-state.on { color: var(--chalk-2); }
 .cam-state.on b { color: var(--chalk); }
 .cam-state.on svg.i { color: var(--yellow); }
-/* A narrow window keeps the mark but not the word, so every tab and the camera state still fit. */
-@media (max-width: 960px) {
+/* At full size the tab bar needs about 1100px. A narrower window keeps the mark but not the word and tightens the tabs;
+   under 1040px the tabs drop their icons too, so every tab, a badge and the camera state still fit. */
+@media (max-width: 1180px) {
   .brand span { display: none; }
   .tab { padding: 0 .75rem; }
+}
+@media (max-width: 1040px) {
+  .tab { padding: 0 .5rem; }
+  .tab > svg.i { display: none; }
 }
 
 /* Pages stack in one cell, so the leaving and the arriving page can overlap while they slide. */

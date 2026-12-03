@@ -5,7 +5,7 @@ import { findCamera, frameLight, grabFrame, loadPerception, openCamera, stopStre
 import { MIN_LIGHT } from '../camera-readings.js';
 import { hipCentre } from '../logic/pose.js';
 import { seePeople, startPresence } from '../logic/presence.js';
-import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
+import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME, emptyRoom, MAX_DOOR_NAME, MAX_DOORS, MAX_POINTS, MIN_POINTS, outlineProblem, roomComplete, smoothBed, washroomDoor, withDetectedBed, withDoors } from '../logic/room.js';
 import { addBed, addDoor, areaPoints, areasOf, deleteArea, hitTest, insertPoint, movePoint, removePoint, splitEdge } from '../logic/room-edit.js';
 import { answerRoomCheck, EMPTY_MS, holdFor, lieVerdict, standVerdict, startRoomCheck, startWalk, stepRoomCheck, stepWalk } from '../logic/setup.js';
 import { pageLog } from '../log.js';
@@ -208,6 +208,12 @@ async function finishStep() {
   if (wizard.room.washroom === null) wizard.done.delete(4);
   if (wizard.room.moved) wizard.done.delete(3);
   enterStep(nextStep());
+}
+
+function startOver() {
+  wizard.map?.abort?.abort();
+  Object.assign(wizard, { done: new Set(), saveError: null, lightPct: null, map: null, edit: freshEdit(), tasks: { lie: 'todo', stand: 'todo', walk: 'todo' } });
+  enterStep(1);
 }
 
 function rerun(step) {
@@ -431,6 +437,10 @@ function finishTask(task, result) {
   log.info('task', { task, result });
   wizard.tasks[task] = result;
   resetTask();
+  if (TASKS.every((k) => wizard.tasks[k] === 'ok')) {
+    change({ ...wizard.room, checkedAt: new Date().toISOString() });
+    saveRoom();
+  }
   render();
 }
 
@@ -666,6 +676,7 @@ function act(button) {
     skip: () => finishTask(TASKS[n], 'skip'),
     redo: () => finishTask(TASKS[n], 'todo'),
     rerun: () => rerun(n),
+    'start-over': startOver,
     close: () => page.ctx.navigate('#/settings'),
   };
   actions[action]();
@@ -920,18 +931,19 @@ function summaryView() {
   const ok = TASKS.filter((k) => wizard.tasks[k] === 'ok').length;
   const skipped = TASKS.filter((k) => wizard.tasks[k] === 'skip').length;
   const lines = [
-    [true, wizard.lightPct === null ? wizard.cameraName : `${wizard.cameraName} · light ${wizard.lightPct}%`],
+    [true, wizard.lightPct === null ? wizard.cameraName || 'Checked earlier' : `${wizard.cameraName} · light ${wizard.lightPct}%`],
     [Boolean(room.bed) && doors.length > 0, `${room.bed ? '1 bed' : 'No bed'} · ${plural(doors.length, 'door')}`],
     room.moved ? [false, 'The camera moved · confirm the outlines'] : [Boolean(room.bed), room.bed ? `${plural(room.bed.length, 'point')} on the bed` : 'No bed outline'],
     [Boolean(names), names ?? 'Washroom door not set'],
-    [ok === TASKS.length, `${ok} of ${TASKS.length} done${skipped ? ` · ${skipped} skipped` : ''}`],
+    // A run that skipped step 5 has no tasks to count; the saved time stamp says whether an earlier run passed them all.
+    wizard.done.has(5) ? [ok === TASKS.length, `${ok} of ${TASKS.length} done${skipped ? ` · ${skipped} skipped` : ''}`] : room.checkedAt ? [true, `${TASKS.length} of ${TASKS.length} done`] : [false, 'Not done yet'],
   ];
   return {
     inst: 'Room mapped',
     calm: true,
     sub: 'The alarm uses these shapes. Only shapes are kept, never a picture.',
     rows: STEPS.map((name, i) => row(`sum${i}`, lines[i][0] ? 'ok' : 'warn', name, lines[i][1], { line: true, side: { buttons: [button(`rerun:${i + 1}`, 'Re-run', 'retry')] } })),
-    acts: [button('close', 'Close', 'check', 'primary')],
+    acts: [button('close', 'Close', 'check', 'primary'), button('start-over', 'Start over', 'retry')],
     why: 'Each shape is tagged with what the alarm uses it for. Re-run any step if the camera moves or the room changes.',
     shapes: shapesOf(room, (area) => (area === 'bed' ? { look: 'bed', tag: 'Bed', tagIcon: 'bed' } : area === room.washroom ? { look: 'wc', tag: 'Washroom', tagIcon: 'drop', tagLook: 'wc' } : { look: 'door', tag: room.doors[area].name, tagIcon: 'door' })),
   };
@@ -1256,8 +1268,14 @@ export function mount(container, ctx) {
     const [settings, room] = await Promise.all([getJson('/api/settings'), wizard.edited ? null : getJson('/api/room'), loadStyles('/camera-setup.css')]);
     if (page !== p) return;
     p.cameraMatch = settings?.cameraMatch ?? '';
+    // A saved map that is whole opens on its summary; setup runs again from there by choice.
+    const resumes = !wizard.room && room && roomComplete(room);
     if (room) wizard.room = room;
     wizard.room ??= emptyRoom();
+    if (resumes) {
+      wizard.done = new Set([1, 2, 3, 4]);
+      wizard.step = SUMMARY;
+    }
     root.hidden = false;
     enterStep(wizard.step, true);
   })();

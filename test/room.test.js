@@ -14,6 +14,7 @@ import {
   nearestEdge,
   nearPolygon,
   outlineProblem,
+  roomComplete,
   smoothBed,
   washroomDoor,
   withDetectedBed,
@@ -224,4 +225,13 @@ test('bed boxes are blended across fresh detections and a repeated detection lis
 test('a bed cut by the edge of the picture is clamped inside it', () => {
   const tracker = smoothBed(null, [detection('bed', box(-0.05, 0.7, 0.5, 0.4))]);
   assert.ok(near(tracker.box, box(0, 0.7, 0.45, 0.3)));
+});
+
+test('a map is complete with a bed and a washroom door, and the camera not moved', () => {
+  const full = { ...emptyRoom(), bed: boxPolygon(box(0.1, 0.5, 0.4, 0.3)), doors: [door(middle)], washroom: 0 };
+  assert.equal(roomComplete(full), true);
+  assert.equal(roomComplete({ ...full, washroom: null }), false);
+  assert.equal(roomComplete({ ...full, bed: null }), false);
+  assert.equal(roomComplete({ ...full, moved: true }), false);
+  assert.equal(roomComplete(emptyRoom()), false);
 });

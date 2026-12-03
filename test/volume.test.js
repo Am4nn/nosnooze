@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from '../public/js/logic/volume.js';
+import { nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, standingVolume, START_VOLUME, trackAbsence } from '../public/js/logic/volume.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -20,6 +20,21 @@ test('standing brings it back down to 40% within 2 s, never lower', () => {
   near(ramp(1, true, 1000), 0.7);
   near(ramp(1, true, 5000), 0.4);
   near(nextVolume(0.3, true, 1000), 0.3);
+});
+
+test('quieter with each task: standing steps down from 40% before the first task to 15% after the last', () => {
+  near(standingVolume(0, 6), 0.4);
+  near(standingVolume(6, 6), 0.15);
+  for (let done = 0; done < 6; done++) assert.ok(standingVolume(done + 1, 6) < standingVolume(done, 6), `after task ${done + 1}`);
+});
+
+test('standing lowers the song to the level it is given, and not standing still raises it to full', () => {
+  const quiet = standingVolume(3, 6);
+  let level = 1;
+  for (let t = 0; t < 5000; t += 50) level = nextVolume(level, true, 50, quiet);
+  near(level, quiet);
+  for (let t = 0; t < 75_000; t += 50) level = nextVolume(level, false, 50, quiet);
+  near(level, 1);
 });
 
 test('a page opened again mid-alarm starts where the rise would be by now, full once it has rung a minute', () => {

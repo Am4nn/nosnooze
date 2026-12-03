@@ -16,6 +16,7 @@ const ALARM = new Date(2026, 11, 3, 6, 30);
 let time;
 let started;
 let synced;
+let planAsks;
 let syncFails;
 let awake;
 let session;
@@ -34,8 +35,9 @@ const alarm = {
 };
 const system = {
   keepAwake: (on) => awake.push(on),
-  syncTasks: async (at, reminderTime) => {
+  syncTasks: async (at, reminderTime, asksForPlan) => {
     synced.push([at, reminderTime]);
+    planAsks.push(asksForPlan);
     if (syncFails) throw new Error('schtasks failed');
   },
 };
@@ -49,6 +51,7 @@ beforeEach(() => {
   time = at(ALARM) - 8 * HOUR;
   started = [];
   synced = [];
+  planAsks = [];
   syncFails = false;
   awake = [];
   warmed = 0;
@@ -66,6 +69,40 @@ test('rearm records the next alarm and registers the wake task for it', async ()
   await build().rearm();
   assert.equal(store.read('armed').at, ALARM.toISOString());
   assert.deepEqual(synced, [[ALARM, '23:30']]);
+});
+
+const withBedtime = (changes = {}) => ({ ...defaultSettings(), extras: { ...defaultSettings().extras, bedtime: true }, ...changes });
+
+test('with bedtime from wake time on, the reminder is registered 8 h 15 min before the ring, wherever arming happens', async () => {
+  store.write('settings', withBedtime());
+  const arming = build();
+  await arming.rearm();
+  synced = [];
+  await build().boot();
+  await arming.skip();
+  time = new Date(2026, 11, 4, 6, 30).getTime();
+  await build().tick();
+  assert.deepEqual(started, ['morning']);
+  assert.deepEqual(synced, [[ALARM, '22:15'], [new Date(2026, 11, 4, 6, 30), '22:15'], [new Date(2026, 11, 5, 6, 30), '22:15']]);
+});
+
+test('with bedtime from wake time on and no alarm to come, no reminder is registered and nothing throws', async () => {
+  store.write('settings', withBedtime({ weekdays: Object.fromEntries(Object.keys(defaultSettings().weekdays).map((day) => [day, null])) }));
+  await build().rearm();
+  assert.deepEqual(synced, [[null, null]]);
+});
+
+test('with bedtime from wake time on and tomorrow skipped, the reminder follows the next ring, not tomorrow\'s', async () => {
+  store.write('settings', withBedtime({ override: { date: '2026-12-03', time: null }, weekdays: { ...defaultSettings().weekdays, fri: '09:00' } }));
+  await build().rearm();
+  assert.deepEqual(synced, [[new Date(2026, 11, 4, 9, 0), '00:45']]);
+});
+
+test('settings saved before the morning extras existed still arm with their own reminder time', async () => {
+  const { extras, plan, ...older } = defaultSettings();
+  store.write('settings', { ...older, reminderTime: '22:40' });
+  await build().rearm();
+  assert.deepEqual(synced, [[ALARM, '22:40']]);
 });
 
 test('rearm keeps the armed time even when the task cannot be registered', async () => {
@@ -379,4 +416,27 @@ test('a rehearsal, passed or ringing, never moves the armed alarm, and the alarm
     await arming.tick();
     assert.deepEqual(started, ['morning'], phase);
   }
+});
+
+const withPlan = (on, plan) => ({ ...defaultSettings(), extras: { ...defaultSettings().extras, plan: on }, plan });
+
+test("the reminder asks for tomorrow's plan while Plan when you stand is on and none is written", async () => {
+  for (const [settings, asks] of [[withPlan(true, ''), true], [withPlan(true, 'Kettle on'), false], [withPlan(false, ''), false], [defaultSettings(), false]]) {
+    store.write('settings', settings);
+    await build().rearm();
+    assert.equal(planAsks.at(-1), asks, JSON.stringify(settings.extras));
+  }
+});
+
+test("once a morning has used its plan up, tonight's reminder is registered again and asks for the next one", async () => {
+  store.write('settings', withPlan(true, 'Kettle on'));
+  const arming = build();
+  await arming.rearm();
+  store.write('settings', withPlan(true, ''));
+  await arming.refreshReminder();
+  assert.deepEqual(synced, [[ALARM, '23:30'], [ALARM, '23:30']]);
+  assert.deepEqual(planAsks, [false, true]);
+  rmSync(join(dataDir, 'armed.json'));
+  await arming.refreshReminder();
+  assert.equal(synced.length, 2);
 });
