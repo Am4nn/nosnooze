@@ -9,7 +9,7 @@ import { BED_SAMPLES, bedZone, bedZoneOrSeen, confirmOutlines, DEFAULT_DOOR_NAME
 import { addBed, addDoor, areaPoints, areasOf, deleteArea, hitTest, insertPoint, movePoint, removePoint, splitEdge } from '../logic/room-edit.js';
 import { answerRoomCheck, EMPTY_MS, holdFor, lieVerdict, standVerdict, startRoomCheck, startWalk, stepRoomCheck, stepWalk } from '../logic/setup.js';
 
-const STEPS = ['Check', 'Step out', 'Name doors', 'Fine-tune', 'You in the room'];
+const STEPS = ['Check', 'Step out', 'Fix shapes', 'Name doors', 'You in the room'];
 const SUMMARY = STEPS.length + 1;
 const TASKS = ['lie', 'stand', 'walk'];
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -64,7 +64,7 @@ const SPRITE = `<svg class="sprite" aria-hidden="true"><defs>${Object.entries(IC
 const LAYOUT = `${SPRITE}
 <nav class="cs-steps" aria-label="Setup steps">
   <button type="button" class="cs-back" data-act="back">${icon('back')}<span></span></button>
-  <ol>${STEPS.map((name, i) => `<li class="cs-step"><span class="cs-n"><b>${i + 1}</b>${icon('check')}</span><span class="cs-sn">${name}${i === 3 ? '<small>optional</small>' : ''}</span><i class="cs-sbar"><i></i></i></li>`).join('')}</ol>
+  <ol>${STEPS.map((name, i) => `<li class="cs-step"><span class="cs-n"><b>${i + 1}</b>${icon('check')}</span><span class="cs-sn">${name}</span><i class="cs-sbar"><i></i></i></li>`).join('')}</ol>
 </nav>
 <div class="cs-body">
   <section class="cs-left">
@@ -109,9 +109,9 @@ const PROBLEMS = {
 const STOPPED = ['Try the camera again', 'Camera stopped · try again', 'The camera stopped. Try again.'];
 // Why the doors were not found, as the row's line and the sentence under the picture.
 const DOOR_PROBLEMS = {
-  missing: ["The local AI isn't set up · add the doors by hand", "The local AI on this laptop isn't set up, so the doors can't be found for you. Add them by hand in step 4; it takes a minute."],
-  silent: ["The local AI didn't answer · try again", 'The local AI took too long, which can happen while it starts the first time. Try again, or add the doors yourself in step 4.'],
-  none: ['None found · add them by hand in step 4', 'The local AI found no doors in the picture. Try again with the doors in view, or add them by hand in step 4.'],
+  missing: ["The local AI isn't set up · add the doors by hand", "The local AI on this laptop isn't set up, so the doors can't be found for you. Add them by hand in step 3; it takes a minute."],
+  silent: ["The local AI didn't answer · try again", 'The local AI took too long, which can happen while it starts the first time. Try again, or add the doors yourself in step 3.'],
+  none: ['None found · add them by hand in step 3', 'The local AI found no doors in the picture. Try again with the doors in view, or add them by hand in step 3.'],
   closed: ['The app stopped · open it again', 'NoSnooze stopped while looking. Open it again, then try again.'],
 };
 
@@ -134,7 +134,9 @@ const mirrored = (p) => ({ x: 1 - p.x, y: p.y });
 const doorOrder = (room) => (room.doors ?? []).map((d, i) => [d.points.reduce((sum, p) => sum + 1 - p.x, 0) / d.points.length, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
 const doorNumber = (room, i) => doorOrder(room).indexOf(i) + 1;
 const doorName = (room, i) => (i === room.washroom ? 'Washroom' : room.doors[i].name);
-const areaName = (room, area) => (area === 'bed' ? 'Bed' : `${doorName(room, area)} door`);
+// Until a door has a name of its own it goes by its number, as in the list of doors to name.
+const named = (room, i) => i === room.washroom || room.doors[i].name !== DEFAULT_DOOR_NAME;
+const areaName = (room, area) => (area === 'bed' ? 'Bed' : named(room, area) ? `${doorName(room, area)} door` : `Door ${doorNumber(room, area)}`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const seconds = (ms) => (Math.min(ms, TASK_HOLD_MS) / 1000).toFixed(1);
 const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -181,7 +183,7 @@ function enterStep(step, resuming = false) {
   wizard.step = step;
   if (step === 2 && (!wizard.map || ['count', 'empty', 'bed'].includes(wizard.map.phase))) wizard.map = freshMap();
   // Undo reaches back across steps; only the selection starts afresh.
-  if (step === 4 && !resuming) Object.assign(wizard.edit, { area: areasOf(wizard.room).includes(wizard.edit.area) ? wizard.edit.area : (areasOf(wizard.room).at(-1) ?? null), point: null });
+  if (step === 3 && !resuming) Object.assign(wizard.edit, { area: areasOf(wizard.room).includes(wizard.edit.area) ? wizard.edit.area : (areasOf(wizard.room).at(-1) ?? null), point: null });
   if (step === 5) resetTask();
   if (!page) return;
   if (step === SUMMARY) stopCamera('off');
@@ -192,14 +194,14 @@ function enterStep(step, resuming = false) {
 
 async function finishStep() {
   const step = wizard.step;
-  if (step === 4 && wizard.room.moved) change(confirmOutlines(wizard.room));
+  if (step === 3 && wizard.room.moved) change(confirmOutlines(wizard.room));
   if ((step === 3 || step === 4) && wizard.edited && !(await saveRoom())) return;
   wizard.done.add(step);
   if (step === 1) wizard.lightPct = Math.round(page.light * 100);
-  // A washroom door deleted while fine-tuning has to be picked again, and a map still flagged as moved (no bed seen this
-  // run) has to be confirmed by hand in step 4 before the alarm trusts it.
-  if (wizard.room.washroom === null) wizard.done.delete(3);
-  if (wizard.room.moved) wizard.done.delete(4);
+  // A washroom door deleted while fixing the shapes has to be picked again, and a map still flagged as moved (no bed seen
+  // this run) has to be confirmed by hand in step 3 before the alarm trusts it.
+  if (wizard.room.washroom === null) wizard.done.delete(4);
+  if (wizard.room.moved) wizard.done.delete(3);
   enterStep(nextStep());
 }
 
@@ -212,7 +214,7 @@ function rerun(step) {
 
 function goBack() {
   if (wizard.step === 1) return page.ctx.navigate('#/settings');
-  if (wizard.step === 4 && badAreas().length) {
+  if (wizard.step === 3 && badAreas().length) {
     page.blocked = true;
     return render();
   }
@@ -504,7 +506,7 @@ function pointerAt(event) {
 }
 
 function onPointerDown(event) {
-  if (wizard.step !== 4 || event.button !== 0) return;
+  if (wizard.step !== 3 || event.button !== 0) return;
   const { p, size } = pointerAt(event);
   const hit = hitTest(wizard.room, p, size, wizard.edit.area);
   page.hover = null;
@@ -530,15 +532,15 @@ function onPointerMove(event) {
   if (wizard.step !== 3 && wizard.step !== 4) return;
   const { p, size } = pointerAt(event);
   const { area, point } = wizard.edit;
-  if (wizard.step === 4 && page.drag) {
+  if (wizard.step === 3 && page.drag) {
     if (!page.drag.moved) edit(wizard.room, 'Point selected · drag it, or press Delete');
     page.drag.moved = true;
     change(movePoint(wizard.room, area, point, p));
     if (wizard.edit.fresh === area) wizard.edit.fresh = null;
     return render();
   }
-  const hit = hitTest(wizard.room, p, size, wizard.step === 4 ? area : null);
-  if (wizard.step === 3) {
+  const hit = hitTest(wizard.room, p, size, wizard.step === 3 ? area : null);
+  if (wizard.step === 4) {
     page.hover = typeof hit?.area === 'number' ? hit.area : null;
     page.el.frame.dataset.cursor = page.hover === null ? '' : 'pick';
   } else {
@@ -553,7 +555,7 @@ function onPointerUp() {
 }
 
 function onContextMenu(event) {
-  if (wizard.step !== 4) return;
+  if (wizard.step !== 3) return;
   event.preventDefault();
   const { p, size } = pointerAt(event);
   const hit = hitTest(wizard.room, p, size, wizard.edit.area);
@@ -563,14 +565,14 @@ function onContextMenu(event) {
 }
 
 function onPictureClick(event) {
-  if (wizard.step !== 3 || event.target.closest('button')) return;
+  if (wizard.step !== 4 || event.target.closest('button')) return;
   const { p, size } = pointerAt(event);
   const hit = hitTest(wizard.room, p, size, null);
   if (typeof hit?.area === 'number') pickWashroom(hit.area);
 }
 
 function onKey(event) {
-  if (wizard.step !== 4 || event.target.matches('input')) return;
+  if (wizard.step !== 3 || event.target.matches('input')) return;
   const { area, point } = wizard.edit;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     event.preventDefault();
@@ -621,7 +623,7 @@ function act(button) {
     remap: restartMap,
     'by-hand': () => {
       wizard.done.add(2);
-      enterStep(4);
+      enterStep(3);
     },
     'washroom-yes': () => pickWashroom(0),
     name: () => {
@@ -722,7 +724,7 @@ function mapView(p) {
     : ['busy', 'Checking nobody is in view'];
   // A bed not seen after the camera moved leaves the old outline untrusted until it is confirmed by hand.
   const stale = map.bedResult === 'earlier' && wizard.room.moved;
-  const bedLine = stale ? 'Not seen · confirm the old outline in step 4' : { found: 'Found · built-in detector', kept: 'Found · your outline is kept', earlier: 'Not seen · the earlier outline is kept', none: 'Not found · draw it in step 4' }[map.bedResult];
+  const bedLine = stale ? 'Not seen · confirm the old outline in step 3' : { found: 'Found · built-in detector', kept: 'Found · your outline is kept', earlier: 'Not seen · the earlier outline is kept', none: 'Not found · draw it in step 3' }[map.bedResult];
   const doorRow =
     phase === 'failed' ? row('doors', 'fail', 'Finding doors', DOOR_PROBLEMS[map.problem][0])
     : phase === 'done' ? row('doors', 'ok', 'Finding doors', `${map.found} found · local AI, ${clock(elapsed)}`)
@@ -749,7 +751,7 @@ function mapView(p) {
       : looking ? 'The built-in detector outlines the bed. It takes a moment.'
       : phase === 'doors' ? 'The local AI on this laptop is looking for doors in the empty room. It usually takes about 30 s. Only the shapes are kept, never a picture.'
       : phase === 'failed' ? DOOR_PROBLEMS[map.problem][1]
-      : `Done: ${wizard.room.bed ? '1 bed' : 'no bed'} and ${plural(map.found, 'door')}. Next, tell me which door is the washroom.`,
+      : `Done: ${wizard.room.bed ? '1 bed' : 'no bed'} and ${plural(map.found, 'door')}. Next, check the shapes.`,
     status: looking && map.seen && check.outcome === 'missing' ? { kind: '', text: 'Fooled by furniture? Move it, or step 2 waits' } : null,
     count: waiting ? Math.max(1, COUNTDOWN_S - Math.floor((Date.now() - map.countFrom) / 1000)) : null,
     banner: looking && map.seen && !checking,
@@ -768,18 +770,18 @@ function namesView() {
   const room = wizard.room;
   const order = doorOrder(room);
   const set = room.washroom !== null;
-  const doorLook = (i) => (i === room.washroom ? { look: 'wc', tag: 'Washroom', tagIcon: 'drop' } : set ? { look: page.hover === i || page.naming === i ? 'hov' : 'door', tag: room.doors[i].name, tagIcon: 'door' } : { look: page.hover === i ? 'hov' : 'ask', tag: 'Washroom?', tagIcon: 'door', tagLook: page.hover === i ? 'hov' : 'ask' });
+  const doorLook = (i) => (i === room.washroom ? { look: 'wc', tag: 'Washroom', tagIcon: 'drop' } : set ? { look: page.hover === i || page.naming === i ? 'hov' : 'door', tag: room.doors[i].name, tagIcon: 'door' } : { look: page.hover === i ? 'hov' : 'ask', tag: `Door ${doorNumber(room, i)} · Washroom?`, tagIcon: 'door', tagLook: page.hover === i ? 'hov' : 'ask' });
   const shapes = shapesOf(room, (area) => (area === 'bed' ? { look: 'bed', tag: 'Bed', tagIcon: 'bed' } : { ...doorLook(area), pick: area }));
   if (!order.length) {
-    return { inst: 'Add the doors', sub: 'No doors were found. Draw them in step 4.', rows: [], acts: [button('by-hand', 'Add doors by hand', 'plus', 'primary')], why: 'The alarm needs the washroom door to know when you leave for the washroom.', shapes, progress: 0.2 };
+    return { inst: 'Add the doors', sub: 'No doors yet. Draw them in step 3.', rows: [], acts: [button('by-hand', 'Add doors by hand', 'plus', 'primary')], why: 'The alarm needs the washroom door to know when you leave for the washroom.', shapes, progress: 0.2 };
   }
   if (order.length === 1 && !set) {
     return {
       inst: 'Is this the washroom door?',
       sub: 'Only one door was found.',
       rows: [row('door0', 'ask', 'Door 1', 'The only door in the picture')],
-      acts: [button('washroom-yes', 'Yes, washroom', 'check', 'primary'), button('by-hand', 'No, add it in step 4', 'arrow')],
-      why: 'The alarm needs the washroom door to know when you leave for the washroom. If this is another door, add the washroom door by hand in step 4.',
+      acts: [button('washroom-yes', 'Yes, washroom', 'check', 'primary'), button('by-hand', 'No, add it in step 3', 'arrow')],
+      why: 'The alarm needs the washroom door to know when you leave for the washroom. If this is another door, add the washroom door by hand in step 3.',
       shapes,
       progress: 0.5,
     };
@@ -810,17 +812,17 @@ function editView() {
   const problem = (area) => OUTLINE_PROBLEMS[outlineProblem(areaPoints(room, area))];
   const areas = [...(room.bed ? ['bed'] : []), ...doorOrder(room)];
   const firstBad = areas.map(problem).find(Boolean);
-  const tagOf = (area) => (area === 'bed' ? ['Bed', 'bed'] : area === room.washroom ? ['Washroom', 'drop'] : [room.doors[area].name, 'door']);
+  const tagOf = (area) => (area === 'bed' ? ['Bed', 'bed'] : area === room.washroom ? ['Washroom', 'drop'] : [named(room, area) ? room.doors[area].name : `Door ${doorNumber(room, area)}`, 'door']);
   const hover = page.hover;
   const status =
     firstBad ? { kind: 'err', text: page.blocked ? `Fix the shape before leaving · ${firstBad[1]}` : `${firstBad[0]} · ${firstBad[1]}` }
     : page.note ? { kind: '', text: page.note }
     : hover?.edge ? { kind: '', text: 'Click to add a point here' }
-    : room.moved ? { kind: 'warn', text: 'The camera moved · check each outline, then Done' }
+    : room.moved ? { kind: 'warn', text: 'The camera moved · check each outline' }
     : null;
   return {
-    inst: room.moved ? 'Check every shape' : 'Fix any shape',
-    sub: room.moved ? 'The camera moved. Drag points onto the bed and doors as they are now.' : 'Optional. Drag a point, or click an edge to add one.',
+    inst: room.moved ? 'Check every shape' : 'Check the shapes',
+    sub: room.moved ? 'The camera moved. Drag points onto the bed and doors as they are now.' : "Fix any that are wrong: drag a point, add a door, or delete one that isn't a door.",
     rows: areas.map((area) =>
       row(`area${area}`, problem(area) ? 'fail' : fresh === area ? 'ask' : 'ok', areaName(room, area), problem(area)?.[0] ?? (fresh === area ? 'Drag its points into place' : plural(areaPoints(room, area).length, 'point')), { sel: area === selected, select: area }),
     ),
@@ -830,7 +832,7 @@ function editView() {
       button('undo', 'Undo', 'undo', 'ghost', !wizard.edit.history.length),
       button('delete', 'Delete', 'trash', 'ghost', selected === null),
     ],
-    acts: [next(Boolean(firstBad), 'Done', 'check')],
+    acts: [next(Boolean(firstBad), 'Looks right', 'check')],
     status,
     hints: true,
     why: 'Shapes are outlines in the camera picture, with as many points as you need. The alarm checks your hips against the bed outline and your path against the washroom door.',
@@ -853,25 +855,25 @@ function roomCheckView(p) {
   // What a morning trusts: no outline at all while the map is flagged as moved.
   const bed = bedZone(room);
   const door = washroomDoor(room);
-  const movedLine = ['fail', 'The camera moved · confirm the outlines in step 4'];
+  const movedLine = ['fail', 'The camera moved · confirm the outlines in step 3'];
   const all = TASKS.every((k) => wizard.tasks[k] === 'ok');
   const state = (k) => (wizard.tasks[k] === 'ok' ? 'ok' : wizard.tasks[k] === 'skip' ? 'skip' : k === task ? 'ask' : 'todo');
   const side = (k) => ({ buttons: [k === task ? button(`skip:${TASKS.indexOf(k)}`, 'Skip') : wizard.tasks[k] !== 'todo' ? button(`redo:${TASKS.indexOf(k)}`, 'Retry', 'retry') : null].filter(Boolean) });
   const holding = t.held > 0 && (t.verdict === 'yes' || t.verdict === 'away');
-  const lieLine = !bed ? (room.moved ? movedLine : ['fail', 'No bed outline · draw one in step 4']) : t.verdict === 'outside' ? ['warn', 'Hips outside the bed area · move onto it'] : holding ? ['ask', `Lying inside the bed area · ${seconds(t.held)} of 5 s`] : ['ask', 'Waiting for you to lie down'];
+  const lieLine = !bed ? (room.moved ? movedLine : ['fail', 'No bed outline · draw one in step 3']) : t.verdict === 'outside' ? ['warn', 'Hips outside the bed area · move onto it'] : holding ? ['ask', `Lying inside the bed area · ${seconds(t.held)} of 5 s`] : ['ask', 'Waiting for you to lie down'];
   const standLine =
     t.verdict === 'onBed' ? ['warn', 'On the bed · stand clear of it']
     : t.verdict === 'chair' ? ['warn', "Move the chair aside · it's hiding your legs"]
     : t.verdict === 'legsHidden' ? ['warn', "Something's hiding your legs · move it aside"]
     : holding ? ['ask', `Standing · ${seconds(t.held)} of 5 s`]
     : ['ask', 'Get up, knees in view'];
-  const walkLine = !door ? (room.moved ? movedLine : ['fail', 'No washroom door · set it in step 3']) : t.walk.awaySinceMs !== null ? ['ask', 'Out of view · come back'] : t.missed ? ['warn', 'Not by the washroom door · go again'] : ['ask', 'Walk to the washroom door'];
+  const walkLine = !door ? (room.moved ? movedLine : ['fail', 'No washroom door · set it in step 4']) : t.walk.awaySinceMs !== null ? ['ask', 'Out of view · come back'] : t.missed ? ['warn', 'Not by the washroom door · go again'] : ['ask', 'Walk to the washroom door'];
   const line = (k, live, done) => (wizard.tasks[k] === 'ok' ? ['ok', done] : wizard.tasks[k] === 'skip' ? ['skip', 'Skipped · retry any time'] : k === task ? live : ['todo', 'Next']);
   const lines = { lie: line('lie', lieLine, 'Lying inside the bed area'), stand: line('stand', standLine, 'Standing, knees in view'), walk: line('walk', walkLine, 'Out through the washroom door and back') };
   const why = {
-    lie: t.verdict === 'outside' ? 'Your hips are outside the bed outline, so this would not count as in bed. Move onto the bed, or fix the outline in step 4.' : holding ? 'Seen lying with your hips inside the bed outline. Hold it.' : 'The camera checks that lying down inside the bed outline is seen as "in bed".',
+    lie: t.verdict === 'outside' ? 'Your hips are outside the bed outline, so this would not count as in bed. Move onto the bed, or fix the outline in step 3.' : holding ? 'Seen lying with your hips inside the bed outline. Hold it.' : 'The camera checks that lying down inside the bed outline is seen as "in bed".',
     stand: 'Standing anywhere outside the bed counts, as long as the camera sees your knees.',
-    walk: t.missed ? 'You left away from the washroom door, so a morning would not count it. Go again through that door, or fix its outline in step 4.' : 'A quick walk out and back is enough here. In the morning the washroom task still needs 3 minutes away.',
+    walk: t.missed ? 'You left away from the washroom door, so a morning would not count it. Go again through that door, or fix its outline in step 3.' : 'A quick walk out and back is enough here. In the morning the washroom task still needs 3 minutes away.',
   };
   const hip = task === 'lie' && bed && (t.verdict === 'yes' || t.verdict === 'outside') && t.person ? { at: mirrored(hipCentre(t.person)), ok: t.verdict === 'yes' } : null;
   return {
@@ -907,8 +909,8 @@ function summaryView() {
   const lines = [
     [true, wizard.lightPct === null ? wizard.cameraName : `${wizard.cameraName} · light ${wizard.lightPct}%`],
     [Boolean(room.bed) && doors.length > 0, `${room.bed ? '1 bed' : 'No bed'} · ${plural(doors.length, 'door')}`],
-    [Boolean(names), names ?? 'Washroom door not set'],
     room.moved ? [false, 'The camera moved · confirm the outlines'] : [Boolean(room.bed), room.bed ? `${plural(room.bed.length, 'point')} on the bed` : 'No bed outline'],
+    [Boolean(names), names ?? 'Washroom door not set'],
     [ok === TASKS.length, `${ok} of ${TASKS.length} done${skipped ? ` · ${skipped} skipped` : ''}`],
   ];
   return {
@@ -923,7 +925,7 @@ function summaryView() {
 }
 
 function view(p) {
-  const v = [null, checkView, mapView, namesView, editView, roomCheckView, summaryView][wizard.step](p);
+  const v = [null, checkView, mapView, editView, namesView, roomCheckView, summaryView][wizard.step](p);
   const model = wizard.step === 2 || wizard.step === 5 ? p.model : 'ready';
   if (p.cam === 'live' && model !== 'ready') {
     v.status = model === 'failed' ? { kind: 'err', text: 'The pose model did not load · load it again' } : { kind: '', text: 'Loading the pose model…' };
@@ -1081,6 +1083,7 @@ function updateMark(node, spec) {
   node.style.left = `${spec.at.x * 100}%`;
   node.style.top = spec.kind === 'tag' ? `max(${spec.at.x < PLATE_SHARE ? TAG_UNDER_PLATE_REM : TAG_TOP_REM}rem, ${spec.at.y * 100}%)` : `${spec.at.y * 100}%`;
   if (spec.kind === 'tag') {
+    node.style.setProperty('--x', spec.at.x);
     setClass(node, `cs-tag ${spec.look ?? ''}`);
     const html = `${icon(spec.icon)}<span></span>`;
     if (node.dataset.icon !== spec.icon) {
@@ -1146,7 +1149,7 @@ function renderPicture(p, v) {
     setText(p.el.msg.children[1], message[1]);
     setText(p.el.msg.children[2], message[2]);
   }
-  const toast = wizard.step === 4 ? p.toast : null;
+  const toast = wizard.step === 3 ? p.toast : null;
   p.el.toast.classList.toggle('on', Boolean(toast));
   if (toast) {
     p.el.toast.classList.toggle('flip', toast.spot.x > 0.5);

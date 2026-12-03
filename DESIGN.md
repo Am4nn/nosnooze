@@ -329,7 +329,7 @@ One scale, kept as tokens in `style.css`; no page sets a size of its own. Sizes 
 - **Section heading** `.st` (Sofia Sans 800, body size, line-height 1.2, Chalk): every section's name, with a "?" or one quiet link at the end at most. A link in it reaches into the space around it, so every heading row is one line tall.
 - **Label** `--t-label` (Sofia Sans 750, 0.9375rem, 15px, chalk 2): tabs, every button, link and segment, tips and fix sentences.
 - **Small** `--t-small` (Sofia Sans 650–750, 0.8125rem, 13px): the label above a control ("Tomorrow", "Camera"), captions, stop names, notes and counters.
-- **Tag** `--t-tag` (0.75rem, 12px): only badges, tags, keys and "optional".
+- **Tag** `--t-tag` (0.75rem, 12px): only badges, tags and keys.
 - **Rehearsal count** (Extra Condensed 800, 230px), on the alarm stage.
 
 ### Scaling rule
@@ -581,7 +581,7 @@ These open other pages:
 - Test tonight: "Run all".
 - Thoughts: "Add", disabled until there's text.
 - Music: "Open folder".
-- Camera setup: "Next" or "Done".
+- Camera setup: "Next" or "Looks right".
 
 Everything else is a ghost button or a text link (icon + label, Chalk 2, with Panel fill and Chalk text on hover).
 
@@ -720,7 +720,7 @@ Reference mock: `private/design/mock-camera-setup.html`. The camera is on for th
 
 **Step bar** (4rem, full width, 1px Rule bottom line):
 - **Back cell** (4rem): an arrow plus "Back" ("Settings" on step 1), with a 1px Rule right edge.
-- **Five equal steps** across the rest of the width: a 1.75rem number circle and a name (label/750). Fine-tune carries a tag-size "optional".
+- **Five equal steps** across the rest of the width: a 1.75rem number circle and a name (label/750).
   - To do: a 2px #5A574F ring, name in Dim.
   - Now: a yellow circle with Ink text, name in Chalk.
   - Done: a Chalk circle with an Ink check.
@@ -749,18 +749,24 @@ Reference mock: `private/design/mock-camera-setup.html`. The camera is on for th
      - "Yes", or no answer: "Still see you · step out" again, and it is asked again only after another 20 s of the same.
      - Without the local AI, it waits as before, with the hint "Fooled by furniture? Move it, or step 2 waits".
      - Only setup asks it; a morning never does.
-   - If the AI fails, he gets "Try again" or "Add doors by hand".
-3. **Name doors:**
-   - Picking the washroom door is required: until then the line reads "Pick the washroom door to continue".
+   - If the AI fails, he gets "Try again" or "Add doors by hand", which goes to step 3.
+   - When it's done: "Next, check the shapes."
+3. **Fix shapes:** the polygon editor, below. The shapes are fixed before anything is chosen on them.
+   - "Check the shapes" / "Fix any that are wrong: drag a point, add a door, or delete one that isn't a door." After a camera move: "Check every shape".
+   - "Looks right" moves on at once when nothing is wrong.
+   - Door tags read "Door 1", "Door 2" (numbered left to right as seen) until a door has a name, so they match step 4's list. The washroom door's tag stays "Washroom".
+4. **Name doors,** on the fixed doors:
+   - Picking the washroom door is required: until then the line reads "Pick the washroom door to continue", and each door's tag reads "Door 2 · Washroom?" in yellow, matching its row.
+   - One door: "Is this the washroom door?"; "No" goes back to step 3 to add it. No doors: "Add the doors" / "No doors yet. Draw them in step 3."
+   - A washroom door deleted in step 3 has to be picked again here.
    - Other doors are Balcony, Other, or a typed name (up to 20 characters, with an "n / 20" counter), as a segmented control on its own line under the door's name. Tags on the picture update as he types.
-4. **Fine-tune** (optional): the polygon editor, below.
 5. **You in the room:** three tasks, each of which can be skipped.
    - Lie in bed for 5 s, with the hips inside the bed outline, shown by a "Lying 2.9 s" bar.
    - Stand up for 5 s, anywhere outside the bed, with knees in view.
    - Walk out of the washroom door and back.
    - There's no spot area. Mornings keep the 3-minute washroom rule.
 
-**Summary:** what was saved (camera · light, 1 bed · 2 doors, door names, points, 3 of 3 tasks), then "Close".
+**Summary:** what was saved (camera · light, 1 bed · 2 doors, points, door names, 3 of 3 tasks), one line under each step, then "Close".
 
 **Polygon editor:**
 - **Areas:** polygons in sensor coordinates (1280×720), with any number of points (3 or more), drawn with 2px non-scaling strokes.
@@ -771,7 +777,7 @@ Reference mock: `private/design/mock-camera-setup.html`. The camera is on for th
   - Click an edge to add a point; a yellow + follows the pointer on the edge.
   - Del or right-click removes a point, and a toast offers "Point removed · Undo".
 - **Tools,** two rows of two equal ghost buttons above the primary: "+ Bed area", "+ Door", "Undo", "Delete".
-- **Invalid shape:** when edges cross, the outline and its tag turn red ("Bed · edges cross"). The status reads "Edges cross · move a point back, or Undo" (red), and Done is disabled until it's fixed.
+- **Invalid shape:** when edges cross, the outline and its tag turn red ("Bed · edges cross"). The status reads "Edges cross · move a point back, or Undo" (red), and "Looks right" is disabled until it's fixed.
 - **Hint line** at the bottom: "Drag a point · Click an edge to add a point · Del or right-click removes a point".
 
 ### Motion summary
