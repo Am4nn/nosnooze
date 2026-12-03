@@ -141,6 +141,8 @@ function routineScreen(alarm, now, song) {
 
 // The selfie waits on the Done screen until it is taken or skipped.
 const selfieRunning = (alarm) => alarm.selfie?.result === null;
+// A real morning with the switch on ends in a selfie, which starts only once the pass has landed.
+const selfieAhead = (alarm) => alarm.selfieOn && !isRehearsal(alarm.session) && !alarm.selfie?.result;
 
 // Saved is unknown until the photo has reached the server, and stays so when it was skipped.
 function doneSub(selfie) {
@@ -269,8 +271,9 @@ export function screenModel(alarm, now, wallMs) {
       progress: Math.min(1, elapsed / THOUGHT_PROGRESS_MS),
       secondsLeft: Math.max(0, Math.ceil((THOUGHT_PROGRESS_MS - elapsed) / 1000)),
     },
-    // Once they are done, the plan is shown large, and the thought it took the place of moves under it.
-    plan: alarm.stage === 'done' && alarm.plan ? { text: alarm.plan, thought: quoted(alarm.thought) } : null,
+    // Once they are done, the plan is shown large, and the thought it took the place of moves under it. It covers the
+    // camera, so it waits for the selfie.
+    plan: alarm.stage === 'done' && alarm.plan && !selfieAhead(alarm) ? { text: alarm.plan, thought: quoted(alarm.thought) } : null,
     clock: hhmm(wallMs),
     rehearsal: isRehearsal(alarm.session),
     song,

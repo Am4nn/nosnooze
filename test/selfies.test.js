@@ -56,10 +56,10 @@ test('a selfie is kept as the morning\'s date, read back by a fixed name, and ne
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { date: '2026-12-03' });
   assert.deepEqual(readFileSync(join(selfiesDir, '2026-12-03.jpg')), PHOTO);
-  const { photos, hasReference, mark } = await list();
+  const { photos, reference, mark } = await list();
   assert.deepEqual(photos.map((p) => p.date), ['2026-12-03']);
   assert.ok(Math.abs(Date.parse(photos[0].at) - Date.now()) < 60_000);
-  assert.equal(hasReference, false);
+  assert.equal(reference, null);
   assert.equal(mark, null);
   const image = await fetch(`${origin}/api/selfies/2026-12-03.jpg`);
   assert.equal(image.status, 200);
@@ -68,16 +68,17 @@ test('a selfie is kept as the morning\'s date, read back by a fixed name, and ne
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), PHOTO);
 });
 
-test('the first selfie also sets the reference and its mark, and counts as that morning\'s photo', async () => {
+test('the first selfie also sets the reference and its mark, dated as that morning\'s photo', async () => {
   assert.equal((await post({ jpeg: PHOTO.toString('base64'), reference: true, mark: MARK })).status, 200);
-  const { photos, hasReference, mark } = await list();
+  const { photos, reference, mark } = await list();
   assert.deepEqual(photos.map((p) => p.date), ['2026-12-03']);
-  assert.equal(hasReference, true);
+  assert.equal(reference, '2026-12-03');
   assert.deepEqual(mark, MARK);
-  const reference = await fetch(`${origin}/api/selfies/reference.jpg`);
-  assert.equal(reference.status, 200);
-  assert.equal(reference.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(Buffer.from(await reference.arrayBuffer()), PHOTO);
+  assert.deepEqual(JSON.parse(readFileSync(join(selfiesDir, 'mark.json'), 'utf8')), { date: '2026-12-03', ...MARK });
+  const copy = await fetch(`${origin}/api/selfies/reference.jpg`);
+  assert.equal(copy.status, 200);
+  assert.equal(copy.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Buffer.from(await copy.arrayBuffer()), PHOTO);
   assert.deepEqual(filesUnder(selfiesDir), ['2026-12-03.jpg', 'mark.json', 'reference.jpg'].map((name) => join('selfies', name)));
 });
 
@@ -149,21 +150,55 @@ test('only the fixed names are served: a bad date or name gives 404', async () =
 test('the list holds only the dated photos, sorted by date', async () => {
   mkdirSync(selfiesDir, { recursive: true });
   for (const name of ['2026-12-05.jpg', '2026-11-30.jpg', 'reference.jpg', '2026-12-01.jpg', 'notes.txt', '2026-12-02.jpg.tmp']) writeFileSync(join(selfiesDir, name), PHOTO);
-  const { photos, hasReference } = await list();
+  const { photos, reference } = await list();
   assert.deepEqual(photos.map((p) => p.date), ['2026-11-30', '2026-12-01', '2026-12-05']);
-  assert.equal(hasReference, false);
+  assert.equal(reference, null);
 });
 
 test('one photo can be deleted by its date; a bad or missing date gives 404', async () => {
   mkdirSync(selfiesDir, { recursive: true });
   for (const name of ['2026-12-01.jpg', '2026-12-02.jpg', 'reference.jpg']) writeFileSync(join(selfiesDir, name), PHOTO);
-  assert.equal((await send('DELETE', '/api/selfies/2026-12-01')).status, 200);
-  assert.deepEqual((await list()).photos.map((p) => p.date), ['2026-12-02']);
-  for (const path of ['2026-12-01', '2026-12-1', 'reference', 'reference.jpg', '2026-12-02.jpg', '..%2Fsettings']) {
+  assert.equal((await send('DELETE', '/api/selfies/2026-12-02')).status, 200);
+  assert.deepEqual((await list()).photos.map((p) => p.date), ['2026-12-01']);
+  for (const path of ['2026-12-02', '2026-12-1', 'reference', 'reference.jpg', '2026-12-01.jpg', '..%2Fsettings']) {
     assert.equal((await send('DELETE', `/api/selfies/${path}`)).status, 404, path);
   }
   assert.ok(existsSync(join(selfiesDir, 'reference.jpg')));
   assert.ok(existsSync(join(dataDir, 'settings.json')));
+});
+
+const addPhoto = (date) => writeFileSync(join(selfiesDir, `${date}.jpg`), PHOTO);
+const REFERENCE_FILES = ['mark.json', 'reference.jpg'].map((name) => join('selfies', name));
+
+test('deleting the photo the reference was taken from deletes the reference and its mark too', async () => {
+  await post({ jpeg: PHOTO.toString('base64'), reference: true, mark: MARK });
+  addPhoto('2026-12-04');
+  assert.equal((await send('DELETE', '/api/selfies/2026-12-03')).status, 200);
+  assert.deepEqual(filesUnder(selfiesDir), [join('selfies', '2026-12-04.jpg')]);
+  const { photos, reference, mark } = await list();
+  assert.deepEqual([photos.map((p) => p.date), reference, mark], [['2026-12-04'], null, null]);
+});
+
+test('deleting any other photo leaves the reference, even an older one', async () => {
+  await post({ jpeg: PHOTO.toString('base64'), reference: true, mark: MARK });
+  addPhoto('2026-12-01');
+  addPhoto('2026-12-04');
+  for (const date of ['2026-12-01', '2026-12-04']) assert.equal((await send('DELETE', `/api/selfies/${date}`)).status, 200);
+  assert.deepEqual(filesUnder(selfiesDir), [join('selfies', '2026-12-03.jpg'), ...REFERENCE_FILES]);
+  assert.equal((await list()).reference, '2026-12-03');
+});
+
+test('a mark saved without its date belongs to the oldest photo', async () => {
+  mkdirSync(selfiesDir, { recursive: true });
+  ['2026-12-01', '2026-12-02'].forEach(addPhoto);
+  writeFileSync(join(selfiesDir, 'reference.jpg'), PHOTO);
+  writeFileSync(join(selfiesDir, 'mark.json'), JSON.stringify(MARK));
+  const { reference, mark } = await list();
+  assert.deepEqual([reference, mark], ['2026-12-01', MARK]);
+  assert.equal((await send('DELETE', '/api/selfies/2026-12-02')).status, 200);
+  assert.deepEqual(filesUnder(selfiesDir), [join('selfies', '2026-12-01.jpg'), ...REFERENCE_FILES]);
+  assert.equal((await send('DELETE', '/api/selfies/2026-12-01')).status, 200);
+  assert.deepEqual(filesUnder(selfiesDir), []);
 });
 
 test('delete all needs confirm, then removes every photo, the reference and its mark', async () => {
@@ -174,7 +209,7 @@ test('delete all needs confirm, then removes every photo, the reference and its 
   assert.ok(existsSync(join(selfiesDir, 'reference.jpg')));
   assert.equal((await send('POST', '/api/selfies/delete-all', { confirm: true })).status, 200);
   assert.equal(existsSync(selfiesDir), false);
-  assert.deepEqual(await list(), { photos: [], hasReference: false, mark: null });
+  assert.deepEqual(await list(), { photos: [], reference: null, mark: null });
   assert.equal((await send('POST', '/api/selfies/delete-all', { confirm: true })).status, 200);
 });
 

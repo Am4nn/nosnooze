@@ -45,14 +45,19 @@ function photos() {
   return names.filter((name) => PHOTO.test(name)).sort().map((name) => ({ date: name.slice(0, 10), at: statSync(join(folder(), name)).mtime.toISOString() }));
 }
 
-// A mark without its reference photo, or one that can't be read, is no reference: the next selfie sets a new one.
-function readMark() {
+function readJson(file) {
   try {
-    const mark = JSON.parse(readFileSync(join(folder(), MARK), 'utf8'));
-    return isMark(mark) && existsSync(join(folder(), REFERENCE)) ? mark : null;
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
+}
+
+// The mark, and the date of the photo the reference was taken from. A mark saved without that date, or none that can be
+// read, belongs to the oldest photo. A mark without its reference photo is no reference: the next selfie sets a new one.
+function readReference() {
+  const { date = photos()[0]?.date ?? null, ...mark } = readJson(join(folder(), MARK)) ?? {};
+  return { date, mark: isMark(mark) && existsSync(join(folder(), REFERENCE)) ? mark : null };
 }
 
 // Only the Done screen of a real morning, just after it passed: never a rehearsal, never a re-check.
@@ -69,8 +74,8 @@ function bodyProblem(body) {
 export function selfieRoutes({ loadSettings, alarm }) {
   return [
     ['GET /api/selfies', async () => {
-      const mark = readMark();
-      return { status: 200, json: { photos: photos(), hasReference: mark !== null, mark } };
+      const { date, mark } = readReference();
+      return { status: 200, json: { photos: photos(), reference: mark ? date : null, mark } };
     }],
     ['GET /api/selfies/:id', async (req, body, name) => (PHOTO.test(name) || name === REFERENCE ? { status: 200, file: join(folder(), name), headers: NO_STORE } : NOT_FOUND)],
     // Named by the morning's ring date, so it joins that morning's record.
@@ -86,15 +91,18 @@ export function selfieRoutes({ loadSettings, alarm }) {
       save(`${date}.jpg`, photo);
       if (body.reference) {
         save(REFERENCE, photo);
-        save(MARK, JSON.stringify(body.mark));
+        save(MARK, JSON.stringify({ date, ...body.mark }));
       }
       log.info('selfie', 'saved', { date, reference: Boolean(body.reference) });
       return { status: 200, json: { date } };
     }, { maxBodyBytes: MAX_BODY_BYTES })],
+    // No copy of a deleted photo is kept: the reference taken from it goes too, and the next selfie sets a new spot.
     ['DELETE /api/selfies/:id', async (req, body, date) => {
       if (!DATE.test(date) || !existsSync(join(folder(), `${date}.jpg`))) return NOT_FOUND;
+      const reference = readReference().date === date;
       rmSync(join(folder(), `${date}.jpg`));
-      log.info('selfie', 'deleted', { date });
+      if (reference) [REFERENCE, MARK].forEach((name) => rmSync(join(folder(), name), { force: true }));
+      log.info('selfie', 'deleted', { date, reference });
       return { status: 200, json: {} };
     }],
     // The whole folder goes, so a photo left half-written by a crash goes with the rest.

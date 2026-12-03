@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isGoodMorning, recent, streaks } from '../public/js/logic/stats.js';
+import { framesFor, isGoodMorning, recent, streaks, videoName } from '../public/js/logic/stats.js';
 
 const MIN = 60_000;
 const RING = '2026-12-03T06:30:00.000Z';
 const afterRing = (ms) => new Date(Date.parse(RING) + ms).toISOString();
-const morning = (over = {}) => ({ date: '2026-12-03', kind: 'morning', ringAt: RING, upAt: afterRing(2 * MIN), doneAt: afterRing(18 * MIN), tasks: [], recheck: 'up', plan: '', good: true, selfie: false, ...over });
+const morning = (over = {}) => ({ date: '2026-12-03', kind: 'morning', ringAt: RING, upAt: afterRing(2 * MIN), doneAt: afterRing(18 * MIN), tasks: [], recheck: 'up', plan: '', good: true, ...over });
 const day = (date, good) => morning({ date, good });
 
 test('a good morning is up within 10 minutes of the ring, with the tasks finished', () => {
@@ -37,4 +37,20 @@ test('recent counts the mornings of the last 14 local days, today included, and 
   assert.deepEqual(recent(records, '2026-12-03'), { good: 2, total: 3 });
   assert.deepEqual(recent(records, '2026-12-03', 1), { good: 1, total: 1 });
   assert.deepEqual(recent(records, '2026-03-01'), { good: 0, total: 0 });
+});
+
+const photosOn = (...dates) => dates.map((date) => ({ date, at: `${date}T06:40:00.000Z` }));
+
+test('a timelapse range counts days back from the newest photo, so it never comes up empty while there is one', () => {
+  const photos = photosOn('2025-12-03', '2025-12-04', '2026-11-03', '2026-11-04', '2026-11-26', '2026-11-27', '2026-12-03');
+  const dates = (days) => framesFor(photos, days).map((photo) => photo.date);
+  assert.deepEqual(dates(7), ['2026-11-27', '2026-12-03']);
+  assert.deepEqual(dates(30), ['2026-11-04', '2026-11-26', '2026-11-27', '2026-12-03']);
+  assert.deepEqual(dates(365), dates(Infinity).slice(1));
+  assert.deepEqual(dates(Infinity), photos.map((photo) => photo.date));
+  assert.deepEqual(framesFor([], 7), []);
+});
+
+test('the saved video is named by its first and last photo', () => {
+  assert.equal(videoName(photosOn('2026-11-04', '2026-11-20', '2026-12-03')), 'nosnooze-timelapse-2026-11-04-2026-12-03.webm');
 });

@@ -27,7 +27,7 @@ function morningRecord(session) {
     recheck: morning.passedAt ? RECHECK_RESULTS[session.phase] : 'none',
     plan: morning.plan ?? '',
   };
-  return { ...record, good: isGoodMorning(record), selfie: false };
+  return { ...record, good: isGoodMorning(record) };
 }
 
 // Called with each session that has just ended; a morning is written once its re-check is over, or when it ended with

@@ -16,8 +16,8 @@
 
 /* One bar per morning on a baseline, the 10 min line behind them, its label in a gutter on the right so no bar covers it.
    The chart is as wide as its bars, so the dates under it stay under the first and last one. */
-.chart { --gutter-r: 3.75rem; display: grid; gap: .5rem; width: fit-content; max-width: 100%; }
-.plot { position: relative; height: 9rem; padding-right: var(--gutter-r); }
+.chart { --gutter-r: 3.75rem; display: grid; gap: .5rem; width: fit-content; min-width: 0; max-width: 100%; }
+.plot { position: relative; min-width: 0; height: 9rem; padding-right: var(--gutter-r); }
 .bars { display: flex; gap: 2px; height: 100%; box-shadow: inset 0 -1px 0 var(--rule-strong); }
 .cb { position: relative; display: flex; flex: 0 1 auto; align-items: flex-end; width: 1.75rem; min-width: 0; cursor: default; transition: background-color .15s; }
 .cb:hover { background: var(--panel); }
@@ -33,10 +33,41 @@
 .mtab { width: 100%; border-collapse: collapse; color: var(--chalk); font-size: var(--t-body); font-weight: 650; }
 .mtab th { padding: 0 1.25rem .5rem 0; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; text-align: left; white-space: nowrap; }
 .mtab td { height: var(--control); padding: 0 1.25rem 0 0; white-space: nowrap; box-shadow: inset 0 1px 0 var(--rule); }
+.mtab th:last-child, .mtab td:last-child { padding-right: 0; }
 .mtab .g { width: 1.5rem; padding-right: .5rem; }
 .mtab .g svg.i { display: block; stroke-width: 3; }
 .mtab .d { font-weight: 750; }
 .mtab .no, .mtab small { color: var(--dim); }
 .mtab small { font-size: var(--t-small); font-weight: 700; }
-.mtab .p { width: 100%; max-width: 0; overflow: hidden; padding-right: 0; color: var(--chalk-2); text-overflow: ellipsis; }
+.mtab .p { width: 100%; max-width: 0; overflow: hidden; color: var(--chalk-2); text-overflow: ellipsis; }
+.mtab .s img { display: block; height: 2rem; aspect-ratio: 4 / 3; object-fit: cover; background: var(--panel); }
 .stats .more { margin: .5rem 0 0 calc(-1 * var(--control-pad)); }
+
+/* The timelapse: the player with its controls beside it (under it when there is no room), the range's photos in a strip
+   under them, then the delete row. The player box keeps the camera's 4:3, so a photo loading never moves anything. */
+.lapse { display: grid; gap: var(--inner); }
+.ltop { display: flex; flex-wrap: wrap; align-items: start; gap: var(--inner) 2.5rem; }
+.lplay { flex: 0 1 36rem; aspect-ratio: 4 / 3; background: var(--camera-ground); }
+.lplay canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lside { display: grid; justify-items: start; gap: 1.25rem; }
+.lset { display: grid; gap: 1.25rem; min-inline-size: 0; border: 0; }
+.lset .small { margin-bottom: .375rem; }
+.lset:disabled .seg > label { color: var(--dim); cursor: default; }
+.lbtns { display: flex; gap: .75rem; }
+.lbtns .btn { min-width: 7.5rem; }
+.lcap { color: var(--dim); font-size: var(--t-small); font-weight: 700; }
+/* The outlines sit inside the photos, where the strip's scrolling edge can't cut them. */
+.lstrip { display: flex; gap: 2px; overflow-x: auto; }
+.lth { position: relative; flex: none; }
+.lshow, .ldel { outline-offset: -2px; }
+.lshow { display: block; }
+.lshow img { display: block; width: 4.5rem; aspect-ratio: 4 / 3; object-fit: cover; background: var(--panel); }
+.lth.on .lshow { outline: 2px solid var(--chalk); }
+.lth .lshow:focus-visible { outline-color: var(--yellow); }
+.ldel { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; background: var(--ground); color: var(--chalk-2); opacity: 0; transition: opacity .15s, color .2s; }
+.ldel svg.i { font-size: .875rem; stroke-width: 2.6; }
+.lth:hover .ldel, .ldel:focus-visible { opacity: 1; }
+.ldel:hover { color: var(--chalk); }
+.lact { display: flex; align-items: center; gap: .75rem; min-height: var(--control); }
+.lact p { margin-right: .5rem; color: var(--chalk); font-size: var(--t-label); font-weight: 750; }
+.lact small { display: block; color: var(--chalk-2); font-size: var(--t-small); font-weight: 650; }

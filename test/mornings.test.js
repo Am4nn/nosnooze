@@ -51,7 +51,7 @@ test('a morning is recorded once its re-check passes, with when they stood, fini
   time += MIN;
   await alarm.pass({ upAt: null, tasks: [] });
   assert.deepEqual(readMornings(), [{
-    date: '2026-12-03', kind: 'morning', ringAt: iso(RING), upAt: iso(RING + 2 * MIN), doneAt: iso(RING + 7 * MIN), tasks: TASKS, recheck: 'up', plan: '', good: true, selfie: false,
+    date: '2026-12-03', kind: 'morning', ringAt: iso(RING), upAt: iso(RING + 2 * MIN), doneAt: iso(RING + 7 * MIN), tasks: TASKS, recheck: 'up', plan: '', good: true,
   }]);
 });
 
@@ -89,7 +89,7 @@ test('a morning stopped with the phrase is recorded with no stand, no finish and
   time += 4 * MIN;
   await alarm.stop(STOP_PHRASE);
   assert.deepEqual(readMornings(), [{
-    date: '2026-12-03', kind: 'morning', ringAt: iso(RING), upAt: null, doneAt: null, tasks: [], recheck: 'none', plan: '', good: false, selfie: false,
+    date: '2026-12-03', kind: 'morning', ringAt: iso(RING), upAt: null, doneAt: null, tasks: [], recheck: 'none', plan: '', good: false,
   }]);
 });
 

@@ -577,11 +577,11 @@ After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-
 - **Skip today:** the alarm's only button, and only during the selfie. It sits at the camera panel's bottom-right (28px in): a Ground plate with a 2px Chalk 2 inset outline, 4px radius, 72px tall, "Skip today" (30px/750) and an outlined "Esc" key. Esc does the same.
 - **Timeout:** after 60 s without a photo it skips, and nothing is saved.
 - **After:** "Done" / "Selfie saved." ("The selfie didn't save." if the server refused it; "You're up." when skipped). The camera reads "Off · selfie saved" and the camera panel "Only the selfie was saved".
-- **Stored:** `data/selfies/YYYY-MM-DD.jpg` (the date of the ring) at the camera's own resolution, JPEG quality 0.85, as the camera sees it (not mirrored). The first one is also kept as `reference.jpg` with its mark (`mark.json`).
+- **Stored:** `data/selfies/YYYY-MM-DD.jpg` (the date of the ring) at the camera's own resolution, JPEG quality 0.85, as the camera sees it (not mirrored). The first one is also kept as `reference.jpg` with its mark (`mark.json`, which notes the photo's date; a mark without a date belongs to the oldest photo). Deleting that photo deletes the reference and its mark too, so no copy is left, and the next morning is "Set your selfie spot" again.
 
 **Plan** (Plan when you stand on, with a plan written the night before): it takes the thought's place in the Thought view, at the quote size for its length, with "Your plan" as its author line and no source. It shows even when there is no thought to show. The rest of the view is unchanged.
 
-**Done with a plan:** once the routine is done, the plan takes the camera cell on a solid Ground plate that fades in (500ms) over the camera-off picture, under its own "Your plan" label in place of "You · live".
+**Done with a plan:** once the routine is done, the plan takes the camera cell on a solid Ground plate that fades in (500ms) over the camera-off picture, under its own "Your plan" label in place of "You · live". With Morning selfie on it waits for the selfie, which needs the camera cell: it shows once the photo is taken, skipped or timed out.
 - The plan: Sofia Sans 650, line-height 1.18, Chalk, 92px up to 70 characters, 70px up to 120.
 - The thought it stood in for, past a 2px Rule line 52px under the plan and 40px above the thought: sub size (42px/650, Chalk 2), then the author line (24px; author Chalk 2 800, source Dim). With no thought, just the plan.
 - Padded 110px 72px 72px and centred in the cell's height. The longest plan with a 220-character thought still fits.
@@ -748,7 +748,7 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - **Time to get up · last 30 mornings:** one bar per morning, oldest on the left.
     - Bars are 1.75rem wide with 2px gaps, on a 9rem plot with a 1px Rule-strong baseline. A bar is Chalk up to 10 min and Dim after. A morning nobody was seen standing in keeps its place as a 3px Rule-strong stub.
     - The height stands for at least 15 min and at most 30; a longer bar is cut at the top.
-    - A dashed 1px #5A574F line marks 10 min behind the bars, labelled "10 min" (small, Dim) in a gutter at the right. The first and last dates sit under the bars (small, Dim). The chart is as wide as its bars.
+    - A dashed 1px #5A574F line marks 10 min behind the bars, labelled "10 min" (small, Dim) in a gutter at the right. The first and last dates sit under the bars (small, Dim). The chart is as wide as its bars; in a narrow window the bars narrow to fit, so the page never scrolls sideways.
     - Hover fills the bar's column with Panel and shows its tip: "Thu 3 Dec · up after 2:14".
 - **Mornings · N:** a table, newest first. Rows are one control tall with a 1px Rule line between; headers are small/750, Chalk 2. Columns:
   - A check for a good morning, nothing otherwise.
@@ -758,9 +758,19 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - Done after (m:ss from the ring, or "Stopped").
   - Re-check ("Up", "Gave up", "Stopped" or "None").
   - Plan (Chalk 2, one line, ending in an ellipsis).
+  - Selfie, only once there are selfies: the morning's photo, 2rem tall at 4:3, cropped to fill, as taken (not mirrored). A morning without one leaves the cell empty.
   - A missing value is a word in Dim, never a dash.
   - The last 14 show until "Show all 20", a link under the table; "Show fewer" folds them again.
-- **Empty:** with no morning yet, only the Mornings heading and "No mornings yet. Your first one shows here." (label/650, Dim).
+- **Timelapse · 30 photos** (with a "?": "One photo each morning, from the same spot. They stay on this laptop until you delete them."), after the Mornings. Every photo is shown as taken, not mirrored, which is how a selfie timelapse reads.
+  - **Player:** a canvas at most 36rem wide in a fixed 4:3 Camera Ground box, so a photo loading never moves anything. Each frame is the photo, contained, with its date ("Fri 4 Dec 2026", Sofia Sans 750, Chalk) on a solid Ground plate in the bottom-right corner, sized to the picture (1/24 of its height), so it is burned into a saved video too.
+  - **Beside it** (under it when there is no room), each a small label over its control: Range, "7 d · 30 d · 1 year · All" (30 d at first), and Speed, "4 fps · 8 fps · 12 fps" (8 fps at first). A range counts back from the newest photo, not today, so a month without selfies never empties it. Under them, two ghost buttons of one width, "Play" (play icon) / "Stop" (square icon) and "Save video" / "Saving…", then one line, small/700 Dim: "22 photos · Thu 5 Nov 2026 to Fri 4 Dec 2026".
+  - **Playing:** from the range's first photo to its newest, once, at the speed chosen, which can change while it plays. Stopped, it holds the photo it was on. A new range stops it and shows the range's newest photo.
+  - **Save video:** plays the range once on the player and records it (WebM), then the browser downloads `nosnooze-timelapse-<first date>-<last date>.webm` to Downloads, and the toast says "Video saved to Downloads". The final photo is taken twice, so it holds for a frame at the end. While it saves, Range and Speed are disabled; Stop, or any delete, ends it and nothing is downloaded.
+  - **Strip:** the range's photos in one row, 4.5rem wide at 4:3 with 2px gaps, oldest first, scrolled to the newest. It scrolls sideways inside itself, never the page. The photo on the player has a 2px Chalk outline inside its edge. A click shows that photo. Hover or focus shows a 1.5rem Ground plate with a × at its top-right: delete.
+  - **Delete row**, one control tall, under the strip: the link "Delete all photos". Asking (the link, or a photo's ×, which also shows that photo) swaps the row in place for the question and two buttons, focus on Keep: "Delete all 30 photos? They can't be brought back." with a Chalk "Delete all", or "Delete the photo of Fri 4 Dec 2026?" with a Chalk "Delete", then a ghost "Keep". For the photo the selfie spot was set from, a second line (small/650, Chalk 2) under the question: "This is your selfie spot. Deleting it means setting a new spot next time." Keep or Esc puts the link back. A delete toasts "All photos deleted" or "Photo deleted", and the page shows what is left.
+  - **One photo:** a still, its date burned in, with no Range, Speed or buttons; the strip has its one photo.
+  - **No photos:** the heading "Timelapse" and "No selfies yet. Turn on Morning selfie in Settings." (label/650, Dim).
+- **Empty:** with no morning yet, the Mornings heading and "No mornings yet. Your first one shows here." (label/650, Dim), then the Timelapse section.
 
 ### Music page
 Opened from Settings → Songs → Manage. "← Settings" above the title, "Open folder" (the one primary) at the title's right. Two columns like Settings (2fr | 3fr, the 1px Rule between them), each a stack of ruled sections; under 960px, one column. The page scrolls as a whole under the title, with its scrollbar at the window edge.
@@ -910,6 +920,6 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
 - **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Mute is no way out: lying down or stalling ends it.
-- **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere.
+- **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

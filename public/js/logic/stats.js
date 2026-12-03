@@ -19,9 +19,23 @@ export function streaks(records, today) {
   return { current, best };
 }
 
+// The first date of the `days` that end on `last`.
+function firstOf(days, last) {
+  const [year, month, day] = last.split('-').map(Number);
+  return dateKey(new Date(year, month - 1, day - (days - 1)));
+}
+
 export function recent(records, today, days = 14) {
-  const [year, month, day] = today.split('-').map(Number);
-  const from = dateKey(new Date(year, month - 1, day - (days - 1)));
+  const from = firstOf(days, today);
   const shown = upTo(records, today).filter((record) => record.date >= from);
   return { good: shown.filter((record) => record.good).length, total: shown.length };
 }
+
+// Photos come oldest first. A range ends on the newest photo, not today, so a month without selfies never empties it.
+export function framesFor(photos, days) {
+  if (!photos.length || days === Infinity) return photos;
+  const from = firstOf(days, photos.at(-1).date);
+  return photos.filter((photo) => photo.date >= from);
+}
+
+export const videoName = (frames) => `nosnooze-timelapse-${frames[0].date}-${frames.at(-1).date}.webm`;

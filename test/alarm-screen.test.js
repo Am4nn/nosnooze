@@ -346,6 +346,15 @@ test('after the pass the plan shows large with the thought under it; with no pla
   assert.equal(screenModel(state({ plan: 'Kettle on, then stretch' }), 0, RING).plan, null);
 });
 
+test('the plan covers the camera, so with the selfie on it waits until the selfie is saved, skipped or timed out', () => {
+  const plan = (selfie, over = {}) => screenModel(atDone(selfie, { plan: 'Kettle on, then stretch', selfieOn: true, ...over }), 5000, PASSED_AT).plan?.text ?? null;
+  assert.equal(plan(null), null);
+  assert.equal(plan(startSelfie(MARK, 0)), null);
+  for (const end of [{ result: 'capture', saved: true }, { result: 'skipped' }, { result: 'timeout' }]) assert.equal(plan({ ...startSelfie(MARK, 0), ...end }, { camera: 'off' }), 'Kettle on, then stretch');
+  assert.equal(plan(null, { selfieOn: false }), 'Kettle on, then stretch');
+  assert.equal(plan(null, { session: { ...PASSED, kind: 'rehearsal' } }), 'Kettle on, then stretch');
+});
+
 test('on the routine they can mute: the song reads muted at 0, no volume meter, and a line says what brings it back', () => {
   const muted = screenModel(state({ obs: { state: 'sitting' }, level: 0.7, mute: { on: true, idleSinceMs: 0 } }), 0, RING);
   assert.deepEqual(muted.song, { level: 0, mode: 'muted' });
