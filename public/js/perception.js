@@ -6,8 +6,15 @@ const MAX_POSES = 2;
 // 7 and on a rumpled bed in 3 of 6; at 0.7, in 1 of 7 and 1 of 6. Someone standing behind the chair was found in 5 of 5
 // either way, and the full and heavy models did no better.
 const MIN_POSE_CONFIDENCE = 0.7;
+// As the bed watcher, 0.5 found someone lying in plain view on 1 of 2 photos and 0.7 on none; fakes on an empty bed
+// rose from 1 of 6 to 4 of 6, none passing the body check, and a fake body in the bed only keeps the alarm loud.
+const BED_WATCH_CONFIDENCE = 0.5;
 const MIN_OBJECT_SCORE = 0.3;
 const HAVE_CURRENT_DATA = 2;
+// A model's first run builds its GPU programs and takes seconds, longer than the alarm lets the camera go without a frame,
+// so each runs once on a blank picture while loading, stamped before any frame.
+const WARM_UP_PICTURE = new ImageData(64, 64);
+const WARM_UP_AT_MS = 0;
 // Served only when the downloaded file is the expected one.
 const YOLO_MODEL_URL = '/api/models/pose';
 
@@ -47,19 +54,20 @@ function yoloTracker(yolo) {
   };
 }
 
-async function mediaPipeTracker(fileset) {
+async function mediaPipeTracker(fileset, minConfidence) {
   const landmarker = await createWithFallback(
     (baseOptions) =>
       PoseLandmarker.createFromOptions(fileset, {
         baseOptions,
         runningMode: 'VIDEO',
         numPoses: MAX_POSES,
-        minPoseDetectionConfidence: MIN_POSE_CONFIDENCE,
-        minPosePresenceConfidence: MIN_POSE_CONFIDENCE,
-        minTrackingConfidence: MIN_POSE_CONFIDENCE,
+        minPoseDetectionConfidence: minConfidence,
+        minPosePresenceConfidence: minConfidence,
+        minTrackingConfidence: minConfidence,
       }),
     '/vendor/pose_landmarker_lite.task',
   );
+  landmarker.detectForVideo(WARM_UP_PICTURE, WARM_UP_AT_MS);
   return { engine: 'mediapipe', poses: (video, timestamp) => landmarker.detectForVideo(video, timestamp).landmarks, close: () => landmarker.close() };
 }
 
@@ -75,25 +83,40 @@ async function createPoseTracker(fileset) {
       console.warn('YOLO11 did not load, using the built-in pose model:', error);
     }
   }
-  return mediaPipeTracker(fileset);
+  return mediaPipeTracker(fileset, MIN_POSE_CONFIDENCE);
+}
+
+// YOLO11 misses someone lying in bed where the built-in model finds them, so that model keeps watching the bed beside it.
+async function createBedWatcher(fileset) {
+  try {
+    return await mediaPipeTracker(fileset, BED_WATCH_CONFIDENCE);
+  } catch (error) {
+    console.warn('The built-in pose model did not load to watch the bed:', error);
+    return null;
+  }
 }
 
 export async function createPerception(video) {
   const fileset = await FilesetResolver.forVisionTasks('/vendor/wasm');
   const tracker = await createPoseTracker(fileset);
+  // As the tracker, the built-in model already covers the bed.
+  const bedWatcher = tracker.engine === 'mediapipe' ? null : await createBedWatcher(fileset);
   const objectDetector = await createWithFallback(
     (baseOptions) => ObjectDetector.createFromOptions(fileset, { baseOptions, runningMode: 'VIDEO', scoreThreshold: MIN_OBJECT_SCORE }),
     '/vendor/efficientdet_lite0.tflite',
   );
+  objectDetector.detectForVideo(WARM_UP_PICTURE, WARM_UP_AT_MS);
 
   let objects = [];
   let lastObjectsAt = -Infinity;
-  let lastTimestamp = -Infinity;
+  let bedPoses = [];
+  let lastBedPosesAt = -Infinity;
+  let lastTimestamp = WARM_UP_AT_MS;
 
   return {
     engine: tracker.engine,
     detect(nowMs) {
-      if (video.readyState < HAVE_CURRENT_DATA || video.videoWidth === 0) return { poses: [], objects: [] };
+      if (video.readyState < HAVE_CURRENT_DATA || video.videoWidth === 0) return { poses: [], objects: [], bedPoses: [] };
       // VIDEO mode throws unless timestamps strictly increase.
       const timestamp = Math.max(nowMs, lastTimestamp + 1);
       lastTimestamp = timestamp;
@@ -111,10 +134,16 @@ export async function createPerception(video) {
           },
         }));
       }
-      return { poses, objects };
+      // Half an interval after the objects, so the two never slow down the same frame.
+      if (bedWatcher && timestamp - lastBedPosesAt >= OBJECT_INTERVAL_MS && timestamp - lastObjectsAt >= OBJECT_INTERVAL_MS / 2) {
+        lastBedPosesAt = timestamp;
+        bedPoses = bedWatcher.poses(video, timestamp);
+      }
+      return { poses, objects, bedPoses };
     },
     close() {
       tracker.close();
+      bedWatcher?.close();
       objectDetector.close();
     },
   };

@@ -253,9 +253,9 @@ export function mount(root, ctx) {
         resolve(seen);
       };
       const step = (now) => {
-        const { poses, objects } = check.perception.detect(now);
+        const { poses, objects, bedPoses } = check.perception.detect(now);
         liveBed = smoothBed(liveBed, objects);
-        const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), objects, nowMs: now });
+        const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), objects, bedPoses, nowMs: now });
         presence = seen.tracker;
         list = updateChecklist(list, seen.state, true, now);
         if (list.person) return finish(seen);

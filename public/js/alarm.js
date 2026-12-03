@@ -210,10 +210,10 @@ function checkForMove(person, objects) {
 
 function observe(now) {
   const video = view.video;
-  const { poses, objects } = alarm.perception.detect(now);
+  const { poses, objects, bedPoses } = alarm.perception.detect(now);
   const aspect = video.videoWidth / video.videoHeight;
   alarm.liveBed = smoothBed(alarm.liveBed, objects);
-  const { tracker, ...seen } = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), objects, nowMs: now });
+  const { tracker, ...seen } = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), objects, bedPoses, nowMs: now });
   alarm.presence = tracker;
   if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(seen.person, objects);
   alarm.obs = { ...seen, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };

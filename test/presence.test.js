@@ -5,6 +5,7 @@ import { hipCentre, midpoint } from '../public/js/logic/pose.js';
 import { seePeople, startPresence, UP_HOLD_MS } from '../public/js/logic/presence.js';
 import { bedZoneOrSeen, boxPolygon, emptyRoom, smoothBed } from '../public/js/logic/room.js';
 import { liesInBed, startRoutine, stepRoutine } from '../public/js/logic/routine.js';
+import { lieVerdict } from '../public/js/logic/setup.js';
 import { roomQuiet, trackAbsence } from '../public/js/logic/volume.js';
 import { body, seededRng, widen, WIDE } from './helpers/body.js';
 
@@ -51,9 +52,9 @@ const chair = (i) => (chairStands(i) ? standingAt(CHAIR_AT.x, CHAIR_AT.y, 1.3) :
 const detected = (label, box) => ({ label, score: 0.5, box });
 
 // One list of poses per frame, an empty one where the pose model found nothing; returns what each frame saw.
-function watch(tracker, frames, { bed = BED, objects = [], aspect = 1 } = {}) {
+function watch(tracker, frames, { bed = BED, objects = [], aspect = 1, bedPoses = [] } = {}) {
   return frames.map((poses, i) => {
-    const seen = seePeople(tracker, poses, { aspect, bed, objects, nowMs: i * FRAME_MS });
+    const seen = seePeople(tracker, poses, { aspect, bed, objects, bedPoses, nowMs: i * FRAME_MS });
     tracker = seen.tracker;
     return seen;
   });
@@ -283,4 +284,30 @@ test('at the ring an empty chair standing for a frame does not free the bed, so 
   // Once half the window looks like a body; the chair stands again on the last frame.
   assert.ok(seen.slice(47).every((s) => s.state === 'lying'));
   assert.equal(seen.at(-1).tracker.bedOccupied, true);
+});
+
+test('at the ring someone asleep whom only the bed watcher finds is in bed', () => {
+  const asleep = lyingAt(0.55, 0.55);
+  const seen = watch(startPresence(true), repeat(30, []), { bedPoses: [asleep] });
+  assert.ok(seen.every((s) => s.state === 'lying' && s.person === asleep));
+  assert.equal(seen.at(-1).tracker.bedOccupied, true);
+});
+
+test('a bed watcher pose that does not look like a body is nobody, but the bed may be taken', () => {
+  const seen = watch(startPresence(true), repeat(30, []), { bedPoses: [lyingAt(0.55, 0.55, 1, FAINT)] });
+  assert.ok(seen.every((s) => s.state === 'away' && s.person === null && s.bedMaybeTaken));
+});
+
+test('the bed watcher is ignored standing, even in the bed, and out of the bed, even on the trail of the person followed', () => {
+  const seen = watch(startPresence(true), repeat(30, []), { bedPoses: [standingAt(0.5, 0.55)] });
+  assert.ok(seen.every((s) => s.state === 'away' && !s.bedMaybeTaken));
+  const { tracker, nowMs } = stood(standingAt(0.85, 0.45));
+  const sat = seePeople(tracker, [], { aspect: 1, bed: BED, objects: [], bedPoses: [sittingAt(0.85, 0.45)], nowMs: nowMs + FRAME_MS });
+  assert.deepEqual([sat.state, sat.bedMaybeTaken], ['away', false]);
+});
+
+test('asked to lie down in setup, someone only the bed watcher finds passes', () => {
+  const asleep = lyingAt(0.55, 0.55);
+  const seen = watch({ ...startPresence(false), bedOccupied: true }, repeat(10, []), { bedPoses: [asleep] });
+  assert.ok(seen.every((s) => lieVerdict(s, BED) === 'yes'));
 });

@@ -33,6 +33,8 @@ The built-in pose model sometimes sees a person in an empty chair or a rumpled b
 
 In Camera setup, step 1, press Download next to Person detection. The file (about 12 MB) is checked against a pinned hash and saved to `data\models`; any other file is refused. Without it, NoSnooze uses the built-in model.
 
+YOLO11 misses someone lying down, so with it the built-in model still watches the bed.
+
 ## Development
 
 `npm run check` runs the tests (`node --test`) and knip.

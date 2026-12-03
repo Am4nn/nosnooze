@@ -49,15 +49,16 @@ const standingFirst = (a, b) => (a.state === 'standing') - (b.state === 'standin
 // without a break. bedMaybeTaken: anything not standing in the bed, even a pose too unclear to judge or a person only the
 // detector sees, may be them asleep. legsHidden and blockedBy only change what they are told: the detector often calls a
 // chair something else.
-export function seePeople(tracker, poses, { aspect, bed, objects, nowMs }) {
-  const postures = poses.map((pose) => ({ pose, posture: classifyPerson(pose, aspect) }));
-  const bedMaybeTaken =
-    Boolean(bed) &&
-    (postures.some(({ pose, posture }) => posture?.state !== 'standing' && hipsInBed(pose, bed)) || objects.some((o) => o.label === 'person' && boxTouchesOutline(o.box, bed)));
+// bedPoses, a second model's that sees someone lying down the first misses, count only when not standing in the bed.
+export function seePeople(tracker, poses, { aspect, bed, objects, nowMs, bedPoses = [] }) {
+  const classified = (pose) => ({ pose, posture: classifyPerson(pose, aspect) });
+  const inTheBed = ({ pose, posture }) => Boolean(bed) && posture?.state !== 'standing' && hipsInBed(pose, bed);
+  const postures = [...poses.map(classified), ...bedPoses.map(classified).filter(inTheBed)];
+  const bedMaybeTaken = postures.some(inTheBed) || (Boolean(bed) && objects.some((o) => o.label === 'person' && boxTouchesOutline(o.box, bed)));
   const people = postures.flatMap(({ pose, posture }) => {
     if (!posture) return [];
     const space = toFrameSpace(pose, aspect);
-    return [{ ...posture, person: pose, space, hips: hipCentre(space), inBed: Boolean(bed) && posture.state !== 'standing' && hipsInBed(pose, bed) }];
+    return [{ ...posture, person: pose, space, hips: hipCentre(space), inBed: inTheBed({ pose, posture }) }];
   });
   const inBed = people.filter((p) => p.inBed);
   const thisFrame = inBed.length ? [{ atMs: nowMs, passed: inBed.some((p) => looksLikeABody(p.space, p.torsoLength)) }] : [];

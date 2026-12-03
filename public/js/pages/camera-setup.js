@@ -315,12 +315,12 @@ function onFrame(p, now) {
     changed = true;
   }
   if ((wizard.step === 2 || wizard.step === 5) && p.perception) {
-    const { poses, objects } = p.perception.detect(now);
+    const { poses, objects, bedPoses } = p.perception.detect(now);
     p.liveBed = smoothBed(p.liveBed, objects);
     // Asked to lie down, they are taken to be in bed, as at the ring: the walk there is mostly out of view, so it can't
     // be followed. A body in the bed still has to look like one.
     if (wizard.step === 5 && activeTask() === 'lie') p.presence = { ...p.presence, bedOccupied: true };
-    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, nowMs: now });
+    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, bedPoses, nowMs: now });
     p.presence = obs.tracker;
     p.pose = obs.person;
     if (wizard.step === 2) observeRoom(obs, objects, now);
