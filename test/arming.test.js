@@ -111,6 +111,31 @@ test('rearm keeps the armed time even when the task cannot be registered', async
   assert.equal(store.read('armed').at, ALARM.toISOString());
 });
 
+test('registrations run one at a time in the order asked, so an older one that fails or ends late never replaces a newer one', async () => {
+  let endFirst;
+  const registered = [];
+  const slowFirst = {
+    ...system,
+    syncTasks: async (at) => {
+      registered.push(`start ${at.getHours()}`);
+      if (registered.length === 1) {
+        await new Promise((resolve) => (endFirst = resolve));
+        throw new Error('schtasks failed');
+      }
+      registered.push(`done ${at.getHours()}`);
+    },
+  };
+  const arming = new Arming({ store, alarm, system: slowFirst, vision, clock: { now: () => new Date(time) } });
+  const first = assert.rejects(arming.rearm(), /schtasks failed/);
+  store.write('settings', { ...defaultSettings(), weekdays: { ...defaultSettings().weekdays, thu: '07:15' } });
+  const second = arming.rearm();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(registered, ['start 6']);
+  endFirst();
+  await Promise.all([first, second]);
+  assert.deepEqual(registered, ['start 6', 'start 7', 'done 7']);
+});
+
 test('nothing rings before the armed time', async () => {
   const arming = build();
   await arming.rearm();

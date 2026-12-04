@@ -37,6 +37,8 @@ export class Arming {
   #vision;
   #clock;
   #holding = false;
+  // Registrations run one at a time in the order asked, so an older one finishing late can never replace a newer one.
+  #syncing = Promise.resolve();
 
   constructor({ store, alarm, system, vision, clock }) {
     this.#store = store;
@@ -111,7 +113,9 @@ export class Arming {
   }
 
   #sync(next, settings) {
-    return this.#system.syncTasks(next, reminderFor(settings, next), asksForPlan(settings));
+    const sync = this.#syncing.then(() => this.#system.syncTasks(next, reminderFor(settings, next), asksForPlan(settings)));
+    this.#syncing = sync.catch(() => {});
+    return sync;
   }
 
   // A running session keeps the laptop awake and the model loaded by itself, so this only releases what it took. A cold

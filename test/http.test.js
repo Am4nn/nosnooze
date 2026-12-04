@@ -32,6 +32,11 @@ before(async () => {
     unlinkSync(file);
     return { status: 200, file };
   });
+  routes.set('GET /test/module', async () => {
+    const file = join(dataDir, 'module.mjs');
+    writeFileSync(file, 'export {};');
+    return { status: 200, file };
+  });
   routes.set('GET /test/big', async () => {
     const file = join(dataDir, 'big.bin');
     writeFileSync(file, Buffer.alloc(32 * 1024 * 1024));
@@ -100,6 +105,11 @@ test('rejects a missing Origin', async () => {
 
 test('rejects a form content type', async () => {
   assert.equal((await putSettings(defaultSettings(), { 'Content-Type': 'application/x-www-form-urlencoded' })).status, 415);
+});
+
+test('takes JSON itself as the content type, with or without a charset, and no look-alike', async () => {
+  assert.equal((await putSettings(defaultSettings(), { 'Content-Type': 'application/jsonp' })).status, 415);
+  assert.equal((await putSettings(defaultSettings(), { 'Content-Type': 'application/json; charset=utf-8' })).status, 200);
 });
 
 test('accepts localhost as the host', async () => {
@@ -182,17 +192,13 @@ test('serves public files', async () => {
 });
 
 test('serves .mjs as JavaScript so module scripts load', async () => {
-  const file = new URL('../public/mime-check.mjs', import.meta.url);
-  writeFileSync(file, 'export {};');
-  try {
-    assert.match((await request('GET', '/mime-check.mjs')).headers['content-type'], /text\/javascript/);
-  } finally {
-    rmSync(file);
-  }
+  assert.match((await request('GET', '/test/module')).headers['content-type'], /text\/javascript/);
 });
 
+// The address parser already folds plain and %2e dots; encoded slashes and backslashes only turn into a way up once
+// decoded, so those reach the server's own check.
 test('does not traverse out of public/', async () => {
-  for (const path of ['/../server/main.js', '/%2e%2e/server/main.js', '/..%2fserver/main.js']) {
+  for (const path of ['/../server/main.js', '/%2e%2e/server/main.js', '/..%2fserver/main.js', '/..%5cserver%5cmain.js']) {
     assert.equal((await request('GET', path)).status, 404, path);
   }
 });

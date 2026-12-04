@@ -1,6 +1,6 @@
 // Usage: node tools/eval-vision.js <dir> [model ...]
 // <dir> holds labelled JPEGs in made/ and unmade/ subfolders.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askYesNo, BED_QUESTION } from '../server/vision.js';
 
@@ -12,7 +12,7 @@ if (!dir) {
 }
 
 const photos = [['made', true], ['unmade', false]].flatMap(([folder, label]) =>
-  readdirSync(join(dir, folder))
+  (existsSync(join(dir, folder)) ? readdirSync(join(dir, folder)) : [])
     .filter((name) => /\.jpe?g$/i.test(name))
     .map((name) => ({ file: join(dir, folder, name), label })));
 if (!photos.length) {

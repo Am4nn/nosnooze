@@ -30,7 +30,8 @@ async function ask({ model, prompt, imageBase64, options, timeoutMs, baseUrl }) 
 
 export async function askYesNo({ model, imageBase64, question, timeoutMs = 30000, baseUrl = OLLAMA_URL }) {
   const answer = (await ask({ model, prompt: question, imageBase64, timeoutMs, baseUrl })).trim().toLowerCase();
-  const word = answer.match(/^[a-z]+/)?.[0];
+  // A model can wrap its answer in bold or quotes, so the first word counts wherever it starts.
+  const word = answer.match(/[a-z]+/)?.[0];
   if (word === 'yes') return true;
   if (word === 'no') return false;
   throw new Error('vision model gave no yes/no answer');

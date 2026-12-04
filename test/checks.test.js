@@ -119,6 +119,12 @@ test('volume names the device and the level the alarm sets, and fails when muted
   assert.equal(failed.ok, false);
 });
 
+test('a volume reading with no level says it could not be read, not that the sound is off', async () => {
+  for (const reading of ['', 'error False Speakers (Realtek)']) {
+    assert.deepEqual(byId(await runChecks(deps({ deps: { readVolume: async () => reading } })), 'volume'), { id: 'volume', ok: false, detail: 'The volume could not be read' }, reading);
+  }
+});
+
 test('vision: empty model, Ollama down, model missing, digest checks', async () => {
   const empty = byId(await runChecks(deps({ settings: { visionModel: '' } })), 'vision');
   assert.equal(empty.ok, false);

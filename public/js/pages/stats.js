@@ -14,8 +14,6 @@ const CHART_FLOOR_MS = 15 * MIN;
 const CHART_CEILING_MS = 30 * MIN;
 // Bars this close to the right edge open their tip leftward.
 const TIPS_FROM_RIGHT = 8;
-// The list shows the last two weeks until asked for all, so what follows it stays near.
-const FOLDED_ROWS = 14;
 const RECHECKS = { up: 'Up', gaveUp: 'Gave up', stopped: 'Stopped', none: 'None' };
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 const RANGES = [['7 d', 7], ['30 d', 30], ['1 year', 365], ['All', Infinity]];
@@ -48,27 +46,26 @@ const TEMPLATE = `<div class="stats">
         <div class="chart" data-el="chart"></div>
       </section>
     </div>
-    <section class="sec">
-      <h2 class="st" data-el="list-title">Mornings</h2>
-      <div data-el="list"></div>
-    </section>
-    <section class="sec" data-el="lapse" hidden>
-      <div class="st"><h2 data-el="lapse-title">Timelapse</h2>${hint('One photo each morning, from the same spot. They stay on this laptop until you delete them.')}</div>
-      <p class="empty" data-el="lapse-empty">No selfies yet. Turn on Morning selfie in Settings.</p>
-      <div class="lapse" data-el="lapse-body">
-        <div class="ltop">
-          <div class="lplay"><canvas data-el="canvas" width="1280" height="960"></canvas></div>
-          <div class="lside" data-el="side">
-            <fieldset class="lset" data-el="set">
-              <div><p class="small">Range</p>${seg('range', 'Range', RANGES.map(([label]) => label))}</div>
-              <div><p class="small">Speed</p>${seg('speed', 'Speed', SPEEDS.map((fps) => `${fps} fps`))}</div>
-            </fieldset>
-            <div class="lbtns"><button type="button" class="btn ghost" data-act="play" data-el="play"></button><button type="button" class="btn ghost" data-act="save" data-el="save"></button></div>
-            <p class="lcap" data-el="caption"></p>
+    <section class="sec sview">
+      <div class="st">${seg('view', 'Show', ['<span>Mornings<span data-el="mornings-count"></span></span>', '<span>Timelapse<span data-el="photos-count"></span></span>'])}<span data-el="lapse-hint">${hint('One photo each morning, from the same spot. They stay on this laptop until you delete them.')}</span></div>
+      <div class="spane" data-el="list"></div>
+      <div class="spane" data-el="lapse">
+        <p class="empty" data-el="lapse-empty">No selfies yet. Turn on Morning selfie in Settings.</p>
+        <div class="lapse" data-el="lapse-body">
+          <div class="ltop">
+            <div class="lplay"><canvas data-el="canvas" width="1280" height="960"></canvas></div>
+            <div class="lside" data-el="side">
+              <fieldset class="lset" data-el="set">
+                <div><p class="small">Range</p>${seg('range', 'Range', RANGES.map(([label]) => label))}</div>
+                <div><p class="small">Speed</p>${seg('speed', 'Speed', SPEEDS.map((fps) => `${fps} fps`))}</div>
+              </fieldset>
+              <div class="lbtns"><button type="button" class="btn ghost" data-act="play" data-el="play"></button><button type="button" class="btn ghost" data-act="save" data-el="save"></button></div>
+              <p class="lcap" data-el="caption"></p>
+            </div>
           </div>
+          <ul class="lstrip" data-el="strip" aria-label="Photos in this range"></ul>
+          <div class="lact" data-el="act"></div>
         </div>
-        <ul class="lstrip" data-el="strip" aria-label="Photos in this range"></ul>
-        <div class="lact" data-el="act"></div>
       </div>
     </section>
   </div>
@@ -132,11 +129,11 @@ function row(morning, photoDates) {
   return tr;
 }
 
-function listHtml(count, selfies) {
+function listHtml(selfies) {
   return `<table class="mtab">
     <thead><tr><th class="g"><span class="vh">Good morning</span></th><th>Day</th><th>Ring</th><th>Up after</th><th>Done after</th><th>Re-check</th><th>Plan</th>${selfies ? '<th>Selfie</th>' : ''}</tr></thead>
     <tbody></tbody>
-  </table>${count > FOLDED_ROWS ? '<button type="button" class="lnk more"></button>' : ''}`;
+  </table>`;
 }
 
 const thumbHtml = (frame, i) =>
@@ -162,7 +159,8 @@ export function mount(root, ctx) {
   let photos = [];
   // The date of the photo the selfie spot was set from, or null.
   let reference = null;
-  let unfolded = false;
+  // 0: the mornings, 1: the timelapse.
+  let view = 0;
   let range = 1;
   let speed = 1;
   // The photos of the range, oldest first.
@@ -185,21 +183,10 @@ export function mount(root, ctx) {
     el('recent').textContent = lately.total ? `${lately.good} of ${plural(lately.total, 'morning')} good` : 'No mornings';
     el('chart').innerHTML = chartHtml(mornings);
     sizeChart(el('chart'), mornings);
-    el('list-title').textContent = `Mornings · ${mornings.length}`;
+    el('mornings-count').textContent = ` · ${mornings.length}`;
     const photoDates = new Set(photos.map((photo) => photo.date));
-    el('list').innerHTML = listHtml(mornings.length, photoDates.size > 0);
-    const rows = mornings.map((morning) => row(morning, photoDates));
-    el('list').querySelector('tbody').append(...rows);
-    const more = el('list').querySelector('.more');
-    const fold = () => {
-      rows.forEach((tr, i) => (tr.hidden = !unfolded && i >= FOLDED_ROWS));
-      if (more) more.textContent = unfolded ? 'Show fewer' : `Show all ${mornings.length}`;
-    };
-    fold();
-    more?.addEventListener('click', () => {
-      unfolded = !unfolded;
-      fold();
-    });
+    el('list').innerHTML = listHtml(photoDates.size > 0);
+    el('list').querySelector('tbody').append(...mornings.map((morning) => row(morning, photoDates)));
   }
 
   function image(date) {
@@ -340,8 +327,7 @@ export function mount(root, ctx) {
   function renderLapse() {
     frames = framesFor(photos, RANGES[range][1]);
     confirming = null;
-    el('lapse').hidden = false;
-    el('lapse-title').textContent = photos.length ? `Timelapse · ${plural(photos.length, 'photo')}` : 'Timelapse';
+    el('photos-count').textContent = photos.length ? ` · ${photos.length}` : '';
     el('lapse-empty').hidden = photos.length > 0;
     el('lapse-body').hidden = !photos.length;
     if (!photos.length) return;
@@ -431,8 +417,22 @@ export function mount(root, ctx) {
     speed = Number(event.target.value);
     setSeg('speed', speed);
   });
+
+  // One view at a time under the streak, so only it scrolls. Leaving the timelapse stops it.
+  function showView() {
+    setSeg('view', view);
+    el('list').hidden = view !== 0;
+    el('lapse').hidden = el('lapse-hint').hidden = view !== 1;
+    if (view === 1) showNewest();
+    else stop();
+  }
+  el('view').addEventListener('change', (event) => {
+    view = Number(event.target.value);
+    showView();
+  });
   setSeg('range', range);
   setSeg('speed', speed);
+  showView();
 
   async function load() {
     try {

@@ -1,6 +1,12 @@
-/* Stats: the streak beside the time-to-up chart, then every morning. One column at most 64rem wide, starting where the
-   other page titles start; the title stays put while the rest scrolls. */
+/* Stats: the streak beside the time-to-up chart, then the mornings or the timelapse. One column at most 64rem wide,
+   starting where the other page titles start. The title, streak and switch stay put and only the view under them scrolls;
+   a window too short for that scrolls as a whole. */
 .stats { --end: max(var(--inline), 100% - var(--inline) - 64rem); display: flex; flex-direction: column; height: 100%; padding-top: var(--group); }
+.stats .pbody { display: flex; flex-direction: column; }
+.stop { flex: none; }
+.sview { flex: 1; grid-template-rows: auto minmax(0, 1fr); min-height: 18rem; }
+/* The view's scrollbar sits in the body's own gutter, so the table lines up with the streak above it. */
+.spane { container-type: size; min-height: 0; margin-right: -8px; overflow-y: auto; scrollbar-gutter: stable; }
 .stats .empty { color: var(--dim); font-size: var(--t-label); font-weight: 650; }
 .stats .empty.err { color: var(--red); }
 
@@ -31,7 +37,8 @@
 
 /* The mornings, one row each with a hairline between; the plan takes what width is left and ends in an ellipsis. */
 .mtab { width: 100%; border-collapse: collapse; color: var(--chalk); font-size: var(--t-body); font-weight: 650; }
-.mtab th { padding: 0 1.25rem .5rem 0; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; text-align: left; white-space: nowrap; }
+/* The column names stay in view while the rows scroll under them. */
+.mtab th { position: sticky; top: 0; z-index: 1; padding: 0 1.25rem .5rem 0; background: var(--ground); color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; text-align: left; white-space: nowrap; }
 .mtab td { height: var(--control); padding: 0 1.25rem 0 0; white-space: nowrap; box-shadow: inset 0 1px 0 var(--rule); }
 .mtab th:last-child, .mtab td:last-child { padding-right: 0; }
 .mtab .g { width: 1.5rem; padding-right: .5rem; }
@@ -41,13 +48,13 @@
 .mtab small { font-size: var(--t-small); font-weight: 700; }
 .mtab .p { width: 100%; max-width: 0; overflow: hidden; color: var(--chalk-2); text-overflow: ellipsis; }
 .mtab .s img { display: block; height: 2rem; aspect-ratio: 4 / 3; object-fit: cover; background: var(--panel); }
-.stats .more { margin: .5rem 0 0 calc(-1 * var(--control-pad)); }
 
 /* The timelapse: the player with its controls beside it (under it when there is no room), the range's photos in a strip
-   under them, then the delete row. The player box keeps the camera's 4:3, so a photo loading never moves anything. */
+   under them, then the delete row. The player is as tall as the view, so it opens whole, and keeps the camera's 4:3
+   where the width allows, so a photo loading never moves anything. */
 .lapse { display: grid; gap: var(--inner); }
 .ltop { display: flex; flex-wrap: wrap; align-items: start; gap: var(--inner) 2.5rem; }
-.lplay { flex: 0 1 36rem; aspect-ratio: 4 / 3; background: var(--camera-ground); }
+.lplay { flex: none; height: min(100cqh, 27rem); max-width: 100%; aspect-ratio: 4 / 3; background: var(--camera-ground); }
 .lplay canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .lside { display: grid; justify-items: start; gap: 1.25rem; }
 .lset { display: grid; gap: 1.25rem; min-inline-size: 0; border: 0; }

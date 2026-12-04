@@ -63,7 +63,7 @@ function refusal(req, mutating) {
   if (!allowedHosts.includes(req.headers.host)) return { status: 403, json: { error: 'bad host' } };
   if (!mutating) return null;
   if (req.headers.origin !== `http://${req.headers.host}`) return { status: 403, json: { error: 'bad origin' } };
-  if (!req.headers['content-type']?.startsWith('application/json')) return { status: 415, json: { error: 'JSON only' } };
+  if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return { status: 415, json: { error: 'JSON only' } };
   return null;
 }
 

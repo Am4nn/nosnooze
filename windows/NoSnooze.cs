@@ -47,7 +47,7 @@ static class NoSnooze
         public int processId, threadId;
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern bool CreateProcess(string application, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation info);
 
     [DllImport("kernel32.dll")]
@@ -298,6 +298,8 @@ static class NoSnooze
             req.Method = method;
             req.Timeout = 5000;
             req.Proxy = null;
+            // Node drops an idle connection after 5 s, the same as the status poll, so a reused one can be closed under it.
+            req.KeepAlive = false;
             if (json != null)
             {
                 req.Headers.Add("Origin", Origin);

@@ -47,6 +47,14 @@ test('a leading yes is true, a leading no is false', async () => {
   assert.equal(await ask(), false);
 });
 
+test('bold or quoted, the first word still answers', async () => {
+  requests = [];
+  reply = answer('**Yes**');
+  assert.equal(await ask(), true);
+  reply = answer('"No."');
+  assert.equal(await ask(), false);
+});
+
 test('an answer that is neither throws', async () => {
   requests = [];
   reply = answer('maybe');
@@ -67,7 +75,7 @@ test('a non-200 reply throws', async () => {
 test('a slow model throws at the timeout', async () => {
   requests = [];
   reply = () => {};
-  await assert.rejects(ask({ timeoutMs: 50 }));
+  await assert.rejects(ask({ timeoutMs: 50 }), { name: 'TimeoutError' });
 });
 
 test('the request is non-streaming, deterministic, small-context, kept loaded, and carries the image only as base64', async () => {

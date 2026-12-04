@@ -1,4 +1,4 @@
-import { test, after, beforeEach, afterEach } from 'node:test';
+import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,10 +74,6 @@ beforeEach(() => {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const volumeCalls = () => calls.filter((call) => /olume/.test(call));
 
-afterEach(() => {
-  rmSync(join(dataDir, 'session.json'), { force: true });
-  forgetVolume();
-});
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test('start prepares everything once and persists the session', async () => {
