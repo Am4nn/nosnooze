@@ -30,14 +30,17 @@ const MAX_LOGGED_STDERR = 500;
 const lastPart = (text) => text.replace(/[A-Za-z]:\\.*\\/, '');
 const callOf = (cmd, args) => ({ cmd: lastPart(cmd), args: args.map(lastPart) });
 const msSince = (startedAt) => Math.round(performance.now() - startedAt);
-export const defaultRun = async (cmd, args) => {
+// A failure whose error output matches `expected` is a normal answer, such as a task that is not there, so it is logged
+// as info; every other failure is a warning.
+export const defaultRun = async (cmd, args, { expected } = {}) => {
   const startedAt = performance.now();
   try {
     const result = await execFileAsync(cmd, args, { windowsHide: true, timeout: HELPER_TIMEOUT_MS });
     log.info('system', 'run', { ...callOf(cmd, args), exit: 0, ms: msSince(startedAt) });
     return result;
   } catch (error) {
-    log.warn('system', 'run', { ...callOf(cmd, args), exit: error.code ?? error.signal, ms: msSince(startedAt), stderr: error.stderr?.trim().slice(0, MAX_LOGGED_STDERR) || undefined });
+    const stderr = error.stderr?.trim().slice(0, MAX_LOGGED_STDERR) || undefined;
+    (expected?.test(stderr ?? '') ? log.info : log.warn)('system', 'run', { ...callOf(cmd, args), exit: error.code ?? error.signal, ms: msSince(startedAt), stderr });
     throw error;
   }
 };
@@ -80,6 +83,8 @@ const alarmProfile = () => resolve(process.env.DATA_DIR ?? join(root, 'data'), '
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Chrome's command line quotes either the value or, when the path has spaces, the whole argument.
 const profileFlag = (profile) => new RegExp(`--user-data-dir="?${escapeRegex(profile)}"?(\\s|$)`, 'i');
+// What schtasks says when there is no task of that name to delete.
+const TASK_ABSENT = /cannot find/i;
 
 export function createSystem({ run = defaultRun, start = defaultStart, lampPort, now = () => new Date(), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
   // A power request lasts as long as the helper holding it runs.
@@ -115,14 +120,15 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     await run('schtasks', ['/create', '/f', '/tn', `NoSnooze\\${name}`, '/xml', file]);
     log.info('arming', 'task registered', { task: name, startAt });
   };
-  // Only processes started with exactly this profile folder are ended, never the everyday Chrome.
+  // Only processes started with exactly this profile folder are ended, never the everyday Chrome. Of those only the browser
+  // itself, the one without a --type= flag: /T ends its helpers with it, so ending them as well would only fail.
   const closeChromeOnProfile = async (profile) => {
     const { stdout } = await run('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"]);
     const ours = profileFlag(profile);
-    const pids = [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter((proc) => ours.test(proc.CommandLine ?? '')).map((proc) => String(proc.ProcessId));
+    const pids = [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter(({ CommandLine: line }) => ours.test(line ?? '') && !line.includes('--type=')).map((proc) => String(proc.ProcessId));
     await Promise.all(pids.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
   };
-  const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`]).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
+  const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`], { expected: TASK_ABSENT }).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
   return {
     // Ring fires two minutes early so the laptop is awake and the server is up before the alarm time. The reminder is a one-shot
     // notification, so nothing has to be running for it. A task being absent is the normal case, so a failed delete is not an error.

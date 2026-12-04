@@ -10,7 +10,7 @@ import { seePeople, startPresence } from './logic/presence.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
 import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
-import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, standingVolume, START_VOLUME, trackAbsence } from './logic/volume.js';
+import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
 import { logErrors, pageLog } from './log.js';
 import { playSongs } from './songs.js';
 
@@ -106,7 +106,6 @@ const alarm = {
   stopPhrase: '',
   lamp: false,
   name: '',
-  quieter: false,
   selfieOn: false,
   // The Done screen's selfie once it has started: selfieStep's state, and then whether the photo was saved.
   selfie: null,
@@ -503,7 +502,7 @@ function advance(now, dt) {
     enter('routine', now);
   }
   if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
-  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.riseMs, alarm.quieter ? standingVolume(alarm.rs?.index ?? 0, alarm.steps.length) : START_VOLUME);
+  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.riseMs);
   if (!alarm.sound) return;
   const level = alarm.mute.on ? 0 : roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level;
   alarm.sound.set(level);
@@ -571,7 +570,6 @@ if (session?.phase === 'ringing') {
   alarm.riseMs = settings ? settings.riseSeconds * 1000 : DEFAULT_RISE_MS;
   alarm.level = Math.max(alarm.level, ringingVolume(Date.now() - ringTime(session), alarm.riseMs));
   alarm.name = settings?.name ?? '';
-  alarm.quieter = Boolean(settings?.extras.quieter);
   // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.
   if (settings?.extras.squats && session.kind !== 'recheck') alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
   alarm.selfieOn = Boolean(settings?.extras.selfie);

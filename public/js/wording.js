@@ -6,7 +6,7 @@ const MIN_MS = 60_000;
 const DAY_MS = 24 * 60 * MIN_MS;
 const RECHECK_MS = 30 * MIN_MS;
 const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
-export const EXTRAS = { plan: 'Plan when you stand', bedtime: 'Bedtime from wake time', quieter: 'Quieter with each task', squats: 'Squats task', selfie: 'Morning selfie' };
+export const EXTRAS = { plan: 'Plan when you stand', bedtime: 'Bedtime from wake time', squats: 'Squats task', selfie: 'Morning selfie' };
 
 // Rounded up, so a countdown never says less time than is left.
 export function duration(ms) {

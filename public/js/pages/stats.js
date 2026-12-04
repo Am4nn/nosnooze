@@ -4,6 +4,7 @@ import { hint, icon, loadStyles } from '../app-window.js';
 import { dayDate, hhmm } from '../clock.js';
 import { dateKey } from '../logic/next-alarm.js';
 import { framesFor, GOOD_UP_MS, recent, streaks, videoName } from '../logic/stats.js';
+import { frameTimes, webm } from '../logic/video.js';
 
 const MIN = 60_000;
 const CHART_MORNINGS = 30;
@@ -19,7 +20,7 @@ const RECHECKS = { up: 'Up', gaveUp: 'Gave up', stopped: 'Stopped', none: 'None'
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 const RANGES = [['7 d', 7], ['30 d', 30], ['1 year', 365], ['All', Infinity]];
 const SPEEDS = [4, 8, 12];
-// Every frame is a whole new photo, which the recorder's default bitrate blurs.
+// Every frame is a whole new photo, which the encoder's default bitrate blurs.
 const VIDEO_BITS = 8_000_000;
 // The download reads the video after the click returns, so its address has to outlive the click.
 const KEEP_URL_MS = 60_000;
@@ -80,9 +81,6 @@ const upMs = (morning) => (morning.upAt ? sinceRing(morning, morning.upAt) : nul
 const dateLabel = (date) => `${dayDate(new Date(`${date}T00:00`))} ${date.slice(0, 4)}`;
 const photoSrc = (date) => `/api/selfies/${date}.jpg`;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// A frame asked of a video track is taken as the page next renders, which a busy laptop can put off: a photo painted
-// over before then would be missing from the video.
-const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
 function mmss(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -155,7 +153,7 @@ export function mount(root, ctx) {
   root.hidden = true;
   const el = (name) => root.querySelector(`[data-el="${name}"]`);
   const canvas = el('canvas');
-  // A saved video reads every frame back, which a GPU canvas does late, dropping some; one in memory gives each at once.
+  // A saved video copies every frame out of the canvas for its encoder, which a canvas in memory gives at once.
   const paper = canvas.getContext('2d', { willReadFrequently: true });
   const tokens = getComputedStyle(document.documentElement);
   const images = new Map();
@@ -259,59 +257,70 @@ export function mount(root, ctx) {
     showRun();
   }
 
-  // The range once from its first photo, at the speed chosen, which can change as it plays. A video being saved gets each
-  // photo as a frame of its track. True when it reached the end; false when it was stopped, which is also how a change to
-  // the photos ends it.
-  async function play(track = null) {
-    const mine = { saving: Boolean(track) };
+  // The range once from its first photo, at the speed chosen, which can change as it plays. A stop, or a change to the
+  // photos, ends it.
+  async function play() {
+    const mine = { saving: false };
     run = mine;
     showRun();
     const list = frames;
-    const take = async (img, i) => {
-      paint(img, list[i].date, i);
-      if (!track) return;
-      track.requestFrame();
-      await rendered();
-    };
-    // A saved video takes the final photo twice: the copy ends it a frame later, or a player would show that photo for no
-    // time at all.
-    const order = track ? [...list.keys(), list.length - 1] : list.keys();
     try {
-      for (const i of order) {
+      for (const [i, { date }] of list.entries()) {
         const due = performance.now() + 1000 / SPEEDS[speed];
-        const img = await image(list[i].date);
-        // One photo loads ahead: a rush of them would take the time the video's encoder needs, and it drops frames.
+        const img = await image(date);
+        // One photo loads ahead, so the next is ready on time without the whole range loading at once.
         if (i + 1 < list.length) image(list[i + 1].date);
-        if (run !== mine) return false;
-        if (img) await take(img, i);
+        if (run !== mine) return;
+        if (img) paint(img, date, i);
         await wait(due - performance.now());
-        if (run !== mine) return false;
+        if (run !== mine) return;
       }
-      return true;
     } finally {
       if (run === mine) stop();
     }
   }
 
-  // A frame is taken for each photo painted, rather than whenever the canvas changes, which can be missed.
+  // Each photo is drawn, copied out as a frame stamped with its own time, and encoded before the next is drawn, so the
+  // video has every photo for exactly its frame time however busy the laptop is; a busy laptop only takes longer to save.
+  // It runs as fast as the encoder does, not in real time.
   async function saveVideo() {
-    const name = videoName(frames);
+    const mine = { saving: true };
+    run = mine;
+    showRun();
+    const list = frames;
+    const fps = SPEEDS[speed];
+    const times = frameTimes(list.length, fps);
+    const { width, height } = canvas;
+    const encoded = [];
+    const encoder = new VideoEncoder({
+      output: (chunk) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        encoded.push({ data, start: chunk.timestamp / 1000 });
+      },
+      // A failure also rejects the flush that waits on it, which is where it is caught.
+      error: () => {},
+    });
     try {
-      const stream = canvas.captureStream(0);
-      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm', videoBitsPerSecond: VIDEO_BITS });
-      const chunks = [];
-      recorder.addEventListener('dataavailable', (event) => chunks.push(event.data));
-      const stopped = new Promise((resolve) => recorder.addEventListener('stop', resolve, { once: true }));
-      recorder.start();
-      const finished = await play(stream.getVideoTracks()[0]);
-      recorder.stop();
-      await stopped;
-      stream.getTracks().forEach((track) => track.stop());
-      if (!finished || left) return;
-      download(new Blob(chunks, { type: 'video/webm' }), name);
+      encoder.configure({ codec: 'vp8', width, height, bitrate: VIDEO_BITS, framerate: fps });
+      for (const [i, { date }] of list.entries()) {
+        const img = await image(date);
+        if (i + 1 < list.length) image(list[i + 1].date);
+        if (run !== mine) return;
+        // A photo that won't load leaves the one before it on the canvas for its time.
+        if (img) paint(img, date, i);
+        const frame = new VideoFrame(canvas, { timestamp: times[i] * 1000 });
+        encoder.encode(frame, { keyFrame: true });
+        frame.close();
+        await encoder.flush();
+      }
+      download(new Blob([webm({ width, height, frames: encoded, end: times.at(-1) })], { type: 'video/webm' }), videoName(list));
       ctx.toast('Video saved to Downloads');
     } catch {
       ctx.toast("The video didn't save.", { error: true });
+    } finally {
+      if (encoder.state !== 'closed') encoder.close();
+      if (run === mine) stop();
     }
   }
 

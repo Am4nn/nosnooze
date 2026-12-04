@@ -22,8 +22,10 @@
   --swap: cubic-bezier(.2, .8, .2, 1);
   --pop: cubic-bezier(.2, .9, .3, 1.3);
 
-  /* Everything sized in rem grows with the window's shorter side: 16px at 1100×768, about 20px at 1080p, 26px at 1440p. */
-  font-size: clamp(16px, 5px + 1.44vmin, 26px);
+  /* Everything sized in rem grows with the window's shorter side: about 16.6px at 1116×807, 20px at 1080p, 25px at
+     1440p. It never outgrows the window either: 2.06vh keeps Settings, the tallest page, inside a short window, and 1.5vw
+     keeps the tab bar and the two Settings columns inside a narrow one. */
+  font-size: clamp(14px, min(5px + 1.44vmin, 2.06vh, 1.5vw), 26px);
   /* The two display sizes grow faster than the text, so a big window reads as bigger, not just wider. */
   --t-hero: clamp(120px, 18vmin, 260px);
   --t-title: clamp(40px, 6vmin, 84px);
@@ -39,8 +41,8 @@
   --gutter: clamp(24px, 3.2vw, 72px);
   /* The page rhythm: sections sit --group apart with a 1px rule halfway, and inside a section its heading and blocks
      sit --inner apart. Half a section gap stays clearly more than --inner, so the rule always reads as the break. */
-  --group: clamp(36px, 5.2vmin, 84px);
-  --inner: .75rem;
+  --group: clamp(28px, 4vmin, 64px);
+  --inner: .625rem;
   --max: 80rem;
   /* The side padding of a full-width block: the gutter, or what centres --max of content in a wider window. --max is in
      rem so a big screen keeps the proportions of the default window: about 1640px at 1080p. */
@@ -74,8 +76,8 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .st { display: flex; align-items: center; gap: .5rem; color: var(--chalk); font-size: var(--t-body); font-weight: 800; line-height: 1.2; white-space: nowrap; }
 .st small { color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
 .st .end { margin-left: auto; }
-/* A link in a heading reaches into the space around it, so every heading row is one line tall. */
-.st .lnk { margin-block: calc((1.2em - var(--control)) / 2); }
+/* A link or button in a heading reaches into the space around it, so every heading row is one line tall. */
+.st .lnk, .st .btn { margin-block: calc((1.2em - var(--control)) / 2); }
 .small { display: flex; align-items: center; gap: .375rem; color: var(--chalk-2); font-size: var(--t-small); font-weight: 750; }
 .small svg.i { font-size: 1.15em; }
 

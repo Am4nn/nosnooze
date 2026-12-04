@@ -1,10 +1,15 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from '../server/http.js';
+
+// The server logs each request it refuses, and those lines must not land in the laptop's own logs.
+const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-page-data-'));
+process.env.DATA_DIR = dataDir;
+after(() => rmSync(dataDir, { recursive: true, force: true }));
 import { defaultSettings } from '../server/schedule.js';
 import { chromePath } from '../server/system.js';
 

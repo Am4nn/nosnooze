@@ -6,7 +6,7 @@
     "start": "node server/main.js",
     "vendor": "node tools/vendor.js",
     "test": "node --test",
-    "check": "node --test && knip",
+    "check": "node --test && node --env-file=knip.env node_modules/knip/bin/knip.js",
     "eval-vision": "node tools/eval-vision.js",
     "bench-vision": "node tools/bench-vision.js"
   },

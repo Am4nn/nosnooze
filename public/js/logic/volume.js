@@ -8,15 +8,12 @@ const FALL_MS = 2_000;
 const EMPTY_ROOM_MS = 45 * 60_000;
 export const QUIET_VOLUME = 0.15;
 
-// It climbs while they are not up, and standing earns quiet back quickly, down to `standingLevel`.
-export function nextVolume(level, standing, dtMs, riseMs, standingLevel = START_VOLUME) {
+// It climbs while they are not up, and standing earns quiet back quickly.
+export function nextVolume(level, standing, dtMs, riseMs) {
   const range = FULL_VOLUME - START_VOLUME;
   if (!standing) return riseMs > 0 ? Math.min(FULL_VOLUME, level + (range * dtMs) / riseMs) : FULL_VOLUME;
-  return level > standingLevel ? Math.max(standingLevel, level - (range * dtMs) / FALL_MS) : level;
+  return level > START_VOLUME ? Math.max(START_VOLUME, level - (range * dtMs) / FALL_MS) : level;
 }
-
-// Quieter with each task: every finished task earns a lower standing level, evenly down to the empty-room level.
-export const standingVolume = (done, total) => START_VOLUME - ((START_VOLUME - QUIET_VOLUME) * done) / total;
 
 // A page opened again mid-alarm picks up where the rise would be by now, so reopening it never makes the song quieter.
 export const ringingVolume = (ringingMs, riseMs) => nextVolume(START_VOLUME, false, Math.max(0, ringingMs), riseMs);

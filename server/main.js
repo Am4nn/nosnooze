@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
 import { AlarmController, STOP_PHRASE } from './alarm.js';
 import { createAppWindow } from './app-window.js';
@@ -84,14 +84,20 @@ function pageLineCounter() {
   };
 }
 
-// Which version ran is worth knowing when a morning is gone over. Read from the files git keeps, which is cheap; a branch
-// git has packed away, or a copy without git, simply leaves it out.
-function runningCommit() {
+// Which version ran is worth knowing when a morning is gone over. Read from the files git keeps, which is cheap. In a
+// worktree .git is a file naming the worktree's own git folder, and a branch lives in the folder all worktrees share,
+// as its own file or packed with the rest. A copy without git simply leaves it out.
+export function runningCommit(root = join(import.meta.dirname, '..')) {
   try {
-    const git = join(import.meta.dirname, '..', '.git');
+    const dotGit = join(root, '.git');
+    const git = statSync(dotGit).isFile() ? resolve(root, readFileSync(dotGit, 'utf8').replace(/^gitdir:/, '').trim()) : dotGit;
     const head = readFileSync(join(git, 'HEAD'), 'utf8').trim();
     const ref = head.match(/^ref: (.+)$/)?.[1];
-    return (ref ? readFileSync(join(git, ref), 'utf8').trim() : head).slice(0, 7);
+    if (!ref) return head.slice(0, 7);
+    const common = existsSync(join(git, 'commondir')) ? resolve(git, readFileSync(join(git, 'commondir'), 'utf8').trim()) : git;
+    const loose = [git, common].map((dir) => join(dir, ref)).find((file) => existsSync(file));
+    const line = loose ? readFileSync(loose, 'utf8') : readFileSync(join(common, 'packed-refs'), 'utf8').split('\n').find((entry) => entry.trim().endsWith(` ${ref}`));
+    return line?.slice(0, 7);
   } catch {
     return undefined;
   }
@@ -118,8 +124,13 @@ function randomSong() {
 }
 
 export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools = liveTools) {
-  // Settings saved before a setting existed lack it, so the defaults fill the gap.
-  const loadSettings = () => ({ ...defaultSettings(), ...store.read('settings', defaultSettings()) });
+  // Settings saved before a setting existed lack it, so the defaults fill the gap; a morning extra since removed is
+  // dropped, so they still save.
+  const loadSettings = () => {
+    const settings = { ...defaultSettings(), ...store.read('settings', defaultSettings()) };
+    const known = defaultSettings().extras;
+    return { ...settings, extras: Object.fromEntries(Object.entries(settings.extras).filter(([key]) => key in known)) };
+  };
   const rehearsing = () => isRehearsal(alarm.current());
   const alarmOn = () => isActive(alarm.current());
   const countPageLine = pageLineCounter();

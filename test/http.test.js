@@ -128,6 +128,14 @@ test('settings saved before the morning extras existed read back with every swit
   assert.equal((await putSettings(loaded)).status, 200);
 });
 
+test('settings saved with a morning extra since removed read back without it, and save back as they are', async () => {
+  const extras = { ...defaultSettings().extras, squats: true };
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ ...defaultSettings(), extras: { ...extras, quieter: true } }));
+  const loaded = JSON.parse((await request('GET', '/api/settings')).text);
+  assert.deepEqual(loaded, { ...defaultSettings(), extras });
+  assert.equal((await putSettings(loaded)).status, 200);
+});
+
 test('invalid settings give 400 with the validation error', async () => {
   const res = await putSettings({ ...defaultSettings(), reminderTime: '24:00' });
   assert.equal(res.status, 400);

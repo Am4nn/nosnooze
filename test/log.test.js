@@ -112,3 +112,12 @@ test('a helper call that fails is logged with its command, arguments, exit code,
   assert.deepEqual(withoutTimes(failed), { level: 'warn', area: 'system', event: 'run', cmd: 'node.exe', args: ['-e', script, 'Ring.xml'], exit: 1, stderr: 'ERROR: The system cannot find the file specified.' });
   assert.ok(Number.isInteger(failed.ms) && failed.ms >= 0);
 });
+
+test('a helper call that fails with an answer it expects is logged as info, and one that fails otherwise still warns', async () => {
+  const script = (text) => `process.stderr.write('${text}'); process.exit(1)`;
+  const expected = /cannot find/i;
+  await assert.rejects(defaultRun(process.execPath, ['-e', script('ERROR: The system cannot find the file specified.')], { expected }));
+  await assert.rejects(defaultRun(process.execPath, ['-e', script('ERROR: Access is denied.')], { expected }));
+  await logsWritten();
+  assert.deepEqual(lines().map(({ level, stderr }) => [level, stderr]), [['info', 'ERROR: The system cannot find the file specified.'], ['warn', 'ERROR: Access is denied.']]);
+});

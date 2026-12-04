@@ -55,7 +55,7 @@ for (const [name, changes] of Object.entries({
   'bad override date': { override: { date: '2026-13-01', time: null } },
   'a switch that is not true or false': { extras: { ...defaultSettings().extras, selfie: 'yes' } },
   'an unknown switch': { extras: { ...defaultSettings().extras, snooze: false } },
-  'a missing switch': { extras: { plan: false, bedtime: false, quieter: false, squats: false } },
+  'a missing switch': { extras: { plan: false, bedtime: false, squats: false } },
   'no switches at all': { extras: null },
   'a plan over 120 characters': { plan: 'x'.repeat(MAX_PLAN_LENGTH + 1) },
   'a plan that is not text': { plan: 5 },
@@ -87,12 +87,12 @@ test('rejects non-objects', () => {
 });
 
 test('every morning extra is off by default, and there is no plan', () => {
-  assert.deepEqual(defaultSettings().extras, { plan: false, bedtime: false, quieter: false, squats: false, selfie: false });
+  assert.deepEqual(defaultSettings().extras, { plan: false, bedtime: false, squats: false, selfie: false });
   assert.equal(defaultSettings().plan, '');
 });
 
 test('a plan of up to 120 characters and any switch turned on are accepted', () => {
-  const extras = { plan: true, bedtime: true, quieter: false, squats: true, selfie: true };
+  const extras = { plan: true, bedtime: true, squats: true, selfie: true };
   assert.equal(validateSettings(settingsWith({ extras, plan: 'x'.repeat(MAX_PLAN_LENGTH) })).ok, true);
 });
 

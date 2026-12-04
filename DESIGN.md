@@ -372,12 +372,12 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - Thought: the quote sits at left 72px, top 290px (960px wide), with the author line 34px below and the progress line at bottom 200px.
 
 **App window (responsive).** Unlike the stage, the app window reflows like a web page. It opens at 1100×800 and can be resized or maximized; its pages fill it. See App shell, Settings page, Test tonight page, Thoughts page and Camera setup wizard under Components.
-- **One fluid unit.** The root font size is `clamp(16px, 5px + 1.44vmin, 26px)`: 16px at the default window, about 20px at 1920×1080 and 26px at 2560×1440. Type, controls, padding and gaps are in rem, so a bigger window reads as bigger, not just wider. The hero and the page title grow faster on their own `vmin` clamps.
+- **One fluid unit.** The root font size is `clamp(14px, min(5px + 1.44vmin, 2.06vh, 1.5vw), 26px)`: about 16.6px at the default window, 20.5px at 1920×1080 and 25px at 2560×1390. Type, controls, padding and gaps are in rem, so a bigger window reads as bigger, not just wider. It is also bounded by what fits: under about 800px tall it follows the height (2.06vh), so Settings, the tallest page, still fits; in a narrow window it follows the width (1.5vw), so the tab bar and both Settings columns do. The hero and the page title grow faster on their own `vmin` clamps.
 - **Width.** Content is top-aligned and centred at most `--max` (80rem, about 1640px at 1080p) wide. Full-width blocks (the Settings footer, the step bar, scroll areas) run edge to edge and pad their content with `--inline`, the larger of the gutter (`clamp(24px, 3.2vw, 72px)`) and what centres `--max`, so text lines up across them while rules and scrollbars reach the window edge.
 - **Height.** Rows size to their content; nothing has a fixed height except controls and boxes whose content changes (No Shift Rule). There is no vertical centring: a tall window leaves plain Ground at the bottom, never gaps between sections.
-- **Sections.** Every page is a stack of sections, each a heading (`.st`) and its blocks. Sections sit `--group` apart, `clamp(36px, 5.2vmin, 84px)`, with a 1px Rule line halfway between them, as wide as the content; a hidden section takes no rule. Inside a section, the heading and each block sit `--inner` (0.75rem) apart, so half a section gap is always clearly more than `--inner` and the rule reads as the break. A label sits 0.375rem over its control, and list rows keep their own spacing. Two sections side by side share one rule above them and sit a `--group` apart, with no line between.
-- **Narrow (960px or less).** Settings becomes one column in reading order, and the wizard's steps tighten. The tab bar narrows sooner: under 1180px it keeps the mark but drops the wordmark, and under 1040px the tabs drop their icons, so every tab, a badge and the camera state still fit.
-- **Scrolling.** Only when the window is too small: the Settings sides, the Test tonight list, the Thoughts list and Stats scroll inside the page under a fixed title or above the fixed footer. Their scrollbar sits at the window edge and takes its 8px from the padding (`scrollbar-gutter: stable`), so nothing narrows when it appears. The window has a floor of 840×560; below it the window itself scrolls.
+- **Sections.** Every page is a stack of sections, each a heading (`.st`) and its blocks. Sections sit `--group` apart, `clamp(28px, 4vmin, 64px)`, with a 1px Rule line halfway between them, as wide as the content; a hidden section takes no rule. Inside a section, the heading and each block sit `--inner` (0.625rem) apart, so half a section gap is always clearly more than `--inner` and the rule reads as the break. A label sits 0.375rem over its control, and list rows keep their own spacing. Two sections side by side share one rule above them and sit a `--group` apart, with no line between.
+- **Narrow (960px or less).** Settings becomes one column in reading order, and the wizard's steps tighten. The tab bar narrows by its width in rem, since its text grows with the window: with its content under 67rem it keeps the mark but drops the wordmark, and under 58rem the tabs drop their icons, so every tab, a badge, the streak and the camera state still fit.
+- **Scrolling.** The page itself never scrolls. Long lists scroll in their own panel under a fixed title: the Test tonight list, the Thoughts list, Stats (its sections under the title) and the songs on Music. Settings fits every window from about 1000×700 up; only in a smaller one do its sides scroll above the fixed footer. Their scrollbar sits at the window edge and takes its 8px from the padding (`scrollbar-gutter: stable`), so nothing narrows when it appears. The window has a floor of 840×560; below it the window itself scrolls.
 
 **Spacing rhythm:** 4 / 8 / 12 / 16 / 24 / 28 / 40 / 52 / 64px on the stage, the same steps in rem in the app window. Region padding on the stage is 40–64px. In the app window there are two gaps: `--group` between sections (with the rule halfway) and `--inner` inside them. There's more space above a heading than under it, and spacing separates sections, not lines.
 
@@ -595,7 +595,7 @@ One app window (Chrome app mode) holds every page; the alarm itself stays a sepa
 **Title bar** (32px, #070707): the app icon, then "NoSnooze".
 
 **Tab bar** (3rem, 1px Rule bottom line, gutter padding):
-- **Brand:** the app icon (the No Z mark, `/icon.png`, 1.75rem) plus "NOSNOOZE" (Extra Condensed 800, lead size). A window under 1180px shows the icon only.
+- **Brand:** the app icon (the No Z mark, `/icon.png`, 1.75rem) plus "NOSNOOZE" (Extra Condensed 800, lead size). A tab bar under 67rem (its content) shows the icon only.
 - **Tabs:** an icon plus a label (label style), in this order:
   - Settings (gear)
   - Test tonight (task). Its red badge shows how many checks fail (18px pill, Ink 12px/800).
@@ -636,7 +636,7 @@ Everything else is a ghost button or a text link (icon + label, Chalk 2, with Pa
 **Segmented control.** A 1px Rule-strong outline around a 3px track; every choice is as wide as the longest label, with 1rem either side, so no label touches an edge. The chosen one fills Signal Yellow (2px corners) with Ink text; on Tomorrow and Starts in the fill slides between choices (280ms). The wizard's door names use the same control.
 
 ### Settings page
-Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit the default 1100×768 window without scrolling. A 3.5rem footer sits below and stays put while the sides scroll. At 960px or less the page is one column in reading order: next alarm, tonight, your name, the week, the checks and thoughts, the devices, then the morning extras.
+Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its time field on one line), inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit every window from about 1000×700 up, with the plan field shown and a two-line checks summary, so the page never scrolls. A 3.5rem footer sits below and stays put. At 960px or less the page is one column in reading order: next alarm, tonight, your name, the week, the checks and thoughts, the devices, then the morning extras.
 
 **Left column: the alarm, tonight and you.**
 - **Next alarm:**
@@ -650,8 +650,9 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - **Tomorrow:** a small label above a segmented control: Usual / Skip / Other time.
     - The yellow block slides under the choice (280ms).
     - With Other time, a 4.5rem time field fades in to its right (250ms, 8px slide).
-  - **Rehearse a morning:** a text link (play icon) with a "?". It opens the Rehearse menu (see Rehearsal).
+  - **Rehearse a morning:** a text link (play icon) with a "?" at the end of the "Next alarm" heading. It opens the Rehearse menu (see Rehearsal) under it, lined up with the column's right edge.
     - In the 60 minutes before an alarm, it becomes a yellow "I'm up · do it now" button. That starts the routine at once, with no count.
+    - When a rehearsal can't start, the reason (small/650, Dim) takes the link's place, such as "An alarm is already running."
 - **Tonight** (with a "?"): three stops on a 3px dashed Rule-strong line.
   - **Reminder** (left): an editable time field. This is the bedtime reminder setting.
     - With Bedtime from wake time on, it shows the computed time as plain text in place of the field (ring − 8 h of sleep − 15 min to wind down, Extra Condensed lead, Chalk), and it can't be edited. It fades out with Ring and Re-check when there is no ring tonight.
@@ -661,7 +662,7 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - "7 h 45 min sleep" (small/650, Dim) sits above the long stretch.
   - The stops are deliberately not to scale, so the three can never collide. A new time swaps the labels in place (360ms swap-in).
   - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, small/750) appears at the right.
-- **Tomorrow's plan** (only while Plan when you stand is on): a small label, "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), over a full-width field with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze". The field can push Your name below the fold of the default window; that side then scrolls.
+- **Tomorrow's plan** (only while Plan when you stand is on): a small label, "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), over a full-width field with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze".
 - **Your name:** the heading is the field's label, "Your name · used in the morning greeting" (the second part label/650, Chalk 2), over a 16rem field with the placeholder "Optional". The Up view greets you by it.
 
 **Right column: the week, the checks and thoughts, the devices, the morning extras.**
@@ -671,21 +672,21 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - A toggle.
   - A one-line note: "Off" in Dim, or tomorrow's one-off in yellow ("07:15 once", "Skipped").
   - Hover fills the column with Panel.
-- **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading, value and action rows line up across. When their side is under 34rem they stack, still a `--group` apart.
+- **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading, value and action rows line up across. When their side is under 33rem they stack, still a `--group` apart.
   - Check it works: a 15-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red), then a ghost "Run the checks" button and a "Details →" link.
   - Thoughts: "30 thoughts" (body/750) plus "one shows for 15 s" (label, Chalk 2), then "Manage →".
-- **Devices:** a three-column grid, Camera | Lamp | Songs. Each column is a small label with its icon, then its value, then its actions, and these three rows line up across the columns. The songs column is never narrower than its two links; the camera and lamp share the rest. When their side is under 34rem, the devices go one a line instead: label, value and actions, still in columns. The menus open upward, since the devices sit at the bottom of their side.
-  - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits under it.
+- **Devices:** a three-column grid, Camera | Lamp | Songs. Each column is a small label with its icon and its one link at the end, then its value, and these two rows line up across the columns, 0.75rem apart so a link can reach into the gap. The songs column is never narrower than its count and Play; the camera and lamp share the rest. When their side is under 33rem, the devices go one a line instead: label and value, still in columns. The menus open upward, since the devices sit at the bottom of their side.
+  - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits at the end of its label.
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
-  - **Songs:** "5 songs", with "Play 3 s" and "Manage →" (opens Music) under it.
-- **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
+  - **Songs:** "5 songs" with "Play 3 s" beside it, and "Manage →" (opens Music) at the end of its label.
+  - **Alarm volume** (with a "?"), under the devices: its label, a slider (20–100%), the level, and "Reaches it in" with a seconds field, on one line while they fit.
+- **Morning extras:** four opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
   - Plan when you stand: "One line you write the night before. It shows when you first stand, then it is cleared."
   - Bedtime from wake time: "The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down."
-  - Quieter with each task: "While you stand, the song steps down from 40% to 15% as you finish tasks. Lying down still raises it."
   - Squats task: "Adds 10 squats to the morning tasks, counted by the camera."
   - Morning selfie: "After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it."
 
-  They flow as many to a line as fit (0.75rem × 2.5rem gaps), so a wide side takes them in two lines; under 34rem it is one a line. Their tips open upward and to the left, since the switches sit at the bottom right. A switch changed counts as an unsaved change ("Squats task on").
+  They sit two to a line in columns (0.625rem × 2.5rem gaps); under 33rem, one a line. Their tips open upward and to the left, since the switches sit at the bottom right. A switch changed counts as an unsaved change ("Squats task on").
 
 **Footer** (3.5rem, 1px Rule top line, its content on the page's `--inline`):
 - **Clean:** a check and "All saved · 23:18" (Chalk 2).
@@ -765,7 +766,7 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
   - **Player:** a canvas at most 36rem wide in a fixed 4:3 Camera Ground box, so a photo loading never moves anything. Each frame is the photo, contained, with its date ("Fri 4 Dec 2026", Sofia Sans 750, Chalk) on a solid Ground plate in the bottom-right corner, sized to the picture (1/24 of its height), so it is burned into a saved video too.
   - **Beside it** (under it when there is no room), each a small label over its control: Range, "7 d · 30 d · 1 year · All" (30 d at first), and Speed, "4 fps · 8 fps · 12 fps" (8 fps at first). A range counts back from the newest photo, not today, so a month without selfies never empties it. Under them, two ghost buttons of one width, "Play" (play icon) / "Stop" (square icon) and "Save video" / "Saving…", then one line, small/700 Dim: "22 photos · Thu 5 Nov 2026 to Fri 4 Dec 2026".
   - **Playing:** from the range's first photo to its newest, once, at the speed chosen, which can change while it plays. Stopped, it holds the photo it was on. A new range stops it and shows the range's newest photo.
-  - **Save video:** plays the range once on the player and records it (WebM), then the browser downloads `nosnooze-timelapse-<first date>-<last date>.webm` to Downloads, and the toast says "Video saved to Downloads". The final photo is taken twice, so it holds for a frame at the end. While it saves, Range and Speed are disabled; Stop, or any delete, ends it and nothing is downloaded.
+  - **Save video:** draws the range's photos on the player one by one, each encoded (VP8, every frame a key frame) before the next is drawn and stamped with its own time at the chosen speed, so every photo is in the video for exactly its frame time. It runs as fast as the laptop can encode, so a busy laptop only takes longer. Then the browser downloads `nosnooze-timelapse-<first date>-<last date>.webm` to Downloads, and the toast says "Video saved to Downloads". Every frame states its duration in the file, so the last photo holds for its full time too. While it saves, Range and Speed are disabled; Stop, or any delete, ends it and nothing is downloaded.
   - **Strip:** the range's photos in one row, 4.5rem wide at 4:3 with 2px gaps, oldest first, scrolled to the newest. It scrolls sideways inside itself, never the page. The photo on the player has a 2px Chalk outline inside its edge. A click shows that photo. Hover or focus shows a 1.5rem Ground plate with a × at its top-right: delete.
   - **Delete row**, one control tall, under the strip: the link "Delete all photos". Asking (the link, or a photo's ×, which also shows that photo) swaps the row in place for the question and two buttons, focus on Keep: "Delete all 30 photos? They can't be brought back." with a Chalk "Delete all", or "Delete the photo of Fri 4 Dec 2026?" with a Chalk "Delete", then a ghost "Keep". For the photo the selfie spot was set from, a second line (small/650, Chalk 2) under the question: "This is your selfie spot. Deleting it means setting a new spot next time." Keep or Esc puts the link back. A delete toasts "All photos deleted" or "Photo deleted", and the page shows what is left.
   - **One photo:** a still, its date burned in, with no Range, Speed or buttons; the strip has its one photo.
@@ -773,7 +774,7 @@ Two columns, 2fr | 3fr, the left at least 26rem, inside the `--max` width, with 
 - **Empty:** with no morning yet, the Mornings heading and "No mornings yet. Your first one shows here." (label/650, Dim), then the Timelapse section.
 
 ### Music page
-Opened from Settings → Songs → Manage. "← Settings" above the title, "Open folder" (the one primary) at the title's right. Two columns like Settings (2fr | 3fr, the 1px Rule between them), each a stack of ruled sections; under 960px, one column. The page scrolls as a whole under the title, with its scrollbar at the window edge.
+Opened from Settings → Songs → Manage. "← Settings" above the title, "Open folder" (the one primary) at the title's right. Two columns like Settings (2fr | 3fr, the 1px Rule between them), each a stack of ruled sections; under 960px, one column. Under the title only the songs scroll, with the scrollbar at the window edge; how they play stays put beside them.
 - **Play order:** a segmented control, "My order · Shuffle · Mine first", with one line under it saying what it does (Mine first: the pinned songs in list order, then the rest shuffled).
 - **Next alarm starts:** "Continue · From the top · Pick one", with its line under it. Pick one shows a song picker and "Next alarm only" in the same fixed-height space, so Last time never moves.
 - **Last time:** "Stopped at **Song**, 1:42 in", or "No alarm has played a song yet." (Dim).

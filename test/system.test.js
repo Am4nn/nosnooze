@@ -242,14 +242,23 @@ test('syncTasks deletes the ring task when there is no next alarm', async () => 
   assert.deepEqual(ran[0], ['schtasks', '/delete', '/f', '/tn', String.raw`NoSnooze\Ring`]);
 });
 
-test('syncTasks tolerates tasks that were already gone', async () => {
+test('syncTasks tolerates tasks that were already gone, and tells the call that is a normal answer, not a warning', async () => {
+  const expected = [];
   const system = createSystem({
-    run: async (cmd, args) => { if (args[0] === '/delete') throw new Error('not found'); },
+    run: async (cmd, args, options) => {
+      expected.push(options.expected);
+      throw Object.assign(new Error('Command failed'), { stderr: 'ERROR: The system cannot find the file specified.' });
+    },
     start: () => {},
     lampPort: () => null,
     taskDir,
   });
   await system.syncTasks(null, '23:30');
+  assert.equal(expected.length, 2);
+  for (const answer of expected) {
+    assert.equal(answer.test('ERROR: The system cannot find the file specified.'), true);
+    assert.equal(answer.test('ERROR: Access is denied.'), false);
+  }
 });
 
 test('escapeXml makes text safe for task definitions, ampersand first', () => {
@@ -258,11 +267,12 @@ test('escapeXml makes text safe for task definitions, ampersand first', () => {
 
 const profileDir = (name) => join(process.env.DATA_DIR ?? join(import.meta.dirname, '..', 'data'), name);
 
-test('openAlarmPage first ends chrome processes on the alarm profile only, then launches', async () => {
+test('openAlarmPage first ends the browser on the alarm profile only, whose helpers end with it, then launches', async () => {
   const alarm = profileDir('chrome-alarm');
   const { system, ran, started } = setup(null, null, [
     { ProcessId: 11, CommandLine: `"chrome.exe" --app=http://127.0.0.1:4748/app.html#/test --user-data-dir="${alarm}"` },
     { ProcessId: 12, CommandLine: `chrome.exe --type=renderer --user-data-dir=${alarm} --lang=en` },
+    { ProcessId: 17, CommandLine: `"chrome.exe" --type=gpu-process "--user-data-dir=${alarm}"` },
     { ProcessId: 13, CommandLine: `chrome.exe --user-data-dir=${alarm}-other` },
     { ProcessId: 14, CommandLine: `chrome.exe --user-data-dir=${profileDir('chrome-app')}` },
     { ProcessId: 15, CommandLine: 'chrome.exe --profile-directory=Default' },
@@ -270,7 +280,7 @@ test('openAlarmPage first ends chrome processes on the alarm profile only, then 
   ]);
   await system.openAlarmPage();
   const killed = ran.filter((call) => call[0] === 'taskkill');
-  assert.deepEqual(killed, [['taskkill', '/F', '/T', '/PID', '11'], ['taskkill', '/F', '/T', '/PID', '12']]);
+  assert.deepEqual(killed, [['taskkill', '/F', '/T', '/PID', '11']]);
   assert.equal(started.length, 1);
 });
 

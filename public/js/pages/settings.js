@@ -22,7 +22,6 @@ const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 const EXTRA_HINTS = {
   plan: 'One line you write the night before. It shows when you first stand, then it is cleared.',
   bedtime: 'The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down.',
-  quieter: 'While you stand, the song steps down from 40% to 15% as you finish tasks. Lying down still raises it.',
   squats: 'Adds 10 squats to the morning tasks, counted by the camera.',
   selfie: 'After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it.',
 };
@@ -32,7 +31,26 @@ const TEMPLATE = `<form class="settings" novalidate>
   <div class="cols">
     <div class="col when">
       <section class="sec">
-        <h2 class="st">Next alarm</h2>
+        <div class="st"><h2>Next alarm</h2>
+          <div class="end acts" data-el="entry" hidden>
+            <div class="rwrap" data-el="rehearse">
+              <button type="button" class="lnk" data-el="rehearse-open" aria-haspopup="dialog" aria-expanded="false">${icon('play')}Rehearse a morning</button>
+              ${hint('Runs the real alarm now, after a short count. Nothing is saved or counted.', 'end')}
+              <div class="rpop" data-el="rpop" role="dialog" aria-label="Rehearse a morning">
+                <p class="small">Starts in</p>
+                <div class="seg" role="radiogroup" data-el="count-seg" aria-label="Starts in">
+                  <i class="seg-ind"></i>
+                  ${COUNTDOWNS.map((s) => `<label><input type="radio" name="count" value="${s}">${s} s</label>`).join('')}
+                </div>
+                <p class="rsay" data-el="rsay">Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved.</p>
+                <p class="rnote">This window closes while it runs.</p>
+                <div class="acts"><button type="button" class="btn chalk" data-el="rehearse-start">${icon('play')}Start</button><button type="button" class="btn ghost" data-el="rehearse-cancel">Cancel</button></div>
+              </div>
+            </div>
+            <p class="why" data-el="why" hidden></p>
+            <button type="button" class="btn up" data-el="early" hidden>${icon('up')}I'm up · do it now</button>
+          </div>
+        </div>
         <div>
           <p class="lg hero" data-el="hero">&nbsp;</p>
           <p class="hline" data-el="line">&nbsp;</p>
@@ -48,24 +66,6 @@ const TEMPLATE = `<form class="settings" novalidate>
             </div>
             <input class="fld t other" data-el="other" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Other time">
           </div>
-        </div>
-        <div data-el="entry" hidden>
-          <div class="rwrap" data-el="rehearse">
-            <button type="button" class="lnk" data-el="rehearse-open" aria-haspopup="dialog" aria-expanded="false">${icon('play')}Rehearse a morning</button>
-            ${hint('Runs the real alarm now, after a short count. Nothing is saved or counted.')}
-            <div class="rpop" data-el="rpop" role="dialog" aria-label="Rehearse a morning">
-              <p class="small">Starts in</p>
-              <div class="seg" role="radiogroup" data-el="count-seg" aria-label="Starts in">
-                <i class="seg-ind"></i>
-                ${COUNTDOWNS.map((s) => `<label><input type="radio" name="count" value="${s}">${s} s</label>`).join('')}
-              </div>
-              <p class="rsay" data-el="rsay">Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved.</p>
-              <p class="rnote">This window closes while it runs.</p>
-              <div class="acts"><button type="button" class="btn chalk" data-el="rehearse-start">${icon('play')}Start</button><button type="button" class="btn ghost" data-el="rehearse-cancel">Cancel</button></div>
-            </div>
-          </div>
-          <p class="why" data-el="why" hidden></p>
-          <button type="button" class="btn up" data-el="early" hidden>${icon('up')}I'm up · do it now</button>
         </div>
       </section>
       <section class="sec">
@@ -117,27 +117,23 @@ const TEMPLATE = `<form class="settings" novalidate>
         <h2 class="st">Devices</h2>
         <div class="devs">
           <div class="dv">
-            <p class="small">${icon('cam')}Camera</p>
+            <p class="small">${icon('cam')}Camera<a class="lnk" href="#/camera">${icon('scan')}Set up</a></p>
             <div class="pick" data-el="camera"></div>
-            <div class="acts"><a class="lnk" href="#/camera">${icon('scan')}Set up</a></div>
           </div>
           <div class="dv">
             <p class="small">${icon('lamp')}Lamp ${hint('A USB relay can switch a lamp on when it rings. Plug one in and pick its port here.', 'up')}</p>
             <div class="pick" data-el="lamp"></div>
           </div>
           <div class="dv">
-            <p class="small">${icon('music')}Songs</p>
-            <p class="dval" data-el="songs">&nbsp;</p>
-            <div class="acts"><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button><a class="lnk" href="#/music">Manage${icon('arrow')}</a></div>
+            <p class="small">${icon('music')}Songs<a class="lnk" href="#/music">Manage${icon('arrow')}</a></p>
+            <div class="dval"><span data-el="songs">&nbsp;</span><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button></div>
           </div>
         </div>
         <div class="vol">
           <p class="small">${icon('music')}Alarm volume ${hint("Starts at 40% of this and climbs to it in this many seconds while you're in bed. 0 = full at once.", 'up')}</p>
-          <div class="volrow">
-            <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
-            <output class="dval" data-el="volume-out"></output>
-            <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
-          </div>
+          <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
+          <output class="dval" data-el="volume-out"></output>
+          <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
         </div>
       </section>
       <section class="sec">
@@ -544,9 +540,9 @@ export function mount(root, ctx) {
     const earlyOn = early.ok && early.data.available;
     el('entry').hidden = !earlyOn && !rehearse.ok;
     el('early').hidden = !earlyOn;
-    el('rehearse').hidden = earlyOn || !rehearse.ok;
     const reason = rehearse.ok && !rehearse.data.available ? rehearse.data.reason : null;
-    el('rehearse-open').disabled = Boolean(reason);
+    // One line at the end of the heading: the early check-in, the rehearsal, or why there can be no rehearsal now.
+    el('rehearse').hidden = earlyOn || !rehearse.ok || Boolean(reason);
     el('why').hidden = earlyOn || !reason;
     el('why').textContent = reason ?? '';
     if (reason || earlyOn) closeRehearse();

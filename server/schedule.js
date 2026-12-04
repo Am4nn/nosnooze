@@ -7,7 +7,7 @@ const MAX_NAME_LENGTH = 40;
 export const MAX_PLAN_LENGTH = 120;
 const MIN_ALARM_VOLUME = 0.2;
 const MAX_RISE_SECONDS = 300;
-const EXTRAS = ['plan', 'bedtime', 'quieter', 'squats', 'selfie'];
+const EXTRAS = ['plan', 'bedtime', 'squats', 'selfie'];
 // The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
 export const WAKE_LEAD_MS = 2 * 60_000;
 

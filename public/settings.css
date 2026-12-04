@@ -2,7 +2,7 @@
    rule between the sides runs the full height, and the footer stays put. */
 .settings { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
 /* Each side is its own column, so a line appearing on one side never moves the other. */
-.cols { --split: clamp(48px, 4.4vw, 128px); display: grid; grid-template-columns: minmax(26rem, 2fr) minmax(0, 3fr); column-gap: var(--split); padding: 0 var(--inline); overflow-y: auto; scrollbar-gutter: stable; }
+.cols { --split: clamp(48px, 4.4vw, 128px); display: grid; grid-template-columns: minmax(25rem, 2fr) minmax(0, 3fr); column-gap: var(--split); padding: 0 var(--inline); overflow-y: auto; scrollbar-gutter: stable; }
 .col { display: flex; flex-direction: column; min-width: 0; padding: calc(var(--group) / 2) 0; }
 /* The rule runs the full height, in the middle of the gap. */
 .when { margin-right: calc(var(--split) / -2); padding-right: calc(var(--split) / 2); box-shadow: inset -1px 0 0 var(--rule); }
@@ -26,8 +26,10 @@
 .other.shown { opacity: 1; transform: none; }
 
 .rwrap { position: relative; display: flex; align-items: center; }
-.why { margin-top: .125rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; }
-.rpop { position: absolute; z-index: 6; left: calc(-1 * var(--control-pad)); top: calc(100% + .5rem); width: 19rem; padding: .875rem 1rem 1rem; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 2rem 0; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
+.why { color: var(--dim); font-size: var(--t-small); font-weight: 650; }
+/* It opens under the link at the end of the heading, so it lines up with the column's right edge, and sets its own text
+   rather than the heading's. */
+.rpop { position: absolute; z-index: 6; right: 0; top: calc(50% + var(--control) / 2 + .5rem); width: 19rem; padding: .875rem 1rem 1rem; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule-strong); font-weight: 600; line-height: 1.35; white-space: normal; opacity: 0; visibility: hidden; transform: scaleY(.94); transform-origin: 50% 0; transition: opacity .16s, transform .16s var(--swap), visibility 0s .16s; }
 .rpop.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .rpop .small { margin-bottom: .5rem; }
 .rpop .acts { margin-top: .75rem; }
@@ -58,11 +60,11 @@
 .name { width: 16rem; max-width: 100%; }
 
 .wks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
-.wd { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: .625rem 0 .5rem; border-radius: 4px; transition: background-color .2s; }
+.wd { display: flex; flex-direction: column; align-items: center; gap: .375rem; padding: .375rem 0 .25rem; border-radius: 4px; transition: background-color .2s; }
 .wd:hover, .wd:focus-within { background: var(--panel); }
 /* A narrow side shrinks the day fields rather than letting them run into each other. */
 .wd .fld.t { width: min(4.5rem, 100%); }
-.wd .d { color: var(--chalk); font-weight: 800; }
+.wd .d { color: var(--chalk); font-weight: 800; line-height: 1.2; }
 .wd.next .d { color: var(--yellow); }
 .wd.off .d { color: var(--dim); }
 .wd .n { height: 1lh; color: var(--dim); font-size: var(--t-small); font-weight: 750; white-space: nowrap; }
@@ -71,40 +73,44 @@
 /* Side by side, each item's rows line up across: its heading or label, then its value, then its actions. The gaps are
    the parent's, also once the pair stacks and stops being a grid. */
 .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--group); }
-.pair > *, .dv { display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: inherit; }
-.sum { margin-top: .5625rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 700; }
+.pair > *, .dv { display: grid; grid-template-rows: subgrid; gap: inherit; }
+.pair > * { grid-row: span 3; }
+.sum { margin-top: .375rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 700; }
 .sum b { color: var(--chalk); }
 .sum .r { color: var(--red); }
 .acts { display: flex; align-items: center; gap: .5rem; }
 .line { color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
 .line small { margin-left: .375rem; color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
 
-/* The songs column is never narrower than its two links; the camera and lamp share the rest. */
-.devs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); gap: .5rem 1.5rem; }
-.dv { align-items: center; }
-.dval, .pick.bare { display: flex; align-items: center; height: var(--control); color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
-.pick.bare, .dval.empty { color: var(--chalk-2); }
-.volrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
-.rng { flex: 0 1 16rem; min-width: 8rem; accent-color: var(--chalk); }
-.volrow .dval { min-width: 3.25rem; font-variant-numeric: tabular-nums; }
+/* Two rows: each device's label with its one link at the end, then its value. The songs column is never narrower than
+   its count and Play; the camera and lamp share the rest. The row gap leaves room for a label's link, which reaches
+   into it. */
+.devs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); gap: .75rem 1.5rem; }
+.dv { grid-row: span 2; align-items: center; }
+.dv .small .lnk { margin-block: calc((1lh - var(--control)) / 2); margin-left: auto; }
+.dval, .pick.bare { display: flex; align-items: center; gap: .5rem; height: var(--control); color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
+.pick.bare, .dval > .empty { color: var(--chalk-2); }
+/* Its label, the level and the climb share one line while they fit. */
+.vol { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.rng { flex: 1 1 6rem; max-width: 16rem; accent-color: var(--chalk); }
+.vol .dval { min-width: 3.25rem; font-variant-numeric: tabular-nums; }
 .rise { display: flex; align-items: center; gap: .625rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; }
 .rise .fld { width: 4.5rem; padding: 0 .5rem; text-align: center; font-variant-numeric: tabular-nums; }
-/* Wide enough for "Play 3 s", so "Stop" never shifts the Folder link. */
+/* Wide enough for "Play 3 s", so "Stop" never changes the songs column's width. */
 .play { min-width: 7rem; }
-/* As many switches to a line as fit, so the five take two lines on a wide side; an extra that is off reads quieter
-   than one that is on. */
-.xtr { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
+/* Two switches a line, in columns; an extra that is off reads quieter than one that is on. */
+.xtr { display: grid; grid-template-columns: repeat(2, max-content); gap: .625rem 2.5rem; }
 .xr { display: flex; align-items: center; gap: .625rem; }
 .xr label { display: flex; align-items: center; gap: .75rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; cursor: pointer; transition: color .2s; }
 .xr label:has(:checked) { color: var(--chalk); }
-/* Too narrow for side by side: the checks over the thoughts, one device a line, its label, value and actions
-   still in columns, and one extra a line. */
-@container (width < 34rem) {
+/* Too narrow for side by side: the checks over the thoughts, one device a line with its label and value still in
+   columns, and one extra a line. */
+@container (width < 33rem) {
   .pair { display: block; }
   .pair > * + * { margin-top: var(--group); }
-  .devs { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .dv { grid-row: auto; grid-column: span 3; grid-template-rows: none; grid-template-columns: subgrid; }
-  .xtr { flex-direction: column; align-items: start; }
+  .devs { grid-template-columns: auto minmax(0, 1fr); }
+  .dv { grid-row: auto; grid-column: span 2; grid-template-rows: none; grid-template-columns: subgrid; }
+  .xtr { grid-template-columns: max-content; }
 }
 
 /* Device pickers open upward: they sit at the bottom of their column. A picker may shrink below its name, so a long
