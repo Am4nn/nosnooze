@@ -56,6 +56,7 @@ test('unsaved changes are named the way they were made', () => {
   assert.deepEqual(describeChanges({ ...SAVED, extras: { ...EXTRAS_OFF, squats: true } }, SAVED, 'tomorrow'), ['Squats task off']);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, plan: 'Kettle on' }, 'tomorrow'), ["tomorrow's plan"]);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, alarmVolume: 0.6, riseSeconds: 0 }, 'tomorrow'), ['alarm volume 60%', 'climb 0 s']);
+  assert.deepEqual(describeChanges(SAVED, { ...SAVED, washroomMinutes: 25, extras: { ...EXTRAS_OFF, voice: true } }, 'tomorrow'), ['washroom 25 min', 'Voice guide on']);
 });
 
 test('a run from today says only its time, an older one its date', () => {

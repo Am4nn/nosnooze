@@ -55,7 +55,7 @@ for (const [name, changes] of Object.entries({
   'bad override date': { override: { date: '2026-13-01', time: null } },
   'a switch that is not true or false': { extras: { ...defaultSettings().extras, selfie: 'yes' } },
   'an unknown switch': { extras: { ...defaultSettings().extras, snooze: false } },
-  'a missing switch': { extras: { plan: false, bedtime: false, squats: false } },
+  'a missing switch': { extras: { plan: false, bedtime: false, squats: false, selfie: false } },
   'no switches at all': { extras: null },
   'a plan over 120 characters': { plan: 'x'.repeat(MAX_PLAN_LENGTH + 1) },
   'a plan that is not text': { plan: 5 },
@@ -66,6 +66,10 @@ for (const [name, changes] of Object.entries({
   'a climb over 300 s': { riseSeconds: 301 },
   'a climb that is not whole': { riseSeconds: 1.5 },
   'a climb that is not a number': { riseSeconds: '60' },
+  'a washroom limit under 10 min': { washroomMinutes: 9 },
+  'a washroom limit over 90 min': { washroomMinutes: 91 },
+  'a washroom limit that is not whole': { washroomMinutes: 1.5 },
+  'a washroom limit that is not a number': { washroomMinutes: '40' },
 })) {
   test(`rejects ${name}`, () => {
     assert.equal(validateSettings(settingsWith(changes)).ok, false);
@@ -78,6 +82,11 @@ test('the alarm rings at full volume and takes a minute to climb unless changed;
   for (const [alarmVolume, riseSeconds] of [[0.2, 0], [1, 300]]) assert.equal(validateSettings(settingsWith({ alarmVolume, riseSeconds })).ok, true);
 });
 
+test('the washroom limit is 40 min unless changed, from 10 to 90 min', () => {
+  assert.equal(defaultSettings().washroomMinutes, 40);
+  for (const washroomMinutes of [10, 90]) assert.equal(validateSettings(settingsWith({ washroomMinutes })).ok, true);
+});
+
 test('a name of up to 40 characters is accepted', () => {
   assert.equal(validateSettings(settingsWith({ name: 'x'.repeat(40) })).ok, true);
 });
@@ -87,12 +96,12 @@ test('rejects non-objects', () => {
 });
 
 test('every morning extra is off by default, and there is no plan', () => {
-  assert.deepEqual(defaultSettings().extras, { plan: false, bedtime: false, squats: false, selfie: false });
+  assert.deepEqual(defaultSettings().extras, { plan: false, bedtime: false, squats: false, selfie: false, voice: false });
   assert.equal(defaultSettings().plan, '');
 });
 
 test('a plan of up to 120 characters and any switch turned on are accepted', () => {
-  const extras = { plan: true, bedtime: true, squats: true, selfie: true };
+  const extras = { plan: true, bedtime: true, squats: true, selfie: true, voice: true };
   assert.equal(validateSettings(settingsWith({ extras, plan: 'x'.repeat(MAX_PLAN_LENGTH) })).ok, true);
 });
 

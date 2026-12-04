@@ -288,7 +288,7 @@ export function createView() {
 
   function renderStatus(m) {
     for (const song of document.querySelectorAll('.song')) {
-      const silent = { off: 'Off', muted: 'Muted' }[m.song.mode];
+      const silent = { off: 'Off', silent: 'Quiet' }[m.song.mode];
       setClass(song, `si song ${m.song.mode}`);
       setHref(song.querySelector('use'), silent ? '#i-voloff' : '#i-vol');
       setText(song.querySelector('b'), silent ?? `${Math.round(m.song.level * 100)}%`);
@@ -394,14 +394,7 @@ export function createView() {
     $('entry').classList.toggle('wrong', typing.wrong);
   }
 
-  function renderControls(mute, pilot) {
-    const muteBox = $('mute');
-    muteBox.hidden = !mute;
-    if (mute) {
-      setHref(muteBox.querySelector('use'), mute.on ? '#i-vol' : '#i-voloff');
-      setText(muteBox.querySelector('span'), mute.on ? 'Unmute' : 'Mute');
-      setText($('mute-note'), mute.note);
-    }
+  function renderPilot(pilot) {
     $('pilot').hidden = !pilot;
     const box = $('pbox');
     if (!pilot?.open) return void (box.hidden = true);
@@ -414,7 +407,6 @@ export function createView() {
 
   return {
     entry: $('entry'),
-    muteButton: $('mute-btn'),
     pilot: $('pilot'),
     pilotEntry: $('pentry'),
     skip,
@@ -441,7 +433,8 @@ export function createView() {
       setClass($('phase'), `lg ph ${m.phase[1]}`);
       timeline(m.timeline, Date.now());
       renderTyping(m.typing);
-      renderControls(m.mute, m.pilot);
+      setText($('qnote'), m.quietNote);
+      renderPilot(m.pilot);
       split.render(m.cam, VIEWS.split, false, nowMs);
     },
   };

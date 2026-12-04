@@ -2,7 +2,6 @@
 import { darkness } from './camera-readings.js';
 import { humanDate } from './clock.js';
 import { isRehearsal } from './logic/active.js';
-import { muteOffered } from './logic/mute.js';
 import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, SQUAT_TARGET, squatting, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
 import { matchReach, SELFIE_HOLD_MS, SELFIE_TIMEOUT_MS } from './logic/selfie.js';
 import { FULL_VOLUME, QUIET_VOLUME, roomQuiet } from './logic/volume.js';
@@ -29,8 +28,9 @@ const TASKS = {
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
 const QUIET_LINE = "Quiet while nobody's here";
-const MUTED_LINE = 'Muted · back if you lie down or stop for 3 min';
-const BACK_LINES = { lying: 'Back on · you lay down', stuck: 'Back on · you stopped for 3 min' };
+const ON_TRACK_LINE = "Quiet while you're on track";
+// Lying down brings the song back with the restart screen, which says so itself.
+const backLine = ({ quiet, washroomMs }) => ({ stuck: 'Back on · you stopped for 3 min', washroom: `Back on · away over ${washroomMs / MINUTE} min` })[quiet.why];
 // An early way out with the stop phrase for the first days of real mornings, while the routine is still new; it is to
 // be removed once they are over.
 const PILOT_EXIT_UNTIL = new Date(2026, 11, 7).getTime();
@@ -53,17 +53,17 @@ const mmss = (ms) => {
 
 function songState(alarm, now) {
   if (ENDED.includes(alarm.stage) || alarm.stage === 'countdown') return { level: 0, mode: 'off' };
-  if (alarm.mute.on) return { level: 0, mode: 'muted' };
+  if (alarm.quiet?.on) return { level: 0, mode: 'silent' };
   if (roomQuiet(alarm.absence, now)) return { level: QUIET_VOLUME, mode: 'quiet' };
   if (alarm.level >= FULL_VOLUME) return { level: alarm.level, mode: 'max' };
-  const rising = alarm.stage !== 'thought' && alarm.obs?.state !== 'standing' && !squatting(alarm.rs, alarm.obs?.state);
+  const rising = alarm.obs?.state !== 'standing' && !squatting(alarm.rs, alarm.obs?.state);
   return { level: alarm.level, mode: rising ? 'rising' : 'steady' };
 }
 
 function volumeMeter(alarm, song) {
   const max = song.mode === 'max';
   const rising = alarm.stage === 'typing' ? 'Louder until it matches' : 'Louder until you stand';
-  const label = { quiet: QUIET_LINE, muted: 'Muted' }[song.mode] ?? (max ? 'Full volume' : rising);
+  const label = { quiet: QUIET_LINE, silent: ON_TRACK_LINE }[song.mode] ?? (max ? 'Full volume' : rising);
   return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label, red: max };
 }
 
@@ -91,15 +91,15 @@ function rows(alarm) {
   });
 }
 
-// For when they are not standing fully in view during a step that needs it.
+// For when they are not standing fully in view during a step that needs it. `cue` names the voice guide's line for it.
 function guidance(alarm) {
   if (alarm.session.kind === 'recheck' && alarm.rs.index === 0 && alarm.rs.baseline === null) {
     return { command: ['Quick check', ''], sub: `Stand in view. Gives up ${hhmm(Date.parse(alarm.session.startedAt) + RECHECK_GIVE_UP_MS)}.` };
   }
-  if (alarm.obs?.blockedBy === 'chair') return { command: ['Move the chair aside', ''], sub: "It's hiding your legs." };
-  if (alarm.obs?.legsHidden) return { command: ["Something's hiding your legs", ''], sub: 'Move it aside, or step out from behind it.' };
-  if (kneesOut(alarm)) return { command: ['Step back', ''], sub: 'I need to see your knees.' };
-  if (alarm.obs?.state === 'away' || !alarm.obs) return { command: ['Step into view', ''], sub: 'Stand where I can see all of you.' };
+  if (alarm.obs?.blockedBy === 'chair') return { command: ['Move the chair aside', ''], sub: "It's hiding your legs.", cue: 'legsHidden' };
+  if (alarm.obs?.legsHidden) return { command: ["Something's hiding your legs", ''], sub: 'Move it aside, or step out from behind it.', cue: 'legsHidden' };
+  if (kneesOut(alarm)) return { command: ['Step back', ''], sub: 'I need to see your knees.', cue: 'kneesOut' };
+  if (alarm.obs?.state === 'away' || !alarm.obs) return { command: ['Step into view', ''], sub: 'Stand where I can see all of you.', cue: 'stepIntoView' };
   return { command: ['Stand up', ''], sub: 'Stand where I can see your knees.' };
 }
 
@@ -109,7 +109,7 @@ function routineScreen(alarm, now, song) {
   const rs = alarm.rs;
   const step = rs.steps[rs.index];
   const info = describe(step);
-  const screen = { command: [info.command, ''], sub: info.sub, meter: ['steady', 'muted'].includes(song.mode) ? NO_METER : volumeMeter(alarm, song), target: null };
+  const screen = { command: [info.command, ''], sub: info.sub, meter: ['steady', 'silent'].includes(song.mode) ? NO_METER : volumeMeter(alarm, song), target: null };
   if (isDark(alarm, now)) return { ...screen, command: ['Turn a light on', ''], sub: "I can't see you in the dark.", meter: volumeMeter(alarm, song) };
   if (alarm.restarted) return { ...screen, command: ['Get up', 'r'], sub: 'Full volume until you stand.', meter: volumeMeter(alarm, song) };
   if (now - alarm.countedAt < COUNTED_MS) {
@@ -125,17 +125,17 @@ function routineScreen(alarm, now, song) {
   if (step.type === 'drink') return { ...screen, target: 'drink', meter: holdMeter(rs.heldMs, DRINK_MS, 'Drinking') };
   if (step.type === 'squats') return { ...screen, meter: { kind: 'hold', p: rs.squats.count / step.target, value: String(rs.squats.count), unit: `/ ${step.target}`, label: 'Squats' } };
   if (step.type === 'makeBed') {
-    if (alarm.bed.pending) return { ...screen, command: ['Checking the bed', ''], sub: 'Stay at the desk.', meter: { kind: 'work', label: 'Looking at the bed' } };
-    return alarm.bed.notMade ? { ...screen, command: ['Fix the bed', ''], sub: 'Walk over to it, then come back.' } : screen;
+    if (alarm.bed.pending) return { ...screen, command: ['Checking the bed', ''], sub: 'Stay at the desk.', meter: { kind: 'work', label: 'Looking at the bed' }, cue: 'checkingBed' };
+    return alarm.bed.notMade ? { ...screen, command: ['Fix the bed', ''], sub: 'Walk over to it, then come back.', cue: 'fixBed' } : screen;
   }
   if (rs.awaySinceMs !== null) {
     const away = now - rs.awaySinceMs;
     const left = WASHROOM_AWAY_MS - away;
     return { ...screen, meter: { kind: 'count', p: Math.min(1, away / WASHROOM_AWAY_MS), value: mmss(left), label: left > 0 ? 'Stay away' : 'Come back to the desk' } };
   }
-  if (tripCounted(rs)) return { ...screen, command: ['Stand up to finish', ''], sub: 'The trip counted.' };
-  if (rs.awayMs !== null && rs.awayMs < WASHROOM_AWAY_MS) return { ...screen, sub: 'Too quick. Three minutes away.' };
-  if (rs.awayMs !== null && !rs.trip.through) return { ...screen, sub: 'Not the washroom door. Go again.' };
+  if (tripCounted(rs)) return { ...screen, command: ['Stand up to finish', ''], sub: 'The trip counted.', cue: 'welcomeBack' };
+  if (rs.awayMs !== null && rs.awayMs < WASHROOM_AWAY_MS) return { ...screen, sub: 'Too quick. Three minutes away.', cue: 'tooQuick' };
+  if (rs.awayMs !== null && !rs.trip.through) return { ...screen, sub: 'Not the washroom door. Go again.', cue: 'wrongDoor' };
   return screen;
 }
 
@@ -286,7 +286,9 @@ export function screenModel(alarm, now, wallMs) {
     rows: rows(alarm),
     timeline: timeline(alarm),
     typing: alarm.stage === 'typing' && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
-    mute: muteOffered(alarm) && { on: alarm.mute.on, note: alarm.mute.on ? MUTED_LINE : BACK_LINES[alarm.mute.back] ?? '' },
+    // The voice guide's line for what the screen asks beyond the step itself: a hint, the bed check, the washroom trip.
+    cue: screen.cue ?? null,
+    quietNote: (alarm.stage === 'routine' && !alarm.restarted && alarm.quiet && (alarm.quiet.on ? ON_TRACK_LINE : backLine(alarm))) || '',
     pilot: alarm.session?.phase === 'ringing' && !isRehearsal(alarm.session) && !ENDED.includes(alarm.stage) && wallMs < PILOT_EXIT_UNTIL && { open: alarm.pilotOpen, phrase: alarm.stopPhrase },
     cam: {
       on: live,

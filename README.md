@@ -46,4 +46,4 @@ YOLO11 misses someone lying down, so with it the built-in model still watches th
 - `content/`: starter library of daily thoughts
 - `tools/`: vendoring and vision benchmarks
 - `test/`: unit and route tests
-- `data/`: your settings, songs, selfies and Chrome profiles (not in git)
+- `data/`: your settings, songs, selfies, the voice guide's recordings (`voice/<line>.mp3`; without one, a Windows voice reads that line) and Chrome profiles (not in git)

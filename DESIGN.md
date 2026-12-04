@@ -359,7 +359,7 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - "You · live" label on a Ground plate at 28px, 24px.
 - Target box at the top-right corner.
 - Move-counted stamp at right 28px, top 250px.
-- Mute (on the routine) 12px right of the label, at the same top.
+- The quiet line (on the routine) 12px right of the label, at the same top.
 - Pilot exit, or a rehearsal's tag, at the bottom-right corner, 28px in and 24px up.
 
 **Morning row:** a 300px legend cell (label plus phase word, padding 22px 20px 18px 52px), then the timeline cell. The track is inset 40px left and 64px right, at y 84px.
@@ -405,7 +405,7 @@ Square by default: regions, bars, camera panel, tags, stamp, band and routine nu
 The answer to "what is on?". Three items: **Song**, **Lamp**, **Camera**.
 - **Layout:** each item has a 36px icon spanning two lines, the name (20px/700, Chalk 2) on top and the state (30px/800) below. Items are separated by a 2px Rule line and 26px padding.
 - **States and words:**
-  - Song: "40%" steady (chalk); "64% ↑" rising (amber, with up arrow); "80% ↑" full (red); "Off" (dim, struck speaker icon); "Muted" (dim, struck speaker icon).
+  - Song: "40%" steady (chalk); "64% ↑" rising (amber, with up arrow); "80% ↑" full (red); "Off" (dim, struck speaker icon); "Quiet" (dim, struck speaker icon) once they are up and on track.
   - Lamp: "On" / "Off".
   - Camera: "On · nothing saved" (yellow camera icon); "Off · nothing was saved" (dim, struck icon). During the morning selfie: "On · for your selfie", then "Off · selfie saved" once it is kept.
 - **Never** a pill, chip or button shape: these are facts, not controls.
@@ -503,20 +503,37 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
 
 **Move-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
 
-### Mute and pilot exit
-The only controls on the alarm stage. Both are ghost buttons in the app's button style at stage size: 48px tall, 16px side padding, 4px radius, a Ground fill with a 2px #3A3934 outline (Chalk 2 on hover), Sofia Sans 750 24px, a 28px icon and the yellow focus ring. The stage hides the pointer, except while one of them is on screen.
+### Quiet once up, and the pilot exit
+**Quiet once up.** The song wakes them; once they are up it has done its job, so it goes quiet by itself. There is no mute control.
+- From the moment they stand (the Up view, or a re-check's first stand) the song fades to 0 over 2 s, and it stays at 0 through the Thought and the routine while the routine is on track: a step finished, a hold filling, a squat counted, the walk to the bed. The camera keeps watching and the routine runs on.
+- The Song status reads "Quiet", and the volume meter makes way as it does for a steady song (in the dark it reads "Quiet while you're on track").
+- A Ground plate beside the camera label (24px/750, Chalk 2) says so: "Quiet while you're on track".
+- **It comes back at full,** at once and with no climb:
+  - when they lie back in bed for 3 s (the restart), until they stand again;
+  - after 3 minutes without progress: "Back on · you stopped for 3 min";
+  - on the washroom step, once they have been away longer than the washroom limit in Settings (40 min unless changed): "Back on · away over 40 min". Until then time away is progress.
+  - The next progress quiets it again. After 45 minutes with nobody seen, a song that is back drops to 15% as before.
+- A camera that gives way to typing brings it back, climbing from 40% as the ring does. Re-checks and rehearsals follow the same rules.
 
-**Mute,** once they are up: on the routine screen, but not while it has them back in bed.
-- "Mute" with the struck speaker and an M key cap (Chalk 2 fill, Ink letter). Muted, it reads "Unmute" with the speaker. M on the keyboard does the same.
-- Muted, the songs go to 0 while the camera keeps watching and the routine runs on. The Song status reads "Muted", and the volume meter makes way as it does for a steady song (in the dark it reads "Muted").
-- A Ground plate beside it (24px/750, Chalk 2) says what brings the songs back: "Muted · back if you lie down or stop for 3 min".
-- They come back at once when they lie back in bed (the signal that restarts the routine) or after 3 minutes without progress: a step finished, a hold filling, a squat counted, the walk to the bed. Time out of view on the washroom step never counts. The plate then reads "Back on · you lay down" or "Back on · you stopped for 3 min" until the next mute. A camera that gives way to typing brings them back too.
-- A mute lasts one session, so the re-check starts unmuted. Rehearsals behave the same.
-
-**Pilot exit,** until 7 Dec 2026: for the first days of real mornings, and to be removed after them.
+**Pilot exit,** until 7 Dec 2026: for the first days of real mornings, and to be removed after them. It is a ghost button in the app's button style (4px radius, Ground fill, Chalk 2 outline on hover, Sofia Sans 750, the yellow focus ring). The stage hides the pointer, except while it is on screen.
 - While a real alarm or re-check rings, a small, low-contrast "End early · pilot" sits where a rehearsal shows its tag: the bottom-right of the camera panel, or the right of the bottom bar in the full views. It is 40px tall, Sofia Sans 20px, Dim on Ground with a 2px Rule outline.
 - It opens a 640px Ground box above it with a 2px #3A3934 outline: "Type the stop phrase", the phrase (30px, Chalk) and a field in the typing fallback's style. The alarm stops the moment the phrase matches, as it does from Settings, and the screen reads "Stopped" / "Stopped with the stop phrase." Esc, or the button again, closes the box.
 - Rehearsals never show it; Esc ends those.
+
+### Voice guide
+An opt-in Morning extra: a calm voice says each step, so the routine can be followed from across the room without reading the screen.
+- **Lines:** a fixed set, one per step and stretch, "One" to "Ten" for squats and a few state lines, recorded once and kept on the laptop. A line with no recording is read by a voice on the laptop itself (rate 0.9), and skipped when there is none. Nothing goes online.
+- **When it speaks:**
+  - As the routine starts: the greeting ("Good morning!… You're up.", or the re-check's "Hey… just checking in."), then the first step.
+  - Each step after it: "On to the next one", then the step. Each squat counted: its number.
+  - What the screen asks beyond the step, as it first shows: the hints (step into view, knees out of view, legs hidden), the bed check and a bed not made, and a washroom trip that was too quick, went by another door, or counted.
+  - The song coming back: "Back in bed?…" after lying down, "The music's back…" after a stall or a long time away.
+  - The selfie's first line as it starts, and "All done!" once the pass is in.
+  - Again every 30 s while a step makes no progress (the hint while one shows), never while away on the washroom step or back in bed.
+  - Never in the countdown or the ring: the song does that job.
+- **Never over the song:** a line waits while the song fades to 0 (0.3 s), and the song fades back in after the last one, so a song that comes back with a line comes back after it.
+- **Volume:** their own laptop level, the one kept from before the alarm. While it rings the laptop is at the alarm volume, so a line plays at their level ÷ the alarm volume.
+- **One at a time,** from a queue. A squat count takes the place of any line still waiting.
 
 ### Pose figure system
 One jointed rig used for the target box, the mini figures and the ghost.
@@ -553,13 +570,13 @@ The whole stage; the camera fills it.
 - Bottom bar: status row and a volume bar rising in amber.
 - Skeleton at 55% opacity.
 
-**Up** (you stand): the line swaps to "Up. Good." and the Thought view follows. After the Thought the layer fades out (opacity, 700ms, cubic-bezier(.4,0,.2,1)) while the routine layout fades in from scale .985.
+**Up** (you stand): the line swaps to "Up. Good.", the song fades out (see Quiet once up), and the Thought view follows. After the Thought the layer fades out (opacity, 700ms, cubic-bezier(.4,0,.2,1)) while the routine layout fades in from scale .985.
 
 **Thought** (once per morning, right after Up: the first time you are classified standing, wherever you are)
 - **Picture:** the layer returns with the video dimmed to 42% and framed head to chest on the right. No skeleton and no tags.
 - **Text:** thought time (200px), the quote at the length-based size, then the author line: author (Chalk 800) and "Work, Book · tr. Translator" (Chalk 2), 30px.
 - **Progress line:** 960px in timeline style (dashed base, Chalk fill, yellow dot), with "Routine in 0:14" counting down, right-aligned below.
-- **Song:** dips to 30% (steady, chalk).
+- **Song:** quiet (see Quiet once up).
 - **Timing:** holds 15 s (progress runs 14 s), then framing guidance only if needed ("Step back" etc. until you are fully in frame), then the routine. There is no "To the desk" step. Lying down during it restarts as usual; it does not show again that session.
 - **Not on the morning timeline:** at 60 min scale, 15 s is not a visible span.
 
@@ -614,7 +631,7 @@ One app window (Chrome app mode) holds every page; the alarm itself stays a sepa
 - `#/music`, a page under Settings with no tab of its own; Settings stays the current tab.
 
 These open other pages:
-- Settings: "Details →" opens Test tonight, "Manage →" opens Thoughts, "Set up" under Devices opens Camera setup, and "Manage →" under Songs opens Music. Music's "← Settings" goes back.
+- Settings: "Run the checks" opens Test tonight and runs them, "Manage →" opens Thoughts, "Set up" under Devices opens Camera setup, and "Manage →" under Songs opens Music. Music's "← Settings" goes back.
 - Test tonight: "Open Camera setup →" opens Camera setup.
 - Leaving Camera setup by a tab keeps the wizard's progress.
 - Leaving Settings with unsaved changes keeps them until you come back, unless the settings were saved elsewhere in between; then they are dropped with the toast "Settings changed elsewhere".
@@ -636,7 +653,7 @@ Everything else is a ghost button or a text link (icon + label, Chalk 2, with Pa
 **Segmented control.** A 1px Rule-strong outline around a 3px track; every choice is as wide as the longest label, with 1rem either side, so no label touches an edge. The chosen one fills Signal Yellow (2px corners) with Ink text; on Tomorrow and Starts in the fill slides between choices (280ms). The wizard's door names use the same control.
 
 ### Settings page
-Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its time field on one line), inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit every window from about 1000×700 up, with the plan field shown and a two-line checks summary, so the page never scrolls. A 3.5rem footer sits below and stays put. At 960px or less the page is one column in reading order: next alarm, tonight, your name, the week, the checks and thoughts, the devices, then the morning extras.
+Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its time field on one line), inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit every window from about 1000×700 up, with the plan field shown and a two-line checks summary, so the page never scrolls. A 3.5rem footer sits below and stays put. At 960px or less the page is one column in reading order: next alarm, tonight, your name and the washroom limit, the week, the checks and thoughts, the devices, then the morning extras.
 
 **Left column: the alarm, tonight and you.**
 - **Next alarm:**
@@ -663,7 +680,9 @@ Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its ti
   - The stops are deliberately not to scale, so the three can never collide. A new time swaps the labels in place (360ms swap-in).
   - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, small/750) appears at the right.
 - **Tomorrow's plan** (only while Plan when you stand is on): a small label, "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), over a full-width field with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze".
-- **Your name:** the heading is the field's label, "Your name · used in the morning greeting" (the second part label/650, Chalk 2), over a 16rem field with the placeholder "Optional". The Up view greets you by it.
+- **Your name and the washroom limit:** two rows of a label and its field, the fields lined up in a column at most 16rem wide.
+  - The heading is the name field's label, "Your name", with a "?" ("Used in the morning greeting."), beside the field with the placeholder "Optional". The Up view greets you by it.
+  - "Washroom up to [40] min" (body/750, Chalk 2, a 4.5rem number field from 10 to 90) with a "?": "While you are away on the washroom step, the song stays quiet up to this long. Then it comes back." (see Quiet once up).
 
 **Right column: the week, the checks and thoughts, the devices, the morning extras.**
 - **Every week** (with a "?", "Switch a day off and it never rings"): a seven-day strip of equal columns with 0.5rem gaps. Each column holds:
@@ -672,19 +691,20 @@ Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its ti
   - A toggle.
   - A one-line note: "Off" in Dim, or tomorrow's one-off in yellow ("07:15 once", "Skipped").
   - Hover fills the column with Panel.
-- **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading, value and action rows line up across. When their side is under 33rem they stack, still a `--group` apart.
-  - Check it works: a 15-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red), then a ghost "Run the checks" button and a "Details →" link.
-  - Thoughts: "30 thoughts" (body/750) plus "one shows for 15 s" (label, Chalk 2), then "Manage →".
+- **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading and value rows line up across. Each heading carries its one link at the end. When their side is under 33rem they stack, still a `--group` apart.
+  - Check it works: "Run the checks" (retry icon) at the end of the heading, then a 15-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red). The Test tonight tab has the details.
+  - Thoughts: "Manage →" at the end of the heading, then "30 thoughts" (body/750) plus "one shows for 15 s" (label, Chalk 2).
 - **Devices:** a three-column grid, Camera | Lamp | Songs. Each column is a small label with its icon and its one link at the end, then its value, and these two rows line up across the columns, 0.75rem apart so a link can reach into the gap. The songs column is never narrower than its count and Play; the camera and lamp share the rest. When their side is under 33rem, the devices go one a line instead: label and value, still in columns. The menus open upward, since the devices sit at the bottom of their side.
   - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits at the end of its label.
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
   - **Songs:** "5 songs" with "Play 3 s" beside it, and "Manage →" (opens Music) at the end of its label.
   - **Alarm volume** (with a "?"), under the devices: its label, a slider (20–100%), the level, and "Reaches it in" with a seconds field, on one line while they fit.
-- **Morning extras:** four opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
+- **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
   - Plan when you stand: "One line you write the night before. It shows when you first stand, then it is cleared."
   - Bedtime from wake time: "The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down."
   - Squats task: "Adds 10 squats to the morning tasks, counted by the camera."
   - Morning selfie: "After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it."
+  - Voice guide: "A calm voice says each step, at your own laptop volume, and repeats it if you don't follow." A small play link between the label and its "?" says the greeting once, at the laptop's volume as it is (see Voice guide).
 
   They sit two to a line in columns (0.625rem × 2.5rem gaps); under 33rem, one a line. Their tips open upward and to the left, since the switches sit at the bottom right. A switch changed counts as an unsaved change ("Squats task on").
 
@@ -920,7 +940,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** put status in pills or chips; they read as buttons.
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
-- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Mute is no way out: lying down or stalling ends it.
+- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Quiet is no way out: lying down, stalling or staying away brings the song back.
 - **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

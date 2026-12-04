@@ -15,6 +15,9 @@ export function nextVolume(level, standing, dtMs, riseMs) {
   return level > START_VOLUME ? Math.max(START_VOLUME, level - (range * dtMs) / FALL_MS) : level;
 }
 
+// Once they are up the song fades out within 2 s while they are on track, and comes back at full, with no climb.
+export const upVolume = (level, quiet, dtMs) => (quiet ? Math.max(0, level - (FULL_VOLUME * dtMs) / FALL_MS) : FULL_VOLUME);
+
 // A page opened again mid-alarm picks up where the rise would be by now, so reopening it never makes the song quieter.
 export const ringingVolume = (ringingMs, riseMs) => nextVolume(START_VOLUME, false, Math.max(0, ringingMs), riseMs);
 

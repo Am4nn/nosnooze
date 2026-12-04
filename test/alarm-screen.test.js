@@ -14,7 +14,8 @@ const state = (over = {}) => ({
   obs: { state: 'standing' },
   points: null,
   level: 0.4,
-  mute: { on: false },
+  quiet: null,
+  washroomMs: 40 * 60_000,
   thought: null,
   steps: STEPS,
   rs: startRoutine(STEPS, 0),
@@ -64,11 +65,11 @@ test('after lying down the screen restarts: red get up, band for 2 s, full volum
   assert.equal(screenModel(lying, 3001, RING + 63_000).band, false);
 });
 
-test('the song reads rising while they are not up, steady while standing or in the thought, max at full, off when done', () => {
+test('the song reads rising while they are not up, steady while standing, quiet once up, max at full, off when done', () => {
   assert.equal(screenModel(state({ obs: { state: 'sitting' }, level: 0.6 }), 0, RING).song.mode, 'rising');
   assert.equal(screenModel(state({ level: 0.5 }), 0, RING).song.mode, 'steady');
   assert.equal(screenModel(state({ obs: { state: 'lying' }, level: 1 }), 0, RING).song.mode, 'max');
-  assert.equal(screenModel(state({ stage: 'thought', obs: { state: 'sitting' }, level: 0.3 }), 0, RING).song.mode, 'steady');
+  assert.equal(screenModel(state({ stage: 'thought', obs: { state: 'sitting' }, level: 0.3, quiet: { on: true, why: 'up', idleSinceMs: 0 } }), 0, RING).song.mode, 'silent');
   assert.equal(screenModel(state({ stage: 'done', camera: 'off' }), 0, RING).song.mode, 'off');
 });
 
@@ -250,6 +251,28 @@ test('once a trip counts, by the washroom door or after enough misses, they are 
   assert.equal(screenModel(back(false, 2), 0, RING).sub, 'Not the washroom door. Go again.');
 });
 
+test('the voice guide hears what the screen asks beyond the step: its hints, the bed check and the washroom trip', () => {
+  const cue = (over, now = 1000) => screenModel(state(over), now, RING).cue;
+  const hidden = Array.from({ length: 33 }, (_, i) => ({ x: 600, y: 300, visible: i !== 25 && i !== 26 }));
+  assert.equal(cue({ obs: { state: 'away' }, unsteadySince: 0 }), 'stepIntoView');
+  assert.equal(cue({ obs: { state: 'sitting' }, points: hidden, unsteadySince: 0 }), 'kneesOut');
+  assert.equal(cue({ obs: { state: 'sitting', legsHidden: true, blockedBy: 'chair' }, points: hidden, unsteadySince: 0 }), 'legsHidden');
+  assert.equal(cue({ obs: { state: 'sitting', legsHidden: true, blockedBy: null }, points: hidden, unsteadySince: 0 }), 'legsHidden');
+  assert.equal(cue({ obs: { state: 'away' }, unsteadySince: 0 }, 999), null);
+  assert.equal(cue({}), null);
+  const bed = [{ type: 'makeBed' }];
+  assert.equal(cue({ steps: bed, rs: startRoutine(bed, 0), bed: { pending: true, notMade: false } }), 'checkingBed');
+  assert.equal(cue({ steps: bed, rs: startRoutine(bed, 0), bed: { pending: false, notMade: true } }), 'fixBed');
+  const washroom = [{ type: 'washroom' }];
+  const trip = (rs) => cue({ obs: { state: 'sitting' }, unsteadySince: 0, steps: washroom, rs: { ...startRoutine(washroom, 0), ...rs } });
+  assert.equal(trip({ awayMs: 60_000, trip: null }), 'tooQuick');
+  assert.equal(trip({ awayMs: 181_000, trip: { exit: null, back: null, through: false } }), 'wrongDoor');
+  assert.equal(trip({ awayMs: 181_000, trip: { exit: null, back: null, through: true } }), 'welcomeBack');
+  // Away on the washroom step is the step being done, so nothing asks them back into view.
+  assert.equal(trip({ awaySinceMs: 0 }), null);
+  assert.equal(cue({ stage: 'ring', obs: { state: 'away' }, unsteadySince: 0 }), null);
+});
+
 test('lying outside the bed is not tagged as in bed', () => {
   const points = Array.from({ length: 33 }, () => ({ x: 600, y: 300, visible: true }));
   const person = Array.from({ length: 33 }, () => ({ x: 0.9, y: 0.5, visibility: 0.9 }));
@@ -355,22 +378,28 @@ test('the plan covers the camera, so with the selfie on it waits until the selfi
   assert.equal(plan(null, { session: { ...PASSED, kind: 'rehearsal' } }), 'Kettle on, then stretch');
 });
 
-test('on the routine they can mute: the song reads muted at 0, no volume meter, and a line says what brings it back', () => {
-  const muted = screenModel(state({ obs: { state: 'sitting' }, level: 0.7, mute: { on: true, idleSinceMs: 0 } }), 0, RING);
-  assert.deepEqual(muted.song, { level: 0, mode: 'muted' });
-  assert.equal(muted.meter.kind, 'hold');
-  assert.deepEqual(muted.mute, { on: true, note: 'Muted · back if you lie down or stop for 3 min' });
-  assert.deepEqual(screenModel(state(), 0, RING).mute, { on: false, note: '' });
-  assert.equal(screenModel(state({ mute: { on: false, back: 'lying' } }), 0, RING).mute.note, 'Back on · you lay down');
-  assert.equal(screenModel(state({ mute: { on: false, back: 'stuck' } }), 0, RING).mute.note, 'Back on · you stopped for 3 min');
-  const steady = screenModel(state({ steps: [{ type: 'makeBed' }], rs: startRoutine([{ type: 'makeBed' }], 0), mute: { on: true, idleSinceMs: 0 } }), 0, RING);
+test('quiet on the routine: the song reads quiet at 0, no volume meter, and a line says it stays so while they are on track', () => {
+  const quiet = { on: true, why: 'up', idleSinceMs: 0 };
+  const m = screenModel(state({ obs: { state: 'sitting' }, level: 0.7, quiet }), 0, RING);
+  assert.deepEqual(m.song, { level: 0, mode: 'silent' });
+  assert.equal(m.meter.kind, 'hold');
+  assert.equal(m.quietNote, "Quiet while you're on track");
+  const steady = screenModel(state({ steps: [{ type: 'makeBed' }], rs: startRoutine([{ type: 'makeBed' }], 0), quiet }), 0, RING);
   assert.equal(steady.meter.kind, 'none');
-  assert.equal(screenModel(state({ darkSince: 0, mute: { on: true, idleSinceMs: 0 } }), 6000, RING).meter.label, 'Muted');
+  assert.equal(screenModel(state({ darkSince: 0, quiet }), 6000, RING).meter.label, "Quiet while you're on track");
+  assert.equal(screenModel(state({ stage: 'up', quiet }), 0, RING).song.mode, 'silent');
 });
 
-test('there is no mute before the routine, after it, while typing, or while they are back in bed', () => {
-  for (const stage of ['ring', 'up', 'thought', 'typing', 'done']) assert.equal(screenModel(state({ stage, phrase: 'amber' }), 0, RING).mute, false);
-  assert.equal(screenModel(state({ restarted: true }), 0, RING).mute, false);
+test('a song that came back says why: stopped for 3 min, or away longer than the washroom limit', () => {
+  assert.equal(screenModel(state({ quiet: { on: false, why: 'stuck' } }), 0, RING).quietNote, 'Back on · you stopped for 3 min');
+  assert.equal(screenModel(state({ quiet: { on: false, why: 'washroom' }, washroomMs: 25 * 60_000 }), 0, RING).quietNote, 'Back on · away over 25 min');
+  assert.equal(screenModel(state({ quiet: { on: false, why: 'stuck' }, level: 1 }), 0, RING).song.mode, 'max');
+});
+
+test('no quiet line before they are up, after the routine, while typing, or while they are back in bed', () => {
+  for (const stage of ['ring', 'up', 'thought', 'typing', 'done']) assert.equal(screenModel(state({ stage, phrase: 'amber', quiet: { on: true, why: 'up', idleSinceMs: 0 } }), 0, RING).quietNote, '');
+  assert.equal(screenModel(state(), 0, RING).quietNote, '');
+  assert.equal(screenModel(state({ restarted: true, quiet: { on: false, why: 'lying' } }), 0, RING).quietNote, '');
 });
 
 test('the pilot exit shows while a real alarm or re-check rings, until 7 December, and never in a rehearsal', () => {

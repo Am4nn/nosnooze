@@ -128,6 +128,22 @@ test('settings saved before the morning extras existed read back with every swit
   assert.equal((await putSettings(loaded)).status, 200);
 });
 
+test('settings saved before the washroom limit existed read back with 40 min, and save back as they are', async () => {
+  const { washroomMinutes, ...older } = defaultSettings();
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify(older));
+  const loaded = JSON.parse((await request('GET', '/api/settings')).text);
+  assert.equal(loaded.washroomMinutes, 40);
+  assert.equal((await putSettings(loaded)).status, 200);
+});
+
+test('settings saved before the voice guide existed read back with it off, and save back as they are', async () => {
+  const { voice, ...older } = { ...defaultSettings().extras, selfie: true };
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ ...defaultSettings(), extras: older }));
+  const loaded = JSON.parse((await request('GET', '/api/settings')).text);
+  assert.deepEqual(loaded.extras, { ...older, voice: false });
+  assert.equal((await putSettings(loaded)).status, 200);
+});
+
 test('settings saved with a morning extra since removed read back without it, and save back as they are', async () => {
   const extras = { ...defaultSettings().extras, squats: true };
   writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ ...defaultSettings(), extras: { ...extras, quieter: true } }));

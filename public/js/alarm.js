@@ -4,15 +4,17 @@ import { findCamera, frameLight, grabFrame, openCamera, stopStream } from './cam
 import { darkness, darkSince } from './camera-readings.js';
 import { framePoints } from './framing.js';
 import { isActive, isRehearsal } from './logic/active.js';
-import { muteOffered, muteStep, toggleMute } from './logic/mute.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
 import { seePeople, startPresence } from './logic/presence.js';
+import { quietStep, startQuiet } from './logic/quiet.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
 import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
-import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence } from './logic/volume.js';
+import { voiceStep } from './logic/voice.js';
+import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence, upVolume } from './logic/volume.js';
 import { logErrors, pageLog } from './log.js';
 import { playSongs } from './songs.js';
+import { createVoice, FADE_MS } from './voice-player.js';
 
 const HEARTBEAT_MS = 2000;
 const PASS_RETRY_MS = 2000;
@@ -23,7 +25,7 @@ const INIT_TIMEOUT_MS = 60_000;
 const UP_MS = 1500;
 const DEFAULT_RISE_MS = 60_000;
 const THOUGHT_MS = 15_000;
-const THOUGHT_VOLUME = 0.3;
+const DEFAULT_WASHROOM_MS = 40 * 60_000;
 const BED_RETRY_MS = 8000;
 // The vision model starts loading two minutes before the ring. A loaded model still took about 16.5 s to answer on a new
 // frame on this laptop, so the check waits this long ("Checking the bed") before it becomes a stretch.
@@ -66,8 +68,12 @@ const alarm = {
   unsteadySince: null,
   lyingSince: null,
   level: START_VOLUME,
+  // What the song plays at: the level, faded out under a voice line.
+  heard: 0,
   riseMs: DEFAULT_RISE_MS,
-  mute: { on: false },
+  // Null until they are first up; then whether the song is quiet while they are on track, and why it is not.
+  quiet: null,
+  washroomMs: DEFAULT_WASHROOM_MS,
   absence: { since: null, flipAt: null },
   thought: undefined,
   thoughtUsed: false,
@@ -110,6 +116,10 @@ const alarm = {
   // The Done screen's selfie once it has started: selfieStep's state, and then whether the photo was saved.
   selfie: null,
   sound: null,
+  // The voice guide, when it is on: its player, what it followed of the alarm on the last frame, and when the line in force
+  // is due again.
+  voice: null,
+  said: { seen: {}, repeatAt: 0 },
   // Unknown until the server answers; null means it has no next alarm.
   nextAt: undefined,
   pageOpenedAt: Date.now(),
@@ -127,7 +137,15 @@ function enter(stage, now) {
     alarm.rs = startRoutine(alarm.steps, now, alarm.lyingSince);
     if (!alarm.rs.done) log.info('step start', { step: stepName(alarm.rs.steps[0]) });
   }
-  if (stage !== 'thought' && alarm.level < START_VOLUME) alarm.level = START_VOLUME;
+  // However quiet the song had gone, typing climbs from where a ring starts.
+  if (stage === 'typing') alarm.level = Math.max(alarm.level, START_VOLUME);
+}
+
+// The log hears when the song goes quiet or comes back, and why.
+function setQuiet(quiet) {
+  const was = alarm.quiet;
+  alarm.quiet = quiet;
+  if (quiet.on !== was?.on || (!quiet.on && quiet.why !== was.why)) log.info('quiet', { on: quiet.on, reason: quiet.why });
 }
 
 function tone() {
@@ -158,12 +176,13 @@ async function songQueue() {
   }
 }
 
-// The server hears how far each song got, so the next alarm carries on from there.
+// The server hears how far each song got, so the next alarm carries on from there. The sound starts silent and rises with
+// the frames, so it never starts over a voice line.
 async function startSound() {
   const report = (song, atSec) => quietly(call('POST', '/api/music/played', { song, atSec, startedAt: alarm.session.startedAt }));
   const queue = await songQueue();
   log.info('songs', { count: queue.length });
-  return playSongs(queue, { level: alarm.level, report, beep: tone, log });
+  return playSongs(queue, { level: 0, report, beep: tone, log });
 }
 
 function stopCamera() {
@@ -223,9 +242,9 @@ function fallback(reason, details) {
   if (alarm.selfie?.result === null) return void endSelfie(reason);
   if (!CAMERA_STAGES.includes(alarm.stage)) return;
   log.warn('fallback', { reason, ...details });
-  // Mute rests on the camera seeing them; without it the songs come back.
-  if (alarm.mute.on) log.info('unmute', { reason: 'fallback' });
-  alarm.mute = { on: false };
+  // Quiet rests on the camera seeing them; without it the song climbs again.
+  if (alarm.quiet?.on) log.info('quiet', { on: false, reason: 'fallback' });
+  alarm.quiet = null;
   stopCamera();
   alarm.fallback = reason;
   alarm.phrase = makePhrase(Math.random);
@@ -313,9 +332,7 @@ function stepOnce(now) {
   if (alarm.obs.state === 'standing') alarm.restarted = false;
   alarm.rs = rs;
   if (rs.done) return void finish();
-  const mute = muteStep(alarm.mute, before, rs, now);
-  if (mute.on !== alarm.mute.on) log.info('unmute', { reason: mute.back });
-  alarm.mute = mute;
+  if (alarm.quiet) setQuiet(quietStep(alarm.quiet, before, rs, now, alarm.washroomMs));
   if (rs.wantsBedCheck && !alarm.bed.pending && now - alarm.bed.lastAt >= BED_RETRY_MS) checkBed();
 }
 
@@ -410,17 +427,6 @@ addEventListener('keydown', async (event) => {
   if (session) settle(session);
 });
 
-// Mute only quiets the songs: the camera keeps watching, and muteStep brings them back.
-function pressMute(reason) {
-  if (!muteOffered(alarm)) return;
-  alarm.mute = toggleMute(alarm.mute, performance.now());
-  log.info(alarm.mute.on ? 'mute' : 'unmute', { reason });
-}
-view.muteButton.addEventListener('click', () => pressMute('button'));
-addEventListener('keydown', (event) => {
-  if (event.key.toLowerCase() === 'm' && !event.repeat) pressMute('key');
-});
-
 // The pilot exit takes the stop phrase, as Settings' emergency stop does, and ends the session the same way.
 view.pilot.addEventListener('click', async () => {
   alarm.pilotOpen = !alarm.pilotOpen;
@@ -501,11 +507,28 @@ function advance(now, dt) {
   } else if (alarm.stage === 'thought' && elapsed >= THOUGHT_MS) {
     enter('routine', now);
   }
-  if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
+  // A re-check has no up stage, so its first stand counts as being up.
+  if (!alarm.quiet && alarm.obs?.up && ['up', 'routine'].includes(alarm.stage)) setQuiet(startQuiet(now));
+  if (alarm.quiet) alarm.level = upVolume(alarm.level, alarm.quiet.on, dt);
   else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.riseMs);
+}
+
+// The guide hears what changed since the frame before. The log names each line by its id alone.
+function guide(cue, now) {
+  const seen = { stage: alarm.stage, recheck: alarm.session.kind === 'recheck', rs: alarm.rs, cue, quiet: alarm.quiet, selfie: alarm.selfie?.result === null ? alarm.selfie : null, passed: alarm.stage === 'done' && alarm.session.phase === 'passed' };
+  const { lines, repeatAt } = voiceStep(alarm.said.repeatAt, alarm.said.seen, seen, now);
+  alarm.said = { seen, repeatAt };
+  for (const line of lines) log.info('voice', { line });
+  alarm.voice.say(lines);
+}
+
+// A voice line never plays over the song: the song fades out before it and back in after it, and so a song that comes
+// back with a line comes back after it.
+function playLevel(now, dt) {
   if (!alarm.sound) return;
-  const level = alarm.mute.on ? 0 : roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level;
-  alarm.sound.set(level);
+  const level = roomQuiet(alarm.absence, now) ? Math.min(QUIET_VOLUME, alarm.level) : alarm.level;
+  alarm.heard = alarm.voice?.speaking ? Math.max(0, alarm.heard - dt / FADE_MS) : Math.min(level, alarm.heard + dt / FADE_MS);
+  alarm.sound.set(alarm.heard);
   logVolume(level, now);
 }
 
@@ -544,7 +567,10 @@ function frame() {
   }
   advance(now, dt);
   if (alarm.selfie?.result === null) stepSelfie(now);
-  view.render(screenModel(alarm, now, Date.now()), now);
+  const model = screenModel(alarm, now, Date.now());
+  view.render(model, now);
+  if (alarm.voice) guide(model.cue, now);
+  playLevel(now, dt);
 }
 
 const session = await quietly(call('GET', '/api/alarm'));
@@ -569,10 +595,12 @@ if (session?.phase === 'ringing') {
   // The song starts before the settings arrive, so a different climb time only ever lifts the level to where it would be by now.
   alarm.riseMs = settings ? settings.riseSeconds * 1000 : DEFAULT_RISE_MS;
   alarm.level = Math.max(alarm.level, ringingVolume(Date.now() - ringTime(session), alarm.riseMs));
+  alarm.washroomMs = settings ? settings.washroomMinutes * 60_000 : DEFAULT_WASHROOM_MS;
   alarm.name = settings?.name ?? '';
   // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.
   if (settings?.extras.squats && session.kind !== 'recheck') alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
   alarm.selfieOn = Boolean(settings?.extras.selfie);
+  if (settings?.extras.voice) alarm.voice = createVoice({ alarmVolume: settings.alarmVolume });
   alarm.room = room;
   startCamera(settings?.cameraMatch ?? '');
 } else {

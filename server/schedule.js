@@ -7,7 +7,9 @@ const MAX_NAME_LENGTH = 40;
 export const MAX_PLAN_LENGTH = 120;
 const MIN_ALARM_VOLUME = 0.2;
 const MAX_RISE_SECONDS = 300;
-const EXTRAS = ['plan', 'bedtime', 'squats', 'selfie'];
+const MIN_WASHROOM_MINUTES = 10;
+const MAX_WASHROOM_MINUTES = 90;
+const EXTRAS = ['plan', 'bedtime', 'squats', 'selfie', 'voice'];
 // The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
 export const WAKE_LEAD_MS = 2 * 60_000;
 
@@ -25,6 +27,8 @@ export function defaultSettings() {
     plan: '',
     alarmVolume: 1,
     riseSeconds: 60,
+    // How long the song stays quiet while they are away on the washroom step.
+    washroomMinutes: 40,
   };
 }
 
@@ -68,6 +72,8 @@ function problem(input) {
   if (typeof input.plan !== 'string' || input.plan.length > MAX_PLAN_LENGTH) return `plan must be text of at most ${MAX_PLAN_LENGTH} characters`;
   if (typeof input.alarmVolume !== 'number' || !(input.alarmVolume >= MIN_ALARM_VOLUME && input.alarmVolume <= 1)) return `alarmVolume must be a number from ${MIN_ALARM_VOLUME} to 1`;
   if (!Number.isInteger(input.riseSeconds) || input.riseSeconds < 0 || input.riseSeconds > MAX_RISE_SECONDS) return `riseSeconds must be a whole number from 0 to ${MAX_RISE_SECONDS}`;
+  const { washroomMinutes } = input;
+  if (!Number.isInteger(washroomMinutes) || washroomMinutes < MIN_WASHROOM_MINUTES || washroomMinutes > MAX_WASHROOM_MINUTES) return `washroomMinutes must be a whole number from ${MIN_WASHROOM_MINUTES} to ${MAX_WASHROOM_MINUTES}`;
   return null;
 }
 

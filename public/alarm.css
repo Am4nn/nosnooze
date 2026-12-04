@@ -64,7 +64,7 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .song.rising > svg.i, .song.rising .sv { color: var(--amber); }
 .song.max > svg.i, .song.max .sv { color: var(--red); }
 .song.rising .sv .up, .song.max .sv .up { display: inline-block; }
-.si.off > svg.i, .si.off .sv, .song.muted > svg.i, .song.muted .sv { color: var(--dim); }
+.si.off > svg.i, .si.off .sv, .song.silent > svg.i, .song.silent .sv { color: var(--dim); }
 .camera.on > svg.i { color: var(--yellow); }
 .lamp[hidden] { display: none; }
 
@@ -208,23 +208,34 @@ svg.fig.cup .cup { opacity: 1; }
 .entry:focus-visible { box-shadow: inset 0 0 0 2px var(--rule), 0 0 0 2px var(--ground), 0 0 0 6px var(--yellow); }
 .entry.wrong { box-shadow: inset 0 0 0 3px var(--red); color: var(--red); }
 
-/* Stage controls: Mute on the routine, and the pilot's early exit. The pointer shows while there is one to reach. */
-.stage:has(.mute:not([hidden]), .pilot:not([hidden])) { cursor: default; }
+/* Their plan, once they are done: it takes the camera cell, large, with the thought it stood in for under it. */
+.donep { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; padding: 110px 72px 72px; background: var(--ground); opacity: 0; pointer-events: none; transition: opacity .5s; }
+.donep.on { opacity: 1; }
+.dpt { font-weight: 650; line-height: 1.18; color: var(--chalk); text-wrap: pretty; }
+.dpt.s92 { font-size: 92px; }
+.dpt.s70 { font-size: 70px; }
+.dq { margin-top: 52px; padding-top: 40px; box-shadow: inset 0 2px 0 var(--rule); }
+.dq[hidden] { display: none; }
+.dqt { font-size: var(--s-sub); font-weight: 650; line-height: 1.3; color: var(--chalk-2); text-wrap: pretty; }
+.dq .qa { margin-top: 20px; font-size: var(--s-label); font-weight: 650; color: var(--dim); }
+.dq .qa b { margin-right: 12px; font-weight: 800; color: var(--chalk-2); }
+
+/* The pilot's early exit, the one control on the stage. The pointer shows while it is there to reach. */
+.stage:has(.pilot:not([hidden])) { cursor: default; }
 .sbtn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--ground); box-shadow: inset 0 0 0 2px #3A3934; color: var(--chalk); font: 750 var(--s-label)/1 "Sofia Sans", sans-serif; cursor: pointer; transition: box-shadow .15s; }
 .sbtn:hover { box-shadow: inset 0 0 0 2px var(--chalk-2); }
 .sbtn:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .sbtn svg.i { font-size: 28px; }
-.sbtn kbd { padding: 4px 7px; background: var(--chalk-2); color: var(--ink); font: 800 var(--s-small)/1 "Sofia Sans", sans-serif; }
-.mute { position: absolute; left: 160px; top: 24px; z-index: 2; display: flex; gap: 12px; }
-.mnote { display: flex; align-items: center; padding: 0 14px; background: var(--ground); font-size: var(--s-label); font-weight: 750; color: var(--chalk-2); white-space: nowrap; }
-.mnote:empty { display: none; }
+/* Beside the camera label: why the song is quiet once they are up, or why it came back. */
+.qnote { position: absolute; left: 160px; top: 24px; z-index: 2; padding: 8px 14px; background: var(--ground); font-size: var(--s-label); font-weight: 750; color: var(--chalk-2); white-space: nowrap; }
+.qnote:empty { display: none; }
 /* Small and low in contrast: there for a morning that has to end, not as a way out of every one. */
 .pilot { position: absolute; right: 28px; bottom: 176px; z-index: 4; height: 40px; padding: 0 14px; box-shadow: inset 0 0 0 2px var(--rule); color: var(--dim); font-size: var(--s-small); }
 .pbox { position: absolute; right: 28px; bottom: 228px; z-index: 4; display: grid; gap: 16px; width: 640px; padding: 24px; background: var(--ground); box-shadow: inset 0 0 0 2px #3A3934; }
 .pbox p { font-size: var(--s-label); color: var(--chalk-2); }
 .pbox b { font-size: var(--s-value); font-weight: 650; line-height: 1.25; }
 .pbox .entry { height: 64px; font-size: var(--s-value); }
-.mute[hidden], .pilot[hidden], .pbox[hidden] { display: none; }
+.pilot[hidden], .pbox[hidden] { display: none; }
 .stage.full-on .pilot { right: 64px; bottom: 44px; }
 .stage.full-on .pbox { right: 64px; bottom: 148px; }
 

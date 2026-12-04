@@ -7,6 +7,7 @@ import { isActive } from '../logic/active.js';
 import { pickCamera } from '../logic/camera.js';
 import { dateKey, nextAlarm, reminderFor } from '../logic/next-alarm.js';
 import { restoreDraft } from '../settings-draft.js';
+import { createVoice } from '../voice-player.js';
 import { alarmLine, describeChanges, EXTRAS, runWhen, tonight } from '../wording.js';
 
 const DAYS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
@@ -24,6 +25,7 @@ const EXTRA_HINTS = {
   bedtime: 'The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down.',
   squats: 'Adds 10 squats to the morning tasks, counted by the camera.',
   selfie: 'After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it.',
+  voice: "A calm voice says each step, at your own laptop volume, and repeats it if you don't follow.",
 };
 
 const TEMPLATE = `<form class="settings" novalidate>
@@ -83,9 +85,11 @@ const TEMPLATE = `<form class="settings" novalidate>
           <input class="fld plan" id="settings-plan" data-el="plan" maxlength="120" autocomplete="off" placeholder="When the music drops, I will…">
         </div>
       </section>
-      <section class="sec">
-        <h2 class="st"><span><label for="settings-name">Your name</label> <small>· used in the morning greeting</small></span></h2>
+      <section class="sec you">
+        <h2 class="st"><label for="settings-name">Your name</label>${hint('Used in the morning greeting.', 'up')}</h2>
         <input class="fld name" id="settings-name" data-el="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Optional">
+        <label class="wash" for="settings-washroom">Washroom up to</label>
+        <span class="wash"><input type="number" class="fld" id="settings-washroom" data-el="washroom" min="10" max="90" step="1" inputmode="numeric"> min ${hint('While you are away on the washroom step, the song stays quiet up to this long. Then it comes back.', 'up')}</span>
       </section>
     </div>
     <div class="col rest">
@@ -100,17 +104,15 @@ const TEMPLATE = `<form class="settings" novalidate>
       </section>
       <div class="sec pair">
         <section>
-          <h2 class="st">Check it works</h2>
+          <div class="st"><h2>Check it works</h2><a class="lnk end" href="#/test?run">${icon('retry')}Run the checks</a></div>
           <div>
             <div class="mstrip" data-el="strip"></div>
             <p class="sum" data-el="sum">Not run yet</p>
           </div>
-          <div class="acts"><a class="btn ghost" href="#/test?run">${icon('retry')}Run the checks</a><a class="lnk" href="#/test">Details${icon('arrow')}</a></div>
         </section>
         <section>
-          <h2 class="st">Thoughts</h2>
+          <div class="st"><h2>Thoughts</h2><a class="lnk end" href="#/thoughts">Manage${icon('arrow')}</a></div>
           <p class="line" data-el="thoughts">&nbsp;</p>
-          <div class="acts"><a class="lnk" href="#/thoughts">Manage${icon('arrow')}</a></div>
         </section>
       </div>
       <section class="sec">
@@ -138,7 +140,7 @@ const TEMPLATE = `<form class="settings" novalidate>
       </section>
       <section class="sec">
         <h2 class="st">Morning extras</h2>
-        <div class="xtr">${Object.entries(EXTRAS).map(([key, label]) => `<div class="xr"><label><input type="checkbox" class="tgl" role="switch" data-extra="${key}">${label}</label>${hint(EXTRA_HINTS[key], 'up end')}</div>`).join('')}</div>
+        <div class="xtr">${Object.entries(EXTRAS).map(([key, label]) => `<div class="xr"><label><input type="checkbox" class="tgl" role="switch" data-extra="${key}">${label}</label>${key === 'voice' ? `<button type="button" class="lnk hear" data-el="hear" aria-label="Hear the voice guide">${icon('play')}</button>` : ''}${hint(EXTRA_HINTS[key], 'up end')}</div>`).join('')}</div>
       </section>
     </div>
   </div>
@@ -190,6 +192,7 @@ export function mount(root, ctx) {
   let saving = false;
   let footerNote = null;
   let player = null;
+  let voice = null;
   let closeMenus = () => {};
   let painted = false;
   // A server without rehearsals or the early check-in never gains them while this page is open, so it stops asking.
@@ -217,10 +220,10 @@ export function mount(root, ctx) {
   const invalid = () => editableTimes().some((field) => parseTime(field.value) === null);
   const timeOf = (field) => parseTime(field.value);
 
-  // A box left empty or half typed keeps the saved climb time.
-  const riseSeconds = () => {
-    const typed = el('rise').valueAsNumber;
-    return Number.isInteger(typed) ? Math.min(300, Math.max(0, typed)) : baseline.riseSeconds;
+  // A box left empty or half typed keeps its saved value, and one typed past its limits takes the nearest.
+  const typedWhole = (name, min, max, savedValue) => {
+    const typed = el(name).valueAsNumber;
+    return Number.isInteger(typed) ? Math.min(max, Math.max(min, typed)) : savedValue;
   };
 
   // Unreadable times keep their saved value, so the preview never shows a time nobody chose.
@@ -229,7 +232,7 @@ export function mount(root, ctx) {
     for (const day of Object.keys(DAYS)) weekdays[day] = dayOn(day).checked ? timeOf(timeField(day)) ?? baseline.weekdays[day] ?? DEFAULT_TIME : null;
     const override = mode() === 'usual' ? null : { date: overrideDate, time: mode() === 'skip' ? null : timeOf(el('other')) ?? DEFAULT_TIME };
     const extras = Object.fromEntries(Object.keys(EXTRAS).map((key) => [key, extraOn(key).checked]));
-    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim(), alarmVolume: el('volume').value / 100, riseSeconds: riseSeconds() };
+    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim(), alarmVolume: el('volume').value / 100, riseSeconds: typedWhole('rise', 0, 300, baseline.riseSeconds), washroomMinutes: typedWhole('washroom', 10, 90, baseline.washroomMinutes) };
   }
 
   // The controls show `shown`: the saved settings, or unsaved changes kept from before a page change.
@@ -254,6 +257,7 @@ export function mount(root, ctx) {
     el('plan').value = shown.plan;
     el('volume').value = Math.round(shown.alarmVolume * 100);
     el('rise').value = shown.riseSeconds;
+    el('washroom').value = shown.washroomMinutes;
     for (const key of Object.keys(EXTRAS)) extraOn(key).checked = shown.extras[key];
     picked = { cameraMatch: shown.cameraMatch, lampPort: shown.lampPort };
     el('word').textContent = word === 'today' ? 'Today' : 'Tomorrow';
@@ -695,6 +699,11 @@ export function mount(root, ctx) {
   });
   el('early').addEventListener('click', startEarly);
   el('play').addEventListener('click', play);
+  // The guide's greeting once, at the laptop's volume as it is now.
+  el('hear').addEventListener('click', () => {
+    voice ??= createVoice({ alarmVolume: saved?.alarmVolume ?? 1 });
+    if (!voice.speaking) voice.say(['up']);
+  });
   el('stop').addEventListener('click', stopAlarm);
   // Enter in the stop field stops, rather than saving the form.
   el('stop-phrase').addEventListener('keydown', (event) => {

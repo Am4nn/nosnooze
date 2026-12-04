@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isActive, isRehearsal } from '../public/js/logic/active.js';
+import { LINES } from '../public/js/logic/voice.js';
 import { AlarmController, STOP_PHRASE } from './alarm.js';
 import { createAppWindow } from './app-window.js';
 import { Arming, earlyRefusal, rehearsalRefusal } from './arming.js';
@@ -40,6 +41,7 @@ const REHEARSAL_COUNTDOWNS_SEC = [10, 30, 60];
 // A rehearsal is practice, so what the mornings note and learn about the room stays as it was.
 const KEPT_AS_IT_WAS = { status: 409, json: { error: 'A rehearsal keeps no records' } };
 const NO_SUCH_SONG = { status: 404, json: { error: 'no such song' } };
+const NO_SUCH_LINE = { status: 404, json: { error: 'no such line' } };
 // Camera setup's questions to the local AI are worded for the wizard: 503 when it is not on this laptop, 502 when it did
 // not answer.
 const NO_SETUP_MODEL = { status: 503, json: { error: 'Vision model not set up' } };
@@ -124,12 +126,12 @@ function randomSong() {
 }
 
 export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools = liveTools) {
-  // Settings saved before a setting existed lack it, so the defaults fill the gap; a morning extra since removed is
-  // dropped, so they still save.
+  // Settings saved before a setting or a morning extra existed lack it, so the defaults fill the gap; a morning extra since
+  // removed is dropped, so they still save.
   const loadSettings = () => {
     const settings = { ...defaultSettings(), ...store.read('settings', defaultSettings()) };
     const known = defaultSettings().extras;
-    return { ...settings, extras: Object.fromEntries(Object.entries(settings.extras).filter(([key]) => key in known)) };
+    return { ...settings, extras: { ...known, ...Object.fromEntries(Object.entries(settings.extras).filter(([key]) => key in known)) } };
   };
   const rehearsing = () => isRehearsal(alarm.current());
   const alarmOn = () => isActive(alarm.current());
@@ -203,6 +205,10 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       return listSongs().includes(name) ? { status: 200, file: join(songsDir(), name) } : NO_SUCH_SONG;
     }],
     ['GET /api/songs', async () => ({ status: 200, json: { count: listSongs().length } })],
+    // Only a line on the fixed list is served, so nothing from the address reaches the file system.
+    ['GET /api/voice/:id', async (req, body, id) => (Object.hasOwn(LINES, id) ? { status: 200, file: join(store.dataDir(), 'voice', `${id}.mp3`) } : NO_SUCH_LINE)],
+    // The voice guide speaks at the level they left the laptop at, kept while the alarm rings, muted or not.
+    ['GET /api/voice/level', async () => ({ status: 200, json: { level: tools.volume.keptLevel() } })],
     ['GET /api/music', async () => ({ status: 200, json: view(readMusic(alarmOn())) })],
     ['PUT /api/music', async (req, body) => {
       const { music, error } = update(readMusic(alarmOn()), body, Math.random);

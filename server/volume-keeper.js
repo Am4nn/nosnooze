@@ -15,6 +15,8 @@ export function createVolumeKeeper({ system, store }) {
     }),
     // Their own level comes back when the alarm stops, so the volume it rings at is the one in Settings.
     raise: () => inTurn(() => system.prepareAudio(store.readSafely('settings', null)?.alarmVolume ?? 1)),
+    // Null once it is back, or when none was kept.
+    keptLevel: () => store.readSafely(KEPT, null)?.level ?? null,
     // Forgotten only once it is back, so a restore that fails is tried again later.
     restore: () => inTurn(async () => {
       const kept = store.readSafely(KEPT, null);
