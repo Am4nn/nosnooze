@@ -169,6 +169,18 @@ test('a rehearsal counts down full screen to its ring, with the song off, and sa
   assert.equal(screenModel(countdown, 0, RING - 1).ring[1], 'Starts in 0:01');
 });
 
+// A camera that fails while they get into bed must not take the countdown away from them.
+test('a rehearsal with its camera down still counts down full screen, and asks for typing only once it rings', () => {
+  const down = { session: REHEARSAL, fallback: 'camera', phrase: 'amber otter', typed: '', obs: null };
+  const m = screenModel(state({ ...down, stage: 'countdown' }), 0, RING - 5000);
+  assert.equal(m.full, 'countdown');
+  assert.equal(m.ring[1], 'Starts in 0:05');
+  assert.equal(m.typing, false);
+  const ringing = screenModel(state({ ...down, stage: 'ring' }), 0, RING + 1000);
+  assert.equal(ringing.full, null);
+  assert.equal(ringing.typing.phrase, 'amber otter');
+});
+
 test('only a session with a countdown counts down; a real morning never does, even with its start ahead of the clock', () => {
   assert.equal(countdownLeft(REHEARSAL, RING - 30_000), 30_000);
   assert.equal(countdownLeft(REHEARSAL, RING + 5000), 0);

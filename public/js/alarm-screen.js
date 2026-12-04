@@ -28,6 +28,9 @@ const TASKS = {
 };
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
+// A rehearsal's countdown is their time to get into bed, so a camera down by then is typed for only once it rings; it is
+// tried again meanwhile.
+const typing = (alarm) => Boolean(alarm.fallback) && alarm.stage !== 'countdown';
 const QUIET_LINE = "Quiet while nobody's here";
 const ON_TRACK_LINE = "Quiet while you're on track";
 // Lying down brings the song back with the restart screen, which says so itself.
@@ -209,7 +212,7 @@ function stageScreen(alarm, now, wallMs, song) {
   const ringing = { phase: morning ? ['Ringing', 'amber'] : ['Re-check', 'yellow'], meter: volumeMeter(alarm, song), target: null };
   // Typing stands in for a camera that is down, at whatever stage the alarm is in, until the camera is back. Before the
   // song starts there is no volume to show.
-  if (alarm.fallback) return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback], meter: song.mode === 'off' ? NO_METER : ringing.meter };
+  if (typing(alarm)) return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback], meter: song.mode === 'off' ? NO_METER : ringing.meter };
   switch (alarm.stage) {
     case 'countdown':
     case 'ring':
@@ -273,7 +276,7 @@ export function screenModel(alarm, now, wallMs) {
   const saved = alarm.selfie?.saved === true;
   return {
     ...screen,
-    full: runsMorning(alarm.session) && !alarm.fallback && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
+    full: runsMorning(alarm.session) && !typing(alarm) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
     ring: ringLines(alarm, now, wallMs, song),
     thought: line && {
       ...line,
@@ -294,7 +297,7 @@ export function screenModel(alarm, now, wallMs) {
     stamp: alarm.stage === 'routine' && now - alarm.countedAt < STAMP_MS,
     rows: rows(alarm),
     timeline: timeline(alarm),
-    typing: Boolean(alarm.fallback) && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
+    typing: typing(alarm) && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
     // The voice guide's line for what the screen asks beyond the step itself: a hint, the bed check, the washroom trip.
     cue: screen.cue ?? null,
     quietNote: (alarm.stage === 'routine' && !alarm.restarted && alarm.quiet && (alarm.quiet.on ? ON_TRACK_LINE : backLine(alarm))) || '',
