@@ -1,15 +1,12 @@
 import { hhmm, KNEES } from './alarm-screen.js';
 import { FIGURE, setPose } from './figures.js';
-import { bodyBox, chestBox, followCrop, placeCrop } from './framing.js';
+import { bodyBox, fitPicture } from './framing.js';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const VIEWS = {
-  split: { W: 1138, H: 928, safe: { x: 60, y: 96, w: 840, h: 780 } },
-  ring: { W: STAGE_W, H: STAGE_H, safe: { x: 380, y: 250, w: 1440, h: 600 } },
-  thought: { W: STAGE_W, H: STAGE_H, safe: { x: 1200, y: 150, w: 660, h: 620 } },
-};
-// Kept clear of the safe rect's right edge so a long tag never runs off it.
+const SPLIT_PANEL = { W: 1138, H: 928 };
+const FULL_PANEL = { W: STAGE_W, H: STAGE_H };
+// Kept clear of the panel's right edge so a long tag never runs off it.
 const TAG_ROOM = 240;
 const TAG_LIFT = 58;
 const HOUR = 3_600_000;
@@ -95,7 +92,7 @@ function drawSkeleton(group, points) {
   for (const [name, d] of Object.entries(paths)) group.querySelector(`.${name}`).setAttribute('d', d);
 }
 
-function createCamera(el, clipId) {
+function createCamera(el, clipId, panel) {
   el.innerHTML = cameraMarkup(clipId);
   const q = (selector) => el.querySelector(selector);
   const inner = q('.cam-in');
@@ -106,8 +103,8 @@ function createCamera(el, clipId) {
   const clip = q('.fill-clip');
   const selfieGhost = q('.sghost');
   const rings = q('.rings');
-  let follow = null;
   let sensor = null;
+  let fit = null;
   let ghostPose = null;
   let tagKey = '';
   let markKey = '';
@@ -137,6 +134,8 @@ function createCamera(el, clipId) {
       video.srcObject = stream;
       await video.play();
       sensor = { w: video.videoWidth, h: video.videoHeight };
+      fit = fitPicture(panel, sensor);
+      inner.style.transform = `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.z})`;
       video.style.width = `${sensor.w}px`;
       video.style.height = `${sensor.h}px`;
       selfieGhost.style.width = `${sensor.w}px`;
@@ -147,8 +146,8 @@ function createCamera(el, clipId) {
         svg.setAttribute('height', sensor.h);
       }
     },
-    // Returns the framed box centre on screen, or null when there is no one to frame.
-    render(cam, view, chest, nowMs) {
+    // Returns the centre of their body on screen, or null when nobody is drawn.
+    render(cam) {
       el.classList.toggle('off', !cam.on);
       q('.starting').classList.toggle('on', cam.starting);
       q('.empty').classList.toggle('on', cam.empty);
@@ -157,10 +156,7 @@ function createCamera(el, clipId) {
       if (!sensor) return null;
       drawSelfie(cam.selfie);
       const points = cam.on ? cam.points : null;
-      const box = points && (chest ? chestBox(points, sensor) : bodyBox(points, sensor));
-      follow = followCrop(follow, { view, sensor, box, nowMs, snap: reducedMotion.matches });
-      const { tx, ty, z } = placeCrop(view, sensor, follow.crop);
-      inner.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+      const box = points && bodyBox(points, sensor);
       over.classList.toggle('none', !box);
       if (!box) {
         tag.classList.remove('on');
@@ -198,11 +194,11 @@ function createCamera(el, clipId) {
           tag.querySelector('use').setAttribute('href', `#i-${name}`);
           tag.querySelector('span').textContent = text;
         }
-        const x = Math.min(Math.max(tx + box.x0 * z, view.safe.x), view.safe.x + view.safe.w - TAG_ROOM);
-        const y = Math.min(Math.max(ty + box.y0 * z - TAG_LIFT, view.safe.y - 50), view.H - 60);
+        const x = Math.min(Math.max(fit.tx + box.x0 * fit.z, 0), panel.W - TAG_ROOM);
+        const y = Math.min(Math.max(fit.ty + box.y0 * fit.z - TAG_LIFT, 0), panel.H - 60);
         tag.style.transform = `translate(${x}px, ${y}px)`;
       }
-      return tx + ((box.x0 + box.x1) / 2) * z;
+      return fit.tx + ((box.x0 + box.x1) / 2) * fit.z;
     },
   };
 }
@@ -268,8 +264,8 @@ export function createView() {
   fitStage(stage);
   addEventListener('resize', () => fitStage(stage));
   for (const row of document.querySelectorAll('.status')) row.innerHTML = STATUS;
-  const split = createCamera($('cam'), 'hold-split');
-  const full = createCamera($('fullcam'), 'hold-full');
+  const split = createCamera($('cam'), 'hold-split', SPLIT_PANEL);
+  const full = createCamera($('fullcam'), 'hold-full', FULL_PANEL);
   const target = $('tbox').querySelector('svg');
   target.innerHTML = FIGURE;
   const timeline = createTimeline($('track'));
@@ -330,7 +326,7 @@ export function createView() {
     });
   }
 
-  function renderFull(m, nowMs) {
+  function renderFull(m) {
     stage.classList.toggle('full-on', Boolean(m.full));
     if (!m.full) return;
     fullLayer.classList.toggle('thought', m.full === 'thought');
@@ -355,7 +351,7 @@ export function createView() {
       setText($('ql'), `Routine in 0:${String(t.secondsLeft).padStart(2, '0')}`);
     }
     const thought = m.full === 'thought';
-    const centre = full.render(m.cam, thought ? VIEWS.thought : VIEWS.ring, thought, nowMs);
+    const centre = full.render(m.cam);
     // The ring lines move to the other side so they never cover you; the thought keeps its own layout.
     if (thought) fullLayer.classList.remove('flip');
     else if (centre !== null) fullLayer.classList.toggle('flip', centre < STAGE_W / 2);
@@ -414,9 +410,9 @@ export function createView() {
     attach(stream) {
       return Promise.all([split.attach(stream), full.attach(stream)]);
     },
-    render(m, nowMs) {
+    render(m) {
       renderStatus(m);
-      renderFull(m, nowMs);
+      renderFull(m);
       rehearsalTag.hidden = !m.rehearsal;
       skip.hidden = !m.skip;
       const cmd = $('cmd');
@@ -435,7 +431,7 @@ export function createView() {
       renderTyping(m.typing);
       setText($('qnote'), m.quietNote);
       renderPilot(m.pilot);
-      split.render(m.cam, VIEWS.split, false, nowMs);
+      split.render(m.cam);
     },
   };
 }

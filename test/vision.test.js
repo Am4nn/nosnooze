@@ -12,7 +12,7 @@ const { createRoutes } = await import('../server/main.js');
 const { createServer } = await import('../server/http.js');
 const store = await import('../server/store.js');
 const { defaultSettings } = await import('../server/schedule.js');
-const { OllamaUnavailable } = await import('../server/ollama.js');
+const { NUM_THREAD, OllamaUnavailable } = await import('../server/ollama.js');
 
 let fake;
 let baseUrl;
@@ -78,13 +78,13 @@ test('a slow model throws at the timeout', async () => {
   await assert.rejects(ask({ timeoutMs: 50 }), { name: 'TimeoutError' });
 });
 
-test('the request is non-streaming, deterministic, small-context, kept loaded, and carries the image only as base64', async () => {
+test('the request is non-streaming, deterministic, small-context, on a few threads, kept loaded, and carries the image only as base64', async () => {
   requests = [];
   reply = answer('yes');
   await ask();
   const { url, body } = requests[0];
   assert.equal(url, '/api/generate');
-  assert.deepEqual(body, { model: 'm', prompt: 'q?', images: ['QUJD'], stream: false, keep_alive: '2h', options: { temperature: 0, num_ctx: 2048 } });
+  assert.deepEqual(body, { model: 'm', prompt: 'q?', images: ['QUJD'], stream: false, keep_alive: '2h', options: { temperature: 0, num_ctx: 2048, num_thread: NUM_THREAD } });
 });
 
 const fenced = (entries) => ['```json', JSON.stringify(entries), '```'].join('\n');

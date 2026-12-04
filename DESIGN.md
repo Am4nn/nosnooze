@@ -252,7 +252,7 @@ Product truth lives in `PRODUCT.md`.
 
 One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.
 
-The camera picture is the centrepiece and the privacy promise at once. It is cropped and followed live (auto-framing), drawn over with your pose skeleton, and never saved. Every surface says so in words ("nothing saved"). The one exception is the opt-in morning selfie, and the screen says so while it is taken. Settings and Test tonight are used at night before bed and speak the same language, quieter.
+The camera picture is the centrepiece and the privacy promise at once. It is shown whole and still, drawn over with your pose skeleton, and never saved. Every surface says so in words ("nothing saved"). The one exception is the opt-in morning selfie, and the screen says so while it is taken. Settings and Test tonight are used at night before bed and speak the same language, quieter.
 
 Motion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.
 
@@ -282,7 +282,7 @@ Near-black and chalk, with three signal colours that each mean exactly one thing
 - **Panel** (#151513): field fills, bar tracks, the test-tonight card.
 - **Panel Done** (#1E1D1B): background of finished routine cells.
 - **Rule** (#262522): the 2px gaps between alarm regions and the 1px lines in windows. Rules are the only structure.
-- **Camera Ground** (#100F0E): behind the live video, visible when the crop or video is off.
+- **Camera Ground** (#100F0E): behind the live video, visible around the picture and when the video is off.
 - **Chalk** (#EEE9DD): primary text, done states, timeline fill. 16:1. Never use pure white.
 - **Chalk 2** (#ABA699): secondary text, labels, status names. 8:1.
 - **Dim** (#878276): disabled text, "Next" routine numbers, tick labels. 5.1:1 on ground, 4.8:1 on panel. Never below this.
@@ -368,7 +368,7 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - Camera fills 1920×1080.
 - Time at 64px, 34px.
 - 136px Ground bar at the bottom holds the status row and a volume bar (max 760×26px).
-- Ring: the message sits bottom-left (left 68px, bottom 178px). It switches to the right side when your framed box centre is left of the screen middle, so text never covers you.
+- Ring: the message sits bottom-left (left 68px, bottom 178px). It switches to the right side when your body's centre is left of the screen middle, so text never covers you.
 - Thought: the quote sits at left 72px, top 290px (960px wide), with the author line 34px below and the progress line at bottom 200px.
 
 **App window (responsive).** Unlike the stage, the app window reflows like a web page. It opens at 1100×800 and can be resized or maximized; its pages fill it. See App shell, Settings page, Test tonight page, Thoughts page and Camera setup wizard under Components.
@@ -464,38 +464,25 @@ Where you are in the whole morning. It is a real-time ruler from the ring time t
 - **Now dot:** 32px yellow with a 6px Ground ring. It moves continuously with real time (translateX as a fraction of the track).
 - **Legend:** the phase word, coloured by phase: Ringing amber, Routine yellow, Restart red, Selfie yellow, Waiting amber, Re-check yellow, Finished chalk.
 
-### Live camera panel and auto-framing
-The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). The math uses the actual video size. The panel shows a scaled, translated crop of it. Frames stay in memory, are drawn to the screen, and are never saved or sent.
-
-**Framing math (run every frame)**
-1. Take the pose model's head-to-toe box. Raised arms count.
-2. Pad it: 12% of box size above, 6% below, 15% each side (box size = max(width, height)).
-3. Choose zoom `z` (screen px per sensor px) so the padded box fits the panel's **safe rect**. Clamp `z` between `max(W/videoWidth, H/videoHeight)` (video always covers the panel) and the 2.5× rule (never crop below 40% of the sensor width).
-4. Translate so the padded box centre lands on the safe rect centre. Clamp so the video never leaves the panel edges.
-
-**Safe rects**
-- Split camera panel: x 60, y 96, 840×780 (keeps you clear of the label and the target box).
-- Ring view: x 380, y 250, 1440×600.
-- Thought view: x 1200, y 150, 660×620, framing only head to chest (box bottom at chest height).
-
-**Easing:** move the current crop (zoom and centre) toward the target with `k = 1 − exp(−dt / 450ms)`. Ignore target changes under 4% of the panel (deadzone).
+### Live camera panel
+The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). The picture is fitted inside the panel as large as it can be and centred, with Camera Ground around it; it never zooms or follows you, since a crop of a laptop camera looks soft and its moves feel laggy. Frames stay in memory, are drawn to the screen, and are never saved or sent.
 
 **Edge cases**
 
 | Case | Behaviour |
 |---|---|
-| Nobody in frame | Hold the last crop 1 s, then ease to the whole room over 1.2 s. Show "Out of frame · waiting" (30px/750 on a Ground plate, centred). |
-| Two people | Lock onto the track that left the bed area. Never frame others. If the lock is lost with two people visible, frame both. |
-| Too close | Zoom can't show what the sensor can't see. Show an amber "↓ Knees out of frame" tag centred 22px from the bottom. |
+| Nobody in frame | Show "Out of frame · waiting" (30px/750 on a Ground plate, centred). |
+| Two people | Draw only the person followed. |
+| Too close | Show an amber "↓ Knees out of frame" tag centred 22px from the bottom. |
 | Legs hidden | Upright, with the knees unseen inside the picture, as behind a chair. No knee tag. The command reads "Something's hiding your legs" ("Move it aside, or step out from behind it."), or "Move the chair aside" ("It's hiding your legs.") when the detector sees a chair over them. The ring view says the same with "Move it aside." |
 
-**Overlays**, drawn in the same transform as the video:
+**Overlays**, drawn in the same fit as the video:
 - **Pose skeleton:** Chalk lines (1.7 units) and joint dots (2.3 units, ground outline).
 - **Hold fill:** a yellow copy of the skeleton, revealed from the feet up by a clip that rises linearly with hold progress.
 - **Knee joints:** turn yellow when the knees are visible.
 - **Target ghost:** the target pose in Chalk at 26% opacity on your body.
 
-**Person tag:** a 42px square tag that follows the top-left of your box, clamped to the safe rect. Chalk with Ink text by default: "You", "Walking", "Up". Amber for "Too close" and "Walking away", red for "In bed" (on restart), yellow for "Holding". Each has a 24px icon.
+**Person tag:** a 42px square tag that follows the top-left of your box, kept inside the panel. Chalk with Ink text by default: "You", "Walking", "Up". Amber for "Too close" and "Walking away", red for "In bed" (on restart), yellow for "Holding". Each has a 24px icon.
 
 **Target box:** a Ground plate at the panel's top-right corner holding a 120×140 solid Chalk pose figure and "Target". It fades in and out (300ms) with each prompt.
 
@@ -573,7 +560,7 @@ One jointed rig used for the target box, the mini figures and the ghost.
 The whole stage; the camera fills it.
 
 **Ring** (the instant the alarm fires)
-- Live view framed on you in bed.
+- Live view of the whole room, you in bed.
 - Ring time (330px, Chalk).
 - "You set this." (72px, Chalk) over "Get up." (170px, yellow).
 - Bottom bar: status row and a volume bar rising in amber.
@@ -582,7 +569,7 @@ The whole stage; the camera fills it.
 **Up** (you stand): the line swaps to "Up. Good.", the song fades out (see Quiet once up), and the Thought view follows. After the Thought the layer fades out (opacity, 700ms, cubic-bezier(.4,0,.2,1)) while the routine layout fades in from scale .985.
 
 **Thought** (once per morning, right after Up: the first time you are classified standing, wherever you are)
-- **Picture:** the layer returns with the video dimmed to 42% and framed head to chest on the right. No skeleton and no tags.
+- **Picture:** the layer returns with the video dimmed to 42%, the whole room. No skeleton and no tags.
 - **Text:** thought time (200px), the quote at the length-based size, then the author line: author (Chalk 800) and "Work, Book · tr. Translator" (Chalk 2), 30px.
 - **Progress line:** 960px in timeline style (dashed base, Chalk fill, yellow dot), with "Routine in 0:14" counting down, right-aligned below.
 - **Song:** quiet (see Quiet once up).
@@ -595,7 +582,7 @@ After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-
 - **Who:** only someone classified standing, with their hips clear of the bed (the bed outline, or the bed the detector sees, plus its margin). Never in bed, never during the routine.
 - **First time:** "Set your selfie spot" / "Stand anywhere, facing the camera." It is taken after 1 s standing still with the nose and both shoulders in view, and that spot becomes the mark.
 - **Every morning after:** "Find your spot" / "Head and shoulders on the dots."
-  - The first photo lies faint (30%) under the live picture, mirrored and framed with it.
+  - The first photo lies faint (30%) under the live picture, mirrored and fitted with it.
   - Three Chalk rings (4 sensor px stroke) mark the nose and shoulders. Each is as wide as the match tolerance, 0.15 of the mark's shoulder width, and they turn yellow while you hold.
   - It is taken after 1 s held on the mark.
 - **Meter:** "Skips in 0:42" (amber countdown from 1:00) while you are not in place; "Hold still" (yellow hold, seconds) once you are, with the skeleton filling yellow.
@@ -836,7 +823,7 @@ A rehearsal runs the real alarm on demand. Nothing is stored or counted.
   - The label "Starts in", with "Esc ends the rehearsal" at the right (an outlined key).
   - The number (Extra Condensed 800, 230px, Chalk).
   - A 30px amber bar that drains.
-- **Camera column:** live and auto-framed. The tag changes from "You" to "Walking" to "In bed · ready".
+- **Camera column:** live, the whole picture. The tag changes from "You" to "Walking" to "In bed · ready".
 - **Morning row:** the phase word (amber "Counting", then Ringing, Routine, Waiting, Re-check, Finished) and five stops by name only: Count, Ring, Routine, Done, Re-check.
 
 **Flow.** Esc ends it at any point: the stage fades out, and the app shows a toast, "Rehearsal ended · nothing saved". The app window closes while the alarm screen runs (they share one Chrome profile), so when a rehearsal ends, however it ends, the server opens the app window again on Settings and hands it that toast with its next heartbeat. An early check-in that passes does the same with "Morning done early · re-check at 07:12".
@@ -922,7 +909,6 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 | Routine state colours | 300ms | Step done or now |
 | Restart band | 450ms in and out, cubic-bezier(.2,.8,.2,1) | Lay back down; routine reset |
 | Full view to routine | 700ms cubic-bezier(.4,0,.2,1), opacity + scale .985 | You're up / thought over |
-| Camera framing | Exponential follow, τ 450ms, 4% deadzone | Following you |
 | Camera on/off | 500ms opacity | Camera opened or closed |
 | Selfie reference and rings | Reference 500ms fade, rings 300ms fade; rings turn yellow over 300ms | Where to stand; you are holding |
 | Timeline nodes | 400ms scale .5 to 1 + opacity | A time became real |
@@ -937,7 +923,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 | Rehearsal full screen | 400ms fade over the app | The alarm screen took over |
 | Working sweep (bed check) | 0.7–1.2s alternate, only while working | The local machine is busy |
 
-**Reduced motion** (`prefers-reduced-motion: reduce`): all transitions and animations go to 0. Framing snaps to target. Hold fills step in thirds. Sweeps stop. States still change.
+**Reduced motion** (`prefers-reduced-motion: reduce`): all transitions and animations go to 0. Hold fills step in thirds. Sweeps stop. States still change.
 
 ## Do's and Don'ts
 
@@ -949,7 +935,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Do** write errors as problem then fix: "Laptop speakers: Bluetooth speakers not connected" / "Turn the speakers on and wait for the chime, then retest."
 - **Do** quote thoughts verbatim with attribution "Author · Work, Book · tr. Translator". Mark the user's own lines "Yours".
 - **Do** keep fixed boxes for anything that changes (command 2 lines, sub 1 line, meter reserved, tabular counters).
-- **Do** frame you head to toe, and widen to the whole room when nobody is there.
+- **Do** show the whole camera picture, still: never zoom or follow.
 
 ### Don't:
 - **Don't** use glows, neon, gradients, glass, blur or shadows for depth. Surfaces are solid.
@@ -958,6 +944,6 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
 - **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Quiet is no way out: lying down, stalling or staying away brings the song back.
-- **Don't** show or store any frame outside the live crop. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
+- **Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

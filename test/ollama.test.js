@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createOllama, needsOllama, NUM_CTX, OllamaUnavailable } from '../server/ollama.js';
+import { createOllama, needsOllama, NUM_CTX, NUM_THREAD, OllamaUnavailable } from '../server/ollama.js';
 
 const EXE = String.raw`C:\Users\me\AppData\Local\Programs\Ollama\ollama.exe`;
 
@@ -106,7 +106,7 @@ test('warming loads the model once per session with the small context and the se
   const [ms] = await Promise.all([ollama.warm('qwen2.5vl:3b'), ollama.warm('qwen2.5vl:3b')]);
   await ollama.warm('qwen2.5vl:3b');
   assert.equal(typeof ms, 'number');
-  assert.deepEqual(state.requests, [{ path: '/api/generate', body: { stream: false, keep_alive: '2h', model: 'qwen2.5vl:3b', options: { num_ctx: NUM_CTX } } }]);
+  assert.deepEqual(state.requests, [{ path: '/api/generate', body: { stream: false, keep_alive: '2h', model: 'qwen2.5vl:3b', options: { num_ctx: NUM_CTX, num_thread: NUM_THREAD } } }]);
   assert.equal(NUM_CTX, 2048);
 });
 
@@ -114,7 +114,7 @@ test('release unloads the warmed model, then stops the Ollama it started', async
   const { state, ollama } = setup();
   await ollama.warm('qwen2.5vl:3b');
   await ollama.release();
-  assert.deepEqual(state.requests.at(-1).body, { stream: false, keep_alive: 0, model: 'qwen2.5vl:3b', options: { num_ctx: NUM_CTX } });
+  assert.deepEqual(state.requests.at(-1).body, { stream: false, keep_alive: 0, model: 'qwen2.5vl:3b', options: { num_ctx: NUM_CTX, num_thread: NUM_THREAD } });
   assert.deepEqual(state.killed, [4242]);
   await ollama.release();
   assert.equal(state.requests.length, 2);

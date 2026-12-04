@@ -333,13 +333,28 @@ function onFrame(p, now) {
     changed = true;
   }
   if ((wizard.step === 2 || wizard.step === 5) && p.perception) {
-    const { poses, objects, bedPoses } = p.perception.detect(now);
+    let detected;
+    try {
+      detected = p.perception.detect(now);
+    } catch (error) {
+      // Models that broke mid-run are let go, so the page offers to load them again instead of freezing on the last pose.
+      log.warn('perception failed', { error: error.message });
+      p.perception.close();
+      p.perception = null;
+      p.model = 'failed';
+      p.modelLoad = null;
+      render();
+      return void p.video.requestVideoFrameCallback((t) => onFrame(p, t));
+    }
+    const { poses, objects, bedPoses } = detected;
     p.liveBed = smoothBed(p.liveBed, objects);
     // Asked to lie down, they are taken to be in bed, as at the ring: the walk there is mostly out of view, so it can't
     // be followed. A body in the bed still has to look like one.
     if (wizard.step === 5 && activeTask() === 'lie') p.presence = { ...p.presence, bedOccupied: true };
-    const obs = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, bedPoses, nowMs: now });
-    p.presence = obs.tracker;
+    const seen = seePeople(p.presence, poses, { aspect: p.video.videoWidth / p.video.videoHeight, bed: bedZoneOrSeen(wizard.room, p.liveBed), objects, bedPoses, nowMs: now });
+    p.presence = seen.tracker;
+    // Setup checks what the camera sees, so someone only taken to be in bed counts as nobody here.
+    const obs = seen.unseenInBed ? { ...seen, state: 'away', person: null } : seen;
     p.pose = obs.person;
     if (wizard.step === 2) observeRoom(obs, objects, now);
     else observeTask(obs, now);

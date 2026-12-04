@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { hipCentre, midpoint } from '../public/js/logic/pose.js';
 import { seePeople, startPresence, UP_HOLD_MS } from '../public/js/logic/presence.js';
 import { bedZoneOrSeen, boxPolygon, emptyRoom, smoothBed } from '../public/js/logic/room.js';
-import { liesInBed, startRoutine, stepRoutine } from '../public/js/logic/routine.js';
+import { quickCheck, startQuickCheck } from '../public/js/logic/quick-check.js';
+import { liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, WASHROOM_AWAY_MS } from '../public/js/logic/routine.js';
 import { lieVerdict } from '../public/js/logic/setup.js';
 import { roomQuiet, trackAbsence } from '../public/js/logic/volume.js';
 import { body, seededRng, widen, WIDE } from './helpers/body.js';
@@ -60,6 +61,22 @@ function watch(tracker, frames, { bed = BED, objects = [], aspect = 1, bedPoses 
   });
 }
 
+// Presence, a washroom step and the empty-room count, wired as the alarm page wires them; what each frame left behind.
+function morning(frames, tracker = startPresence(true)) {
+  const rng = seededRng(1);
+  let rs = startRoutine([{ type: 'washroom' }], 0);
+  let absence = { since: null, flipAt: null };
+  return frames.map((poses, i) => {
+    const nowMs = i * FRAME_MS;
+    const seen = seePeople(tracker, poses, { aspect: 1, bed: BED, objects: [], nowMs });
+    tracker = seen.tracker;
+    rs = stepRoutine(rs, { state: seen.state, person: seen.person, objects: [], aspect: 1, bed: BED }, nowMs, rng);
+    absence = trackAbsence(absence, seen.state === 'away' && !seen.bedMaybeTaken, nowMs);
+    return { ...seen, rs, absence };
+  });
+}
+const framesFor = (ms) => Math.ceil(ms / FRAME_MS);
+
 // Standing there long enough to be up, so a pose there that is not standing carries on from them.
 function stood(pose, aspect = 1) {
   const seen = watch(startPresence(false), repeat(HELD, [pose]), { aspect });
@@ -75,9 +92,78 @@ test('a phantom in the bed after they stood up and left is nobody, whichever doo
     const gone = Array.from({ length: 450 }, (_, i) => flicker(i));
     const seen = watch(startPresence(true), [...inRoom, ...gone]);
     assert.ok(seen.slice(0, 40).every((s) => s.state === 'standing'));
-    assert.ok(seen.slice(40).every((s) => s.state === 'away' && s.person === null));
+    assert.ok(seen.slice(40).every((s) => s.state === 'away' && s.person === null && !s.unseenInBed));
     assert.equal(seen.at(-1).tracker.bedOccupied, false);
   }
+});
+
+test('lying under the covers, frames that find nobody keep them lying in bed: no away, no washroom trip, no empty room', () => {
+  const asleep = lyingAt(0.55, 0.55);
+  const covered = lyingAt(0.55, 0.55, 1, FAINT);
+  // For two minutes the pose model finds them for a second, then for a second only a faint body now and then, or for three
+  // seconds nobody at all.
+  const faintly = Array.from({ length: 30 }, (_, i) => (i % 2 ? [] : [covered]));
+  const beat = [...repeat(30, [asleep]), ...faintly, ...repeat(30, [asleep]), ...repeat(90, [])];
+  const frames = Array.from({ length: 4000 }, (_, i) => beat[i % beat.length]);
+  const seen = morning(frames);
+  assert.ok(seen.every((s) => s.state === 'lying'));
+  const unseen = seen.filter((s) => s.unseenInBed);
+  assert.ok(unseen.length > 1000);
+  // The pose they were last seen lying with, kept only so the logic knows where they lie.
+  seen.forEach((s, i) => s.unseenInBed && assert.equal(s.person, seen.findLast((t, j) => j < i && !t.unseenInBed).person));
+  assert.ok(unseen.every((s) => liesInBed(s.state, s.person, BED)));
+  assert.ok(seen.every((s) => s.rs.awaySinceMs === null && s.rs.awayFlipMs === null && s.rs.awayMs === null));
+  assert.ok(seen.every((s) => s.absence.since === null && s.absence.flipAt === null));
+  assert.equal(seen.at(-1).rs.restarts, 1);
+});
+
+test('lying in bed for LYING_RESTART_MS restarts the routine even when the pose model loses them after a moment', () => {
+  const seen = morning([...repeat(25, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(LYING_RESTART_MS) + 10, [])]);
+  const restartAt = seen.findIndex((s) => s.rs.restarts === 1);
+  assert.ok(restartAt > 25 && seen[restartAt].unseenInBed);
+  assert.ok(restartAt * FRAME_MS >= LYING_RESTART_MS);
+});
+
+test('a washroom trip counts from the moment they are gone, and standing at all ends the hold in bed', () => {
+  const bedside = standingAt(0.8, 0.45);
+  const toDoor = between({ x: 0.8, y: 0.45 }, { x: 0.95, y: 0.4 }, 20).map((at) => [standingAt(at.x, at.y)]);
+  const gone = framesFor(WASHROOM_AWAY_MS) + 30;
+  // Coming back has to last PRESENCE_DEBOUNCE_MS to count.
+  const back = repeat(90, [standingAt(0.95, 0.4)]);
+  const frames = [...repeat(30, [lyingAt(0.55, 0.55)]), ...repeat(HELD, [bedside]), ...toDoor, ...repeat(gone, []), ...back];
+  const seen = morning(frames);
+  const goneAt = 30 + HELD + toDoor.length;
+  assert.ok(seen.slice(goneAt, goneAt + gone).every((s) => s.state === 'away' && !s.unseenInBed && s.person === null));
+  assert.equal(seen.find((s) => s.rs.awaySinceMs !== null).rs.awaySinceMs, goneAt * FRAME_MS);
+  assert.deepEqual([seen.at(-1).rs.done, seen.at(-1).rs.restarts], [true, 0]);
+  // Standing for less than UP_HOLD_MS and then out of view is away, not held in bed, so it is never taken for lying back down.
+  const early = morning([...repeat(30, [lyingAt(0.55, 0.55)]), ...repeat(10, [bedside]), ...repeat(200, [])]);
+  assert.ok(early.slice(40).every((s) => s.state === 'away' && !s.unseenInBed));
+  assert.equal(early.at(-1).rs.restarts, 0);
+});
+
+test('only lying counts: sitting on the bed and then not seen is away, as before', () => {
+  const perched = sittingAt(0.6, 0.55);
+  const seen = morning([...repeat(30, [perched]), ...repeat(30, [])]);
+  assert.ok(seen.slice(0, 30).every((s) => s.state === 'sitting'));
+  assert.ok(seen.slice(30).every((s) => s.state === 'away' && !s.unseenInBed && s.person === null));
+});
+
+test('a re-check is held by nobody it has not seen lying for a while: an empty bed or a moment of lying passes it; someone lying and then lost under the covers takes it full screen', () => {
+  const look = (frames) => {
+    let tracker = startPresence(true);
+    let check = startQuickCheck(0);
+    for (const [i, poses] of frames.entries()) {
+      const seen = seePeople(tracker, poses, { aspect: 1, bed: BED, objects: [], nowMs: i * FRAME_MS });
+      tracker = seen.tracker;
+      check = quickCheck(check, { ...seen, bed: BED, lit: true }, i * FRAME_MS);
+      if (check.decision) return [check.decision, check.why];
+    }
+    return null;
+  };
+  assert.deepEqual(look(repeat(framesFor(11_000), [])), ['pass', 'bed empty']);
+  assert.deepEqual(look([...repeat(10, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(11_000), [])]), ['pass', 'bed empty']);
+  assert.deepEqual(look([...repeat(30, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(11_000), [])]), ['escalate', 'in bed']);
 });
 
 test('lying down onto the bed counts through short dropouts, and staying there restarts the routine', () => {

@@ -428,8 +428,8 @@ function checkForMove(person, objects) {
 }
 
 // Only what the presence reading concluded, never the body's points.
-function logPresence({ state, up, bedMaybeTaken, legsHidden, blockedBy }, now) {
-  const presence = { state, up, bedMaybeTaken, legsHidden, blockedBy };
+function logPresence({ state, unseenInBed, up, bedMaybeTaken, legsHidden, blockedBy }, now) {
+  const presence = { state, unseenInBed, up, bedMaybeTaken, legsHidden, blockedBy };
   const key = JSON.stringify(presence);
   const last = alarm.loggedPresence;
   if (last && (key === last.key || now - last.at < PRESENCE_LOG_MS)) return;
@@ -459,7 +459,8 @@ function observe(now) {
   logPresence(seen, now);
   if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(seen.person, objects);
   alarm.obs = { ...seen, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
-  alarm.points = seen.person ? framePoints(seen.person, { w: video.videoWidth, h: video.videoHeight }) : null;
+  // Someone taken to be in bed without being seen there is not drawn.
+  alarm.points = seen.person && !seen.unseenInBed ? framePoints(seen.person, { w: video.videoWidth, h: video.videoHeight }) : null;
   if (alarm.stage === 'routine') stepOnce(now);
 }
 
@@ -775,7 +776,7 @@ function frame() {
   advance(now, dt);
   if (alarm.selfie?.result === null) stepSelfie(now);
   const model = screenModel(alarm, now, Date.now());
-  view.render(model, now);
+  view.render(model);
   // While typing stands in for the camera the screen asks for the phrase, not the step, so the guide waits.
   if (alarm.voice && !alarm.fallback) guide(model.cue, now);
   playLevel(now, dt);

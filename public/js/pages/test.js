@@ -249,7 +249,7 @@ export function mount(root, ctx) {
 
   // The time limit runs on the wall clock: animation frames stop in a hidden window.
   function watchForPerson(video, check, room) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       let list = EMPTY_CHECKLIST;
       let presence = startPresence(false);
       let liveBed = null;
@@ -261,11 +261,20 @@ export function mount(root, ctx) {
         resolve(seen);
       };
       const step = (now) => {
-        const { poses, objects, bedPoses } = check.perception.detect(now);
+        let detected;
+        try {
+          detected = check.perception.detect(now);
+        } catch (error) {
+          // Models that broke mid-check are a failed model, not an empty room.
+          clearTimeout(timer);
+          return reject(error);
+        }
+        const { poses, objects, bedPoses } = detected;
         liveBed = smoothBed(liveBed, objects);
         const seen = seePeople(presence, poses, { aspect: video.videoWidth / video.videoHeight, bed: bedZoneOrSeen(room, liveBed), objects, bedPoses, nowMs: now });
         presence = seen.tracker;
-        list = updateChecklist(list, seen.state, true, now);
+        // The check is whether the camera sees someone, so someone only taken to be in bed is not seen.
+        list = updateChecklist(list, seen.unseenInBed ? 'away' : seen.state, true, now);
         if (list.person) return finish(seen);
         frame = requestAnimationFrame(step);
       };

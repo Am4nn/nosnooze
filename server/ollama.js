@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
 // Ollama runs only while the app needs it: started here, and stopped again when the alarm or the app is done.
@@ -8,6 +9,9 @@ export const OLLAMA_URL = `http://${HOST}`;
 const OLLAMA_EXE = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama.exe');
 // The model's default context made the 3B vision model take 8 GB; one picture and a short answer fit in this.
 export const NUM_CTX = 2048;
+// By default the model takes every physical core and the whole laptop slows while it answers. A quarter of the logical
+// cores is half the physical ones with two threads per core, and a bed check took as long on 4 threads as on 8: about 16 s.
+export const NUM_THREAD = Math.max(2, Math.floor(availableParallelism() / 4));
 // Long enough for any morning; if the app dies before unloading, Ollama still frees the memory by itself.
 const KEEP_ALIVE = '2h';
 const START_TIMEOUT_MS = 30_000;
@@ -17,9 +21,9 @@ const PING_TIMEOUT_MS = 2000;
 const LOAD_TIMEOUT_MS = 10 * 60_000;
 const UNLOAD_TIMEOUT_MS = 10_000;
 
-// Every request carries the same context and keep-alive: another context makes Ollama load the model again, and its
-// default keep-alive would unload it mid-morning.
-export const requestBody = (body) => ({ stream: false, keep_alive: KEEP_ALIVE, ...body, options: { num_ctx: NUM_CTX, ...body.options } });
+// Every request carries the same context, threads and keep-alive: another context or thread count makes Ollama load the
+// model again, and its default keep-alive would unload it mid-morning.
+export const requestBody = (body) => ({ stream: false, keep_alive: KEEP_ALIVE, ...body, options: { num_ctx: NUM_CTX, num_thread: NUM_THREAD, ...body.options } });
 
 // Pinned to localhost, whatever OLLAMA_HOST says, so the model is never reachable from the network.
 const defaultStart = (exe) => spawn(exe, ['serve'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, OLLAMA_HOST: HOST } });
