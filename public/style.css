@@ -29,20 +29,28 @@
   /* The two display sizes grow faster than the text, so a big window reads as bigger, not just wider. */
   --t-hero: clamp(120px, 18vmin, 260px);
   --t-title: clamp(40px, 6vmin, 84px);
-  /* The text scale: times and numbers, body, labels (also tabs, buttons and links), captions, and tags. */
+  /* The text scale: times and numbers, section headings, body and values, labels (also tabs, buttons and links),
+     captions and secondary lines, and tags. */
   --t-lead: 1.5rem;
+  --t-head: 1.25rem;
   --t-body: 1.0625rem;
   --t-label: .9375rem;
   --t-small: .8125rem;
   --t-tag: .75rem;
+  /* Weight carries the hierarchy with size: headings and values read strong, the labels that name them lighter. */
+  --w-head: 800;
+  --w-value: 750;
+  --w-label: 600;
   /* Every button, field and segmented control is this tall, with this much room either side of its words. */
   --control: 2.5rem;
   --control-pad: 1rem;
   --gutter: clamp(24px, 3.2vw, 72px);
-  /* The page rhythm: sections sit --group apart with a 1px rule halfway, and inside a section its heading and blocks
-     sit --inner apart. Half a section gap stays clearly more than --inner, so the rule always reads as the break. */
+  /* The page rhythm: sections sit --group apart with a 1px rule halfway, inside a section its heading and blocks sit
+     --inner apart, and the parts of one block (a label and its control) --tight. Half a section gap stays clearly more
+     than --inner, so the rule always reads as the break. */
   --group: clamp(28px, 4vmin, 64px);
   --inner: .625rem;
+  --tight: .375rem;
   --max: 80rem;
   /* The side padding of a full-width block: the gutter, or what centres --max of content in a wider window. --max is in
      rem so a big screen keeps the proportions of the default window: about 1640px at 1080p. */
@@ -73,7 +81,7 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .sec { display: grid; align-content: start; gap: var(--inner); min-width: 0; }
 .sec:not([hidden]) ~ .sec { margin-top: calc(var(--group) / 2); padding-top: calc(var(--group) / 2); box-shadow: inset 0 1px 0 var(--rule); }
 /* A section's heading: its name, then a "?" or one quiet action at the end at most. */
-.st { display: flex; align-items: center; gap: .5rem; color: var(--chalk); font-size: var(--t-body); font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.st { display: flex; align-items: center; gap: .5rem; color: var(--chalk); font-size: var(--t-head); font-weight: var(--w-head); line-height: 1.2; white-space: nowrap; }
 .st small { color: var(--chalk-2); font-size: var(--t-label); font-weight: 650; }
 .st .end { margin-left: auto; }
 /* A link or button in a heading reaches into the space around it, so every heading row is one line tall. */

@@ -59,7 +59,7 @@ const TEMPLATE = `<form class="settings" novalidate>
           <p class="hline" data-el="line">&nbsp;</p>
         </div>
         <div class="tomorrow">
-          <p class="small" data-el="word">Tomorrow</p>
+          <p class="lbl" data-el="word">Tomorrow</p>
           <div class="tm-row">
             <div class="seg" role="radiogroup" data-el="seg" aria-label="Tomorrow">
               <i class="seg-ind"></i>
@@ -80,19 +80,11 @@ const TEMPLATE = `<form class="settings" novalidate>
           <span class="stop s2 ring" data-el="ring"><i></i><b>Ring</b><span class="lg v" data-el="ring-t"></span></span>
           <span class="stop s3" data-el="recheck"><i></i><b>Re-check</b><span class="lg v" data-el="recheck-t"></span></span>
         </div>
-        <div data-el="plan-row" hidden>
-          <label class="small plan-l" for="settings-plan" data-el="plan-word">Tomorrow's plan</label>
+        <div class="plan-row" data-el="plan-row" hidden>
+          <label class="lbl" for="settings-plan" data-el="plan-word">Tomorrow's plan</label>
           <input class="fld plan" id="settings-plan" data-el="plan" maxlength="120" autocomplete="off" placeholder="When the music drops, I will…">
         </div>
       </section>
-      <section class="sec you">
-        <h2 class="st"><label for="settings-name">Your name</label>${hint('Used in the morning greeting.', 'up')}</h2>
-        <input class="fld name" id="settings-name" data-el="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Optional">
-        <label class="wash" for="settings-washroom">Washroom up to</label>
-        <span class="wash"><input type="number" class="fld" id="settings-washroom" data-el="washroom" min="10" max="90" step="1" inputmode="numeric"> min ${hint('While you are away on the washroom step, the song stays quiet up to this long. Then it comes back.', 'up')}</span>
-      </section>
-    </div>
-    <div class="col rest">
       <section class="sec">
         <div class="st"><h2>Every week</h2>${hint('Switch a day off and it never rings.')}</div>
         <div class="wks">${Object.entries(DAYS).map(([day, label]) => `<div class="wd" data-day="${day}">
@@ -102,6 +94,8 @@ const TEMPLATE = `<form class="settings" novalidate>
           <span class="n" data-note="${day}"></span>
         </div>`).join('')}</div>
       </section>
+    </div>
+    <div class="col rest">
       <div class="sec pair">
         <section>
           <div class="st"><h2>Check it works</h2><a class="lnk end" href="#/test?run">${icon('retry')}Run the checks</a></div>
@@ -119,33 +113,43 @@ const TEMPLATE = `<form class="settings" novalidate>
         <h2 class="st">Devices</h2>
         <div class="devs">
           <div class="dv">
-            <p class="small">${icon('cam')}Camera<a class="lnk" href="#/camera">${icon('scan')}Set up</a></p>
+            <p class="lbl">${icon('cam')}Camera</p>
             <div class="pick" data-el="camera"></div>
+            <a class="lnk" href="#/camera">${icon('scan')}Set up</a>
           </div>
           <div class="dv">
-            <p class="small">${icon('lamp')}Lamp ${hint('A USB relay can switch a lamp on when it rings. Plug one in and pick its port here.', 'up')}</p>
+            <p class="lbl">${icon('lamp')}Lamp${hint('A USB relay can switch a lamp on when it rings. Plug one in and pick its port here.', 'up')}</p>
             <div class="pick" data-el="lamp"></div>
           </div>
           <div class="dv">
-            <p class="small">${icon('music')}Songs<a class="lnk" href="#/music">Manage${icon('arrow')}</a></p>
+            <p class="lbl">${icon('music')}Songs</p>
             <div class="dval"><span data-el="songs">&nbsp;</span><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button></div>
+            <a class="lnk" href="#/music">Manage${icon('arrow')}</a>
           </div>
-        </div>
-        <div class="vol">
-          <p class="small">${icon('music')}Alarm volume ${hint("Starts at 40% of this and climbs to it in this many seconds while you're in bed. 0 = full at once.", 'up')}</p>
-          <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
-          <output class="dval" data-el="volume-out"></output>
-          <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
-        </div>
-        <div class="rec">
-          <label><input type="checkbox" class="tgl" role="switch" data-el="record">Save camera video and numbers to improve tracking (stays on this laptop, 14 days)</label>
-          <button type="button" class="lnk" data-el="rec-delete">Delete all</button>
+          <div class="dv">
+            <p class="lbl">${icon('vol')}Alarm volume${hint("Starts at 40% of this and climbs to it in this many seconds while you're in bed. 0 = full at once.", 'up')}</p>
+            <div class="vol">
+              <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
+              <output class="dval" data-el="volume-out"></output>
+            </div>
+            <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
+          </div>
+          <div class="dv rec">
+            <label><input type="checkbox" class="tgl" role="switch" data-el="record"><span>Record to improve tracking<small>Camera video and numbers · stays on this laptop, 14 days</small></span></label>
+            <button type="button" class="lnk" data-el="rec-delete">Delete all</button>
+          </div>
         </div>
       </section>
       <section class="sec">
         <h2 class="st">Morning extras</h2>
-        <div class="xtr">${Object.entries(EXTRAS).map(([key, label]) => `<div class="xr"><label><input type="checkbox" class="tgl" role="switch" data-extra="${key}">${label}</label>${key === 'voice' ? `<button type="button" class="lnk hear" data-el="hear" aria-label="Hear the voice guide">${icon('play')}</button>` : ''}${hint(EXTRA_HINTS[key], 'up end')}</div>`).join('')}</div>
+        <div class="xtr">${Object.entries(EXTRAS).map(([key, label]) => `<div class="xr"><label><input type="checkbox" class="tgl" role="switch" data-extra="${key}">${label}</label>${hint(EXTRA_HINTS[key], 'up end')}${key === 'voice' ? `<button type="button" class="lnk hear" data-el="hear" aria-label="Hear the voice guide">${icon('play')}</button>` : ''}</div>`).join('')}</div>
       </section>
+      <div class="sec you">
+        <p class="lbl"><label for="settings-name">Your name</label>${hint('Used in the morning greeting.', 'up')}</p>
+        <input class="fld name" id="settings-name" data-el="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Optional">
+        <p class="lbl"><label for="settings-washroom">Washroom up to</label>${hint('While you are away on the washroom step, the song stays quiet up to this long. Then it comes back.', 'up end')}</p>
+        <span class="wash"><input type="number" class="fld" id="settings-washroom" data-el="washroom" min="10" max="90" step="1" inputmode="numeric"> min</span>
+      </div>
     </div>
   </div>
   <footer class="foot">

@@ -326,9 +326,11 @@ One scale, kept as tokens in `style.css`; no page sets a size of its own. Sizes 
 - **Page title** `--t-title` (Extra Condensed 800, 46px, growing to 84px): "Test tonight", "Thoughts", and the wizard instruction (in yellow).
 - **Lead** `--t-lead` (1.5rem, 24px): times in fields and on the Tonight stops, condensed numbers, the wordmark, the camera-off message.
 - **Body** `--t-body` (Sofia Sans 650–750, 1.0625rem, 17px, line-height 1.35–1.45): values, list lines, sub sentences, field text.
-- **Section heading** `.st` (Sofia Sans 800, body size, line-height 1.2, Chalk): every section's name, with a "?" or one quiet link at the end at most. A link in it reaches into the space around it, so every heading row is one line tall.
-- **Label** `--t-label` (Sofia Sans 750, 0.9375rem, 15px, chalk 2): tabs, every button, link and segment, tips and fix sentences.
-- **Small** `--t-small` (Sofia Sans 650–750, 0.8125rem, 13px): the label above a control ("Tomorrow", "Camera"), captions, stop names, notes and counters.
+- **Section heading** `.st` `--t-head` (Sofia Sans 800, 1.25rem, 20px, line-height 1.2, Chalk): every section's name, with a "?" or one quiet link at the end at most. A link in it reaches into the space around it, so every heading row is one line tall.
+- **Label** `--t-label` (Sofia Sans 750, 0.9375rem, 15px, chalk 2): tabs, every button, link and segment, tips and fix sentences. On Settings, `.lbl` names a setting in this size at 600, Chalk 2: "Tomorrow", "Camera", "Your name", the stop and day names.
+- **Small** `--t-small` (Sofia Sans 650–750, 0.8125rem, 13px): captions, notes, counters and secondary lines.
+
+Weight carries the hierarchy with size, as tokens: `--w-head` 800 for headings, `--w-value` 750 for values, `--w-label` 600 for the labels that name them.
 - **Tag** `--t-tag` (0.75rem, 12px): only badges, tags and keys.
 - **Rehearsal count** (Extra Condensed 800, 230px), on the alarm stage.
 
@@ -374,7 +376,7 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 - **One fluid unit.** The root font size is `clamp(14px, min(5px + 1.44vmin, 2.06vh, 1.5vw), 26px)`: about 16.6px at the default window, 20.5px at 1920×1080 and 25px at 2560×1390. Type, controls, padding and gaps are in rem, so a bigger window reads as bigger, not just wider. It is also bounded by what fits: under about 800px tall it follows the height (2.06vh), so Settings, the tallest page, still fits; in a narrow window it follows the width (1.5vw), so the tab bar and both Settings columns do. The hero and the page title grow faster on their own `vmin` clamps.
 - **Width.** Content is top-aligned and centred at most `--max` (80rem, about 1640px at 1080p) wide. Full-width blocks (the Settings footer, the step bar, scroll areas) run edge to edge and pad their content with `--inline`, the larger of the gutter (`clamp(24px, 3.2vw, 72px)`) and what centres `--max`, so text lines up across them while rules and scrollbars reach the window edge.
 - **Height.** Rows size to their content; nothing has a fixed height except controls and boxes whose content changes (No Shift Rule). There is no vertical centring: a tall window leaves plain Ground at the bottom, never gaps between sections.
-- **Sections.** Every page is a stack of sections, each a heading (`.st`) and its blocks. Sections sit `--group` apart, `clamp(28px, 4vmin, 64px)`, with a 1px Rule line halfway between them, as wide as the content; a hidden section takes no rule. Inside a section, the heading and each block sit `--inner` (0.625rem) apart, so half a section gap is always clearly more than `--inner` and the rule reads as the break. A label sits 0.375rem over its control, and list rows keep their own spacing. Two sections side by side share one rule above them and sit a `--group` apart, with no line between.
+- **Sections.** Every page is a stack of sections, each a heading (`.st`) and its blocks. Sections sit `--group` apart, `clamp(28px, 4vmin, 64px)`, with a 1px Rule line halfway between them, as wide as the content; a hidden section takes no rule. Inside a section, the heading and each block sit `--inner` (0.625rem) apart, so half a section gap is always clearly more than `--inner` and the rule reads as the break. A label sits `--tight` (0.375rem) over its control, and list rows keep their own spacing. Two sections side by side share one rule above them and sit a `--group` apart, with no line between.
 - **Narrow (960px or less).** Settings becomes one column in reading order, and the wizard's steps tighten. The tab bar narrows by its width in rem, since its text grows with the window: with its content under 67rem it keeps the mark but drops the wordmark, and under 58rem the tabs drop their icons, so every tab, a badge, the streak and the camera state still fit.
 - **Scrolling.** The page itself never scrolls. Long lists scroll in their own panel under a fixed title: the Test tonight list, the Thoughts list, Stats (its sections under the title) and the songs on Music. Settings fits every window from about 1000×700 up; only in a smaller one do its sides scroll above the fixed footer. Their scrollbar sits at the window edge and takes its 8px from the padding (`scrollbar-gutter: stable`), so nothing narrows when it appears. The window has a floor of 840×560; below it the window itself scrolls.
 
@@ -652,18 +654,18 @@ Everything else is a ghost button or a text link (icon + label, Chalk 2, with Pa
 **Segmented control.** A 1px Rule-strong outline around a 3px track; every choice is as wide as the longest label, with 1rem either side, so no label touches an edge. The chosen one fills Signal Yellow (2px corners) with Ink text; on Tomorrow and Starts in the fill slides between choices (280ms). The wizard's door names use the same control.
 
 ### Settings page
-Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its time field on one line), inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit every window from about 1000×700 up, with the plan field shown and a two-line checks summary, so the page never scrolls. A 3.5rem footer sits below and stays put. At 960px or less the page is one column in reading order: next alarm, tonight, your name and the washroom limit, the week, the checks and thoughts, the devices, then the morning extras.
+Two columns, 9fr | 11fr, the right at least 35rem (its two-column blocks side by side), inside the `--max` width, with the 1px Rule between them in the middle of the gap and through the full height. Each side is its own top-aligned stack of sections (see Sections under Layout), half a `--group` under the tab bar, so a line appearing on one side never moves the other. Both sides fit every window from about 1100×768 up, with the plan field shown, so the page never scrolls. A 3.5rem footer sits below and stays put. At 960px or less the page is one column in reading order: next alarm, tonight, the week, the checks and thoughts, the devices, the morning extras, then your name and the washroom limit.
 
-**Left column: the alarm, tonight and you.**
+**Left column: when it rings.**
 - **Next alarm:**
   - The heading "Next alarm".
   - The time (Extra Condensed 800, 140px).
-  - One quiet line under it (body/700, Chalk 2, with the date in Chalk). It never repeats the time:
+  - One quiet line under it (body/600, Chalk 2, with the date in Chalk 750). It never repeats the time:
     - Usual: "Thu 3 Dec · in 7 h 12 min".
     - Tomorrow only: "Thu 3 Dec · just tomorrow · in 7 h 57 min".
     - Skipped: "Fri 4 Dec · tomorrow skipped · in 1 day 7 h".
     - No day on: a Dim "Off" in place of the time, and "No alarm set · switch on a day".
-  - **Tomorrow:** a small label above a segmented control: Usual / Skip / Other time.
+  - **Tomorrow:** a label above a segmented control: Usual / Skip / Other time.
     - The yellow block slides under the choice (280ms).
     - With Other time, a 4.5rem time field fades in to its right (250ms, 8px slide).
   - **Rehearse a morning:** a text link (play icon) with a "?" at the end of the "Next alarm" heading. It opens the Rehearse menu (see Rehearsal) under it, lined up with the column's right edge.
@@ -674,42 +676,41 @@ Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its ti
     - With Bedtime from wake time on, it shows the computed time as plain text in place of the field (ring − 8 h of sleep − 15 min to wind down, Extra Condensed lead, Chalk), and it can't be edited. It fades out with Ring and Re-check when there is no ring tonight.
   - **Ring** (at 62%): a yellow ring, with its name and time in yellow.
   - **Re-check** (right): Ring + 30 min.
-  - Labels sit under each stop: name small/750, time Extra Condensed lead.
-  - "7 h 45 min sleep" (small/650, Dim) sits above the long stretch.
+  - Labels sit under each stop: name in the label style, time Extra Condensed lead.
   - The stops are deliberately not to scale, so the three can never collide. A new time swaps the labels in place (360ms swap-in).
-  - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, small/750) appears at the right.
-- **Tomorrow's plan** (only while Plan when you stand is on): a small label, "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), over a full-width field with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze".
-- **Your name and the washroom limit:** two rows of a label and its field, the fields lined up in a column at most 16rem wide.
-  - The heading is the name field's label, "Your name", with a "?" ("Used in the morning greeting."), beside the field with the placeholder "Optional". The Up view greets you by it.
-  - "Washroom up to [40] min" (body/750, Chalk 2, a 4.5rem number field from 10 to 90) with a "?": "While you are away on the washroom step, the song stays quiet up to this long. Then it comes back." (see Quiet once up).
-
-**Right column: the week, the checks and thoughts, the devices, the morning extras.**
+  - Skip: Ring and Re-check fade out, and "No ring tomorrow" (amber, label/750) appears at the right end of the heading row.
+- **Tomorrow's plan** (only while Plan when you stand is on): one line, its label "Tomorrow's plan" ("Today's plan" after midnight, like the Tomorrow control), then a field to the column's edge with the placeholder "When the music drops, I will…", at most 120 characters. It sits under the three stops, `--inner` below them. A morning that passes uses it up, so the field is empty again by the evening. With the switch on and no plan written, the reminder's notification adds "Write tomorrow's plan in NoSnooze".
 - **Every week** (with a "?", "Switch a day off and it never rings"): a seven-day strip of equal columns with 0.5rem gaps. Each column holds:
-  - The day (800; tomorrow's day in yellow).
+  - The day (label style; tomorrow's day in yellow, an off day Dim).
   - A time field, 4.5rem or the column's width if that is less.
   - A toggle.
   - A one-line note: "Off" in Dim, or tomorrow's one-off in yellow ("07:15 once", "Skipped").
   - Hover fills the column with Panel.
-- **Check it works | Thoughts:** two sections side by side, a `--group` apart, whose heading and value rows line up across. Each heading carries its one link at the end. When their side is under 33rem they stack, still a `--group` apart.
+
+**Right column: how it rings.** Its two-column blocks (the checks and thoughts, the extras, your name and the washroom limit) share one grid, `minmax(17.5rem, 1fr) | 1fr` a `--group` apart, so their second columns start at the same place.
+- **Check it works | Thoughts:** two sections side by side, whose heading and value rows line up across. Each heading carries its one link at the end.
   - Check it works: "Run the checks" (retry icon) at the end of the heading, then a 15-cell strip over "11 pass · 3 to fix · today 17:02" (counts in Chalk and red). The Test tonight tab has the details.
   - Thoughts: "Manage →" at the end of the heading, then "30 thoughts" (body/750) plus "one shows for 15 s" (label, Chalk 2).
-- **Devices:** a three-column grid, Camera | Lamp | Songs. Each column is a small label with its icon and its one link at the end, then its value, and these two rows line up across the columns, 0.75rem apart so a link can reach into the gap. The songs column is never narrower than its count and Play; the camera and lamp share the rest. When their side is under 33rem, the devices go one a line instead: label and value, still in columns. The menus open upward, since the devices sit at the bottom of their side.
-  - **Camera:** a select showing the camera in use; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". "Set up" sits at the end of its label.
+- **Devices:** one row a device, in three columns across the rows: the label (with its icon, and a "?" right after it), the value, and its one action at the row's end, its words on the content edge. Rows sit `--inner` apart, each at least a control tall. The menus open upward.
+  - **Camera:** a select showing the camera in use, at most 20rem; a long name ends in an ellipsis. Its menu lists the connected cameras and tags the one "in use". Action: "Set up".
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
-  - **Songs:** "5 songs" with "Play 3 s" beside it, and "Manage →" (opens Music) at the end of its label.
-  - **Alarm volume** (with a "?"), under the devices: its label, a slider (20–100%), the level, and "Reaches it in" with a seconds field, on one line while they fit.
-  - **Recording,** under the volume: a switch, on by default, labelled "Save camera video and numbers to improve tracking (stays on this laptop, 14 days)" (label size, two lines at most), and "Delete all" at the end of the line. Delete asks twice: the first press turns it to "Press again" for 4 s. Then a toast says "Recordings deleted".
-- **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
+  - **Songs:** "5 songs" with "Play 3 s" beside it. Action: "Manage →" (opens Music).
+  - **Alarm volume** (with a "?", speaker icon): a slider (20–100%) and the level; "Reaches it in" with a seconds field is its action.
+  - **Recording:** a switch across the row, on by default, labelled "Record to improve tracking" (body/600), with "Camera video and numbers · stays on this laptop, 14 days" (small, Chalk 2) under it. Action: "Delete all". Delete asks twice: the first press turns it to "Press again" for 4 s. Then a toast says "Recordings deleted".
+- **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/600, Chalk 2 while off, Chalk while on) and a "?" right after it:
   - Plan when you stand: "One line you write the night before. It shows when you first stand, then it is cleared."
   - Bedtime from wake time: "The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down."
   - Squats task: "Adds 10 squats to the morning tasks, counted by the camera."
   - Morning selfie: "After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it."
-  - Voice guide: "A calm voice says each step, at your own laptop volume, and repeats it if you don't follow." A small play link between the label and its "?" says the greeting once, at the laptop's volume as it is (see Voice guide).
+  - Voice guide: "A calm voice says each step, at your own laptop volume, and repeats it if you don't follow." A small play link after its "?" says the greeting once, at the laptop's volume as it is (see Voice guide).
 
-  They sit two to a line in columns (0.625rem × 2.5rem gaps); under 33rem, one a line. Their tips open upward and to the left, since the switches sit at the bottom right. A switch changed counts as an unsaved change ("Squats task on").
+  They fill the two columns a column at a time, three then two, so the longest name sits in the first; rows `--inner` apart. Their tips open upward and to the left. A switch changed counts as an unsaved change ("Squats task on").
+- **Your name and the washroom limit** (no heading): in the two columns, each label over its field.
+  - "Your name" with a "?" ("Used in the morning greeting."), over a field at most 16rem wide with the placeholder "Optional". The Up view greets you by it.
+  - "Washroom up to" with a "?" ("While you are away on the washroom step, the song stays quiet up to this long. Then it comes back.", see Quiet once up), over a 4.5rem number field from 10 to 90 and "min".
 
-**Footer** (3.5rem, 1px Rule top line, its content on the page's `--inline`):
-- **Clean:** a check and "All saved · 23:18" (Chalk 2).
+**Footer** (3.5rem, its content on the page's `--inline`):
+- **Clean:** a check and "All saved · 23:18" (Chalk 2), with no top line: a quiet status line, not a bar. The other states are bars with their own top line.
 - **Dirty:** #16140E with a 2px yellow top line. "2 unsaved changes", plus what changed ("Sunday on · tomorrow 07:15", small, Chalk 2), a ghost "Discard", and a yellow "Save changes", the same size (min-width 9.5rem, so "Saving…" doesn't shift it).
 - **Saving:** a 3rem × 4px Ink bar fills inside the button. Then the clean state returns: the check pops (260ms), and a Chalk toast ("Saved · next alarm Thu 3 Dec, 07:15", 44px, 2.5 s) rises above the footer.
 - **While an alarm rings,** the footer becomes the emergency stop: a 2px red top line, the stop icon, "Emergency stop · type", the phrase (Extra Condensed lead), a field and a ghost "Stop". It isn't shown at any other time, and nothing else on the page moves.
