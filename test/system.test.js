@@ -28,6 +28,7 @@ function setup(lampPort = null, failure = null, chromeProcesses = []) {
   const started = [];
   const children = [];
   const system = createSystem({
+    pause: async () => {},
     run: async (cmd, args) => {
       ran.push([cmd, ...args]);
       return { stdout: cmd === 'powershell' ? JSON.stringify(chromeProcesses) : '0.80 False Speakers (Realtek)' };
@@ -281,14 +282,35 @@ test('openAlarmPage first ends the browser on the alarm profile only, whose help
   ]);
   await system.openAlarmPage();
   const killed = ran.filter((call) => call[0] === 'taskkill');
-  assert.deepEqual(killed, [['taskkill', '/F', '/T', '/PID', '11']]);
+  assert.deepEqual(killed, [['taskkill', '/PID', '11'], ['taskkill', '/F', '/T', '/PID', '11']]);
   assert.equal(started.length, 1);
 });
 
 test('openAlarmPage copes with a single process object', async () => {
   const { system, ran } = setup(null, null, { ProcessId: 21, CommandLine: `chrome.exe --user-data-dir=${profileDir('chrome-alarm')}` });
   await system.openAlarmPage();
-  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '21']]);
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '21'], ['taskkill', '/F', '/T', '/PID', '21']]);
+});
+
+// Forced soon after using the camera, Chrome left the laptop's camera broken for up to a minute and a half.
+test('openAlarmPage asks the browser to close and forces it only if it lingers, then gives the camera a moment', async () => {
+  const alarm = profileDir('chrome-alarm');
+  let listings = 0;
+  const ran = [];
+  const paused = [];
+  const system = createSystem({
+    // The browser is gone by the second look.
+    run: async (cmd, args) => {
+      ran.push([cmd, ...args]);
+      return { stdout: cmd === 'powershell' && listings++ === 0 ? JSON.stringify([{ ProcessId: 41, CommandLine: `chrome.exe --user-data-dir=${alarm}` }]) : '' };
+    },
+    start: () => fakeChild(),
+    lampPort: () => null,
+    pause: async (ms) => paused.push(ms),
+  });
+  await system.openAlarmPage();
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '41']]);
+  assert.deepEqual(paused, [1000, 2000]);
 });
 
 test('openAlarmPage ends nothing when no chrome is running', async () => {
@@ -366,7 +388,7 @@ test('openAlarmPage matches a profile path with spaces that chrome quotes as a w
     { ProcessId: 32, CommandLine: `chrome.exe "--user-data-dir=${alarm}x" --kiosk` },
   ]);
   await system.openAlarmPage();
-  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '31']]);
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '31'], ['taskkill', '/F', '/T', '/PID', '31']]);
 });
 
 test('sleepTest does not suspend when the task cannot be registered', async () => {
@@ -400,7 +422,7 @@ test('openApp closes the alarm profile, then opens the app window on Settings wi
   const alarm = profileDir('chrome-alarm');
   const { system, ran, started } = setup(null, null, [{ ProcessId: 31, CommandLine: `chrome.exe --kiosk --user-data-dir=${alarm}` }]);
   await system.openApp();
-  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '31']]);
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '31'], ['taskkill', '/F', '/T', '/PID', '31']]);
   const [cmd, profile, ...rest] = started[0];
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
@@ -412,7 +434,7 @@ test('openAlarmWindow closes the alarm profile, then opens the alarm page in a n
   const alarm = profileDir('chrome-alarm');
   const { system, ran, started } = setup(null, null, [{ ProcessId: 41, CommandLine: `chrome.exe --kiosk --user-data-dir=${alarm}` }]);
   await system.openAlarmWindow();
-  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '41']]);
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '41'], ['taskkill', '/F', '/T', '/PID', '41']]);
   const [cmd, profile, ...rest] = started[0];
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);

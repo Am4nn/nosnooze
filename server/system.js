@@ -67,6 +67,10 @@ const pad = (n) => String(n).padStart(2, '0');
 // A wake test that never fired must not fire later and pass for a real one.
 const SLEEP_TEST_LIFETIME_MS = 5 * 60_000;
 const SLEEP_FAILURE_WINDOW_MS = 3000;
+// Chrome asked to close is waited for this long, checked this often; the camera is then left this long before a new window.
+const CLOSE_WAIT_MS = 5000;
+const CLOSE_POLL_MS = 1000;
+const CAMERA_SETTLE_MS = 2000;
 
 export const localStamp = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
 export const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -88,7 +92,7 @@ const profileFlag = (profile) => new RegExp(`--user-data-dir="?${escapeRegex(pro
 // What schtasks says when there is no task of that name to delete.
 const TASK_ABSENT = /cannot find/i;
 
-export function createSystem({ run = defaultRun, start = defaultStart, lampPort, now = () => new Date(), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
+export function createSystem({ run = defaultRun, start = defaultStart, lampPort, now = () => new Date(), pause = (ms) => new Promise((done) => setTimeout(done, ms)), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
   // Free memory in whole MB: physical, and the commit Windows can still hand out before it refuses to start anything.
   const readMemory = async () => {
     const [physMB, commitMB] = (await runHelper(['memory'])).stdout.trim().split(/\s+/).map(Number);
@@ -143,11 +147,26 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
   };
   // Only processes started with exactly this profile folder are ended, never the everyday Chrome. Of those only the browser
   // itself, the one without a --type= flag: /T ends its helpers with it, so ending them as well would only fail.
-  const closeChromeOnProfile = async (profile) => {
+  const browsersOnProfile = async (profile) => {
     const { stdout } = await run('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"]);
     const ours = profileFlag(profile);
-    const pids = [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter(({ CommandLine: line }) => ours.test(line ?? '') && !line.includes('--type=')).map((proc) => String(proc.ProcessId));
-    await Promise.all(pids.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
+    return [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter(({ CommandLine: line }) => ours.test(line ?? '') && !line.includes('--type=')).map((proc) => String(proc.ProcessId));
+  };
+  // Ended by force soon after it had used the camera, Chrome left the laptop's camera driver broken: the camera dropped off
+  // the bus for up to a minute and a half and the alarm opened without it. Asked to close, Chrome shuts its camera service
+  // down itself, so it is asked first and forced only if it lingers, and the camera gets a moment before the next window.
+  const closeChromeOnProfile = async (profile) => {
+    const pids = await browsersOnProfile(profile);
+    if (!pids.length) return;
+    await Promise.all(pids.map((pid) => run('taskkill', ['/PID', pid]).catch(() => {})));
+    let left = pids;
+    for (let waited = 0; left.length && waited < CLOSE_WAIT_MS; waited += CLOSE_POLL_MS) {
+      await pause(CLOSE_POLL_MS);
+      const running = await browsersOnProfile(profile);
+      left = left.filter((pid) => running.includes(pid));
+    }
+    await Promise.all(left.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
+    await pause(CAMERA_SETTLE_MS);
   };
   // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
   // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first. Failing to tidy up
