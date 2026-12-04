@@ -1,12 +1,52 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_PLAN_LENGTH, nextAlarm, validateSettings, defaultSettings } from '../server/schedule.js';
-import { bedtimeFor, reminderFor } from '../public/js/logic/next-alarm.js';
+import { bedtimeFor, comingMorning, reminderFor } from '../public/js/logic/next-alarm.js';
 
 const settingsWith = (changes) => ({ ...defaultSettings(), ...changes });
 const withWeekdays = (changes) => ({ weekdays: { ...defaultSettings().weekdays, ...changes } });
 // 2026-12-07 is a Monday.
 const at = (day, time) => new Date(`2026-12-${String(day).padStart(2, '0')}T${time}:00`);
+
+// 2026-12-05 is a Saturday.
+test("Settings changes today's morning while its ring is still to come, and tomorrow's once it has rung", () => {
+  const s = settingsWith(withWeekdays({ sat: '07:30' }));
+  assert.equal(comingMorning(s, at(5, '03:40')), '2026-12-05');
+  assert.equal(comingMorning(s, at(5, '07:29')), '2026-12-05');
+  assert.equal(comingMorning(s, at(5, '07:30')), '2026-12-06');
+  assert.equal(comingMorning(s, at(5, '08:00')), '2026-12-06');
+  assert.equal(comingMorning(s, at(4, '22:00')), '2026-12-05');
+});
+
+// An early check-in that passed leaves the server armed for the next alarm, though today's time is still ahead.
+test("today's ring the server no longer arms was already done, so Settings changes tomorrow's", () => {
+  const s = settingsWith(withWeekdays({ sat: '07:30' }));
+  assert.equal(comingMorning(s, at(5, '06:45'), at(6, '07:30')), '2026-12-06');
+  assert.equal(comingMorning(s, at(5, '06:45'), at(5, '07:30')), '2026-12-05');
+  assert.equal(comingMorning(s, at(5, '06:45'), null), '2026-12-05');
+});
+
+test('on a day with no ring Settings changes today until noon, then tomorrow', () => {
+  const s = settingsWith(withWeekdays({ sat: null }));
+  assert.equal(comingMorning(s, at(5, '03:40')), '2026-12-05');
+  assert.equal(comingMorning(s, at(5, '11:59')), '2026-12-05');
+  assert.equal(comingMorning(s, at(5, '13:00')), '2026-12-06');
+});
+
+test("a one-off dated today is today's ring: Settings changes today until it has rung, or until noon if it skips", () => {
+  const later = settingsWith({ ...withWeekdays({ sat: '07:30' }), override: { date: '2026-12-05', time: '09:00' } });
+  assert.equal(comingMorning(later, at(5, '08:00')), '2026-12-05');
+  assert.equal(comingMorning(later, at(5, '10:00')), '2026-12-06');
+  assert.equal(validateSettings(later).ok, true);
+  // Skipped on Friday night for Saturday.
+  const skipped = settingsWith({ ...withWeekdays({ sat: '07:30' }), override: { date: '2026-12-05', time: null } });
+  assert.equal(comingMorning(skipped, at(5, '03:40')), '2026-12-05');
+  assert.equal(comingMorning(skipped, at(5, '20:00')), '2026-12-06');
+  assert.equal(validateSettings(skipped).ok, true);
+  // Moved later this morning from 03:40, today's ring is the one that comes next.
+  const moved = settingsWith({ ...withWeekdays({ sat: '07:30' }), override: { date: '2026-12-05', time: '08:15' } });
+  assert.deepEqual(nextAlarm(moved, at(5, '03:40')), at(5, '08:15'));
+});
 
 test('same-day alarm when it is still ahead', () => {
   assert.deepEqual(nextAlarm(defaultSettings(), at(7, '05:00')), at(7, '06:30'));

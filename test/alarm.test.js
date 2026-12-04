@@ -16,7 +16,9 @@ let calls;
 let lampFails;
 let audioFails;
 let pageFails;
-let launchMs;
+let launchGate;
+// Whether each page open was told the old page closes itself.
+let waitedForOldPage;
 let audioGate;
 let reading;
 const clock = { now: () => new Date(time) };
@@ -33,12 +35,16 @@ const system = {
   },
   restoreVolume: async ({ level, muted }) => calls.push(`restoreVolume(${level}${muted ? ' muted' : ''})`),
   screenOn: async () => calls.push('screenOn'),
-  openAlarmPage: async () => {
+  openAlarmPage: async (oldPageCloses) => {
     calls.push('openAlarmPage');
-    time += launchMs;
+    waitedForOldPage.push(oldPageCloses);
+    await launchGate;
     if (pageFails) throw new Error('no chrome');
   },
-  openAlarmWindow: async () => calls.push('openAlarmWindow'),
+  openAlarmWindow: async () => {
+    calls.push('openAlarmWindow');
+    await launchGate;
+  },
   readMemory: async () => {
     calls.push('readMemory');
     return { physMB: 2048, commitMB: 6144 };
@@ -63,7 +69,8 @@ beforeEach(() => {
   lampFails = false;
   audioFails = false;
   pageFails = false;
-  launchMs = 0;
+  launchGate = null;
+  waitedForOldPage = [];
   audioGate = null;
   reading = '0.12 True Speakers (Realtek)';
   rmSync(join(dataDir, 'session.json'), { force: true });
@@ -192,17 +199,73 @@ test('tick reopens the page when heartbeats stop for 10 seconds', async () => {
   assert.equal(count('openAlarmPage'), 2);
 });
 
-test('a page just opened gets 30 seconds for its first heartbeat, counted from when Chrome is up', async () => {
-  launchMs = 20_000;
+// The window left on the profile can take half a minute to close before Chrome even starts.
+test('a start does not wait for its page, which is not opened twice while it opens and gets 30 seconds once Chrome is up', async () => {
+  let launched;
+  launchGate = new Promise((resolve) => (launched = resolve));
   const alarm = build();
   await alarm.start('morning');
-  launchMs = 0;
+  time += 45_000;
+  await alarm.tick();
+  assert.equal(count('openAlarmPage'), 1);
+  launched();
+  await settle();
   time += 29_000;
   await alarm.tick();
   assert.equal(count('openAlarmPage'), 1);
   time += 1000;
   await alarm.tick();
   assert.equal(count('openAlarmPage'), 2);
+  // The start's page waits for the old page that closes itself; a page found silent waits for nothing.
+  assert.deepEqual(waitedForOldPage, [true, false]);
+});
+
+// The old page can still beat while it closes, as the re-check's window does when it asks to go full screen.
+test("an old page's beats while the new one opens do not cut the new one's time short", async () => {
+  let launched;
+  launchGate = new Promise((resolve) => (launched = resolve));
+  const alarm = build();
+  await alarm.start('morning');
+  alarm.heartbeat(false);
+  time += 11_000;
+  await alarm.tick();
+  assert.equal(count('openAlarmPage'), 1);
+  launched();
+  await settle();
+});
+
+test('an open stuck for 2 minutes is tried again', async () => {
+  launchGate = new Promise(() => {});
+  const alarm = build();
+  await alarm.start('morning');
+  time += 119_000;
+  await alarm.tick();
+  assert.equal(count('openAlarmPage'), 1);
+  time += 1000;
+  alarm.tick();
+  await settle();
+  assert.equal(count('openAlarmPage'), 2);
+});
+
+// The re-check's first look is quiet by design, so its window waiting for the old one to close is not silence to fill.
+test("a re-check's quiet look brings no backup sound while its window waits, and its silence counts from the window", async () => {
+  let launched;
+  launchGate = new Promise((resolve) => (launched = resolve));
+  const alarm = build();
+  await alarm.start('recheck');
+  for (let step = 0; step < 9; step++) {
+    time += 10_000;
+    await alarm.tick();
+  }
+  assert.equal(backup(true), 0);
+  launched();
+  await settle();
+  time += 29_000;
+  await alarm.tick();
+  assert.equal(backup(true), 0);
+  time += 1000;
+  await alarm.tick();
+  assert.equal(backup(true), 1);
 });
 
 test('a ringing session found on disk resumes ringing', async () => {
@@ -281,6 +344,7 @@ test('while ringing every tick unmutes and sets the volume again, so a key at th
 test('a page that stays hidden for 10 seconds is lost like a closed one and opened again', async () => {
   const alarm = build();
   await alarm.start('morning');
+  await settle();
   alarm.heartbeat(false);
   for (let beat = 0; beat < 4; beat++) {
     time += 2000;
@@ -298,6 +362,7 @@ test('a failing page open is retried by the heartbeat watchdog', async () => {
   pageFails = true;
   const alarm = build();
   await alarm.start('morning');
+  await settle();
   assert.equal(alarm.current().phase, 'ringing');
   time += 10_000;
   await alarm.tick();
@@ -353,6 +418,7 @@ test('a re-check opens in a normal window and is opened that way again when its 
   await alarm.pass();
   time += 30 * MIN;
   await alarm.tick();
+  await settle();
   assert.equal(alarm.current().kind, 'recheck');
   time += 30_000;
   await alarm.tick();
@@ -364,6 +430,7 @@ test('a ringing re-check goes full screen once it asks to, and a page lost after
   await alarm.start('recheck');
   time += 1000;
   const escalated = await alarm.escalate();
+  await settle();
   assert.equal(escalated.escalatedAt, new Date(time).toISOString());
   assert.equal(escalated.phase, 'ringing');
   assert.deepEqual(store.read('session'), escalated);
@@ -619,6 +686,7 @@ const backup = (on) => count(`backupSound(${on})`);
 test('a ringing session with no beat for 30 seconds turns the backup sound on once', async () => {
   const alarm = build();
   await alarm.start('morning');
+  await settle();
   time += 29_000;
   await alarm.tick();
   assert.equal(backup(true), 0);
@@ -632,6 +700,7 @@ test('a ringing session with no beat for 30 seconds turns the backup sound on on
 test('a visible or a hidden beat turns the backup sound off, and 30 more silent seconds turn it on again', async () => {
   const alarm = build();
   await alarm.start('morning');
+  await settle();
   for (const hidden of [false, true]) {
     time += 30_000;
     await alarm.tick();
@@ -647,6 +716,7 @@ test('a visible or a hidden beat turns the backup sound off, and 30 more silent 
 test('stopping while the backup sound is on turns it off', async () => {
   const alarm = build();
   await alarm.start('morning');
+  await settle();
   time += 30_000;
   await alarm.tick();
   await alarm.stop(STOP_PHRASE);
@@ -735,6 +805,7 @@ test('a rehearsal raises the volume and lights the lamp only from ten seconds be
 test('a page lost during the warm-up is opened again as during a ring', async () => {
   const alarm = build();
   await alarm.start('morning', warmingUp());
+  await settle();
   time += 30_000;
   await alarm.tick();
   assert.equal(count('openAlarmPage'), 2);
@@ -758,6 +829,7 @@ test('a page lost just before the ring is missed from the ring, and one lost aft
   const alarm = build();
   const ring = time + WARM_UP;
   await alarm.start('morning', warmingUp());
+  await settle();
   time = ring - 5000;
   alarm.heartbeat(false);
   time = ring + 29_000;

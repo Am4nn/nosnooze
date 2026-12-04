@@ -23,14 +23,20 @@ const taskDir = mkdtempSync(join(tmpdir(), 'nosnooze-tasks-'));
 process.env.DATA_DIR = taskDir;
 after(() => rmSync(taskDir, { recursive: true, force: true }));
 
+// What tasklist prints for the processes that are running, as CSV.
+const taskRows = (processes) => [].concat(processes).map(({ ProcessId }) => `"chrome.exe","${ProcessId}","Console","1","90,000 K"`).join('\r\n');
+
 function setup(lampPort = null, failure = null, chromeProcesses = []) {
   const ran = [];
   const started = [];
   const children = [];
+  let time = 0;
   const system = createSystem({
-    pause: async () => {},
+    pause: async (ms) => (time += ms),
+    elapsed: () => time,
     run: async (cmd, args) => {
       ran.push([cmd, ...args]);
+      if (cmd === 'tasklist') return { stdout: taskRows(chromeProcesses) };
       return { stdout: cmd === 'powershell' ? JSON.stringify(chromeProcesses) : '0.80 False Speakers (Realtek)' };
     },
     start: (cmd, args, options) => {
@@ -292,25 +298,142 @@ test('openAlarmPage copes with a single process object', async () => {
   assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '21'], ['taskkill', '/F', '/T', '/PID', '21']]);
 });
 
-// Forced soon after using the camera, Chrome left the laptop's camera broken for up to a minute and a half.
-test('openAlarmPage asks the browser to close and forces it only if it lingers, then gives the camera a moment', async () => {
+// The first listing finds the browser on the alarm profile, unless there is `none`; each look after finds it still running
+// while `present(look, ran)` says so, a look takes `lookMs`, and `lookFails(look)` makes one fail. Each step of the wait
+// is noted in order with the window's launch.
+async function closing({ present = () => true, none = false, onProfile = () => true, oldPageCloses = false, appWindowMs = 0, lookMs = 0, lookFails = () => false } = {}) {
+  await logsWritten();
+  rmSync(join(taskDir, 'logs'), { recursive: true, force: true });
   const alarm = profileDir('chrome-alarm');
+  let looks = 0;
   let listings = 0;
+  let time = 0;
   const ran = [];
-  const paused = [];
+  const steps = [];
+  const asked = [];
   const system = createSystem({
-    // The browser is gone by the second look.
     run: async (cmd, args) => {
       ran.push([cmd, ...args]);
-      return { stdout: cmd === 'powershell' && listings++ === 0 ? JSON.stringify([{ ProcessId: 41, CommandLine: `chrome.exe --user-data-dir=${alarm}` }]) : '' };
+      // Listed again before anything is ended; `onProfile(listing)` says whether process 41 is still the alarm's browser.
+      if (cmd === 'powershell') {
+        const listing = listings++;
+        return { stdout: none ? '' : JSON.stringify([{ ProcessId: 41, CommandLine: onProfile(listing) ? `chrome.exe --user-data-dir=${alarm}` : 'conhost.exe 0xffffffff' }]) };
+      }
+      if (cmd === 'tasklist') {
+        const look = looks++;
+        time += lookMs;
+        if (lookFails(look)) throw new Error('tasklist failed');
+        return { stdout: present(look, ran) ? taskRows({ ProcessId: 41 }) : 'INFO: No tasks are running which match the specified criteria.' };
+      }
+      steps.push(args.join(' '));
+      return { stdout: '' };
     },
-    start: () => fakeChild(),
+    start: () => (steps.push('launch'), fakeChild()),
     lampPort: () => null,
-    pause: async (ms) => paused.push(ms),
+    askAppToClose: (close) => (asked.push(close), close ? appWindowMs : 0),
+    elapsed: () => time,
+    pause: async (ms) => {
+      steps.push(ms);
+      time += ms;
+    },
   });
-  await system.openAlarmPage();
-  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/PID', '41']]);
-  assert.deepEqual(paused, [1000, 2000]);
+  await system.openAlarmPage(oldPageCloses);
+  return { steps, asked, ran, freed: (await systemLines('profile freed')).map((line) => [line.level, line.how]) };
+}
+const polls = (count) => Array(count).fill(500);
+const sentPolite = (ran) => ran.some((call) => call[0] === 'taskkill');
+
+// Forced, Chrome left the laptop's camera unreadable for up to two minutes, and the app window ignores a polite close.
+test('an alarm page that closes itself within 15 s is never asked or forced, and the page opens at once', async () => {
+  const { steps, asked, ran, freed } = await closing({ oldPageCloses: true, present: (look) => look < 3 });
+  assert.deepEqual(steps, [...polls(4), 'launch']);
+  assert.deepEqual(asked, [true, false]);
+  assert.deepEqual(freed, [['info', 'closed itself']]);
+  // Only the first look reads every command line; the rest ask after the one process.
+  assert.equal(ran.filter((call) => call[0] === 'powershell').length, 1);
+  assert.deepEqual(ran[1], ['tasklist', '/FI', 'PID eq 41', '/NH', '/FO', 'CSV']);
+});
+
+test('a browser still there after 15 s is asked to close, and once it has the page opens at once', async () => {
+  const { steps, freed } = await closing({ oldPageCloses: true, present: (look, ran) => !sentPolite(ran) || look < 31 });
+  assert.deepEqual(steps, [...polls(30), '/PID 41', ...polls(2), 'launch']);
+  assert.deepEqual(freed, [['info', 'closed politely']]);
+});
+
+test('a browser that ignores the polite close for 5 s is forced, and the camera gets 10 s before the page opens', async () => {
+  const { steps, asked, freed } = await closing({ oldPageCloses: true });
+  assert.deepEqual(steps, [...polls(30), '/PID 41', ...polls(10), '/F /T /PID 41', 10_000, 'launch']);
+  assert.deepEqual(asked, [true, false]);
+  assert.deepEqual(freed, [['warn', 'forced']]);
+});
+
+test('with no browser on the alarm profile the page opens at once', async () => {
+  const { steps, asked, freed } = await closing({ none: true, oldPageCloses: true, appWindowMs: 65_000 });
+  assert.deepEqual(steps, ['launch']);
+  assert.deepEqual(asked, [true, false]);
+  assert.deepEqual(freed, []);
+});
+
+// A page found silent closes nothing itself, so waiting for it would only delay the new one.
+test('a page that does not close itself, with no app window to hear the ask, is asked to close at once', async () => {
+  const { steps } = await closing();
+  assert.deepEqual(steps, ['/PID 41', ...polls(10), '/F /T /PID 41', 10_000, 'launch']);
+});
+
+// Chrome slows a hidden window's beat to about once a minute, so it hears the ask that late.
+test('an app window gets as long as it says it needs to hear the ask and close', async () => {
+  const { steps, freed } = await closing({ appWindowMs: 65_000, present: (look) => look < 100 });
+  assert.deepEqual(steps, [...polls(101), 'launch']);
+  assert.deepEqual(freed, [['info', 'closed itself']]);
+});
+
+test('the time a look takes counts toward the wait', async () => {
+  const { steps } = await closing({ oldPageCloses: true, lookMs: 1000 });
+  assert.deepEqual(steps, [...polls(10), '/PID 41', ...polls(4), '/F /T /PID 41', 10_000, 'launch']);
+});
+
+test('a look that fails counts as the browser still running, and the wait goes on', async () => {
+  const { steps, freed } = await closing({ oldPageCloses: true, present: (look) => look < 3, lookFails: (look) => look === 3 });
+  assert.deepEqual(steps, [...polls(5), 'launch']);
+  assert.deepEqual(freed, [['info', 'closed itself']]);
+});
+
+// Windows reuses process ids, and the look twice a second only asks after the id: whatever has it now is never ended
+// unless it is still the alarm's browser.
+test('a process that took the browser\'s id is never asked to close or forced', async () => {
+  const beforeAsking = await closing({ oldPageCloses: true, onProfile: (listing) => listing < 1 });
+  assert.deepEqual(beforeAsking.steps, [...polls(30), 'launch']);
+  assert.deepEqual(beforeAsking.freed, [['info', 'closed itself']]);
+  const beforeForcing = await closing({ oldPageCloses: true, onProfile: (listing) => listing < 2 });
+  assert.deepEqual(beforeForcing.steps, [...polls(30), '/PID 41', ...polls(10), 'launch']);
+  assert.deepEqual(beforeForcing.freed, [['info', 'closed politely']]);
+});
+
+// Two at once would each close what the other just opened, and the first to finish would drop the other's ask.
+function opener() {
+  const order = [];
+  const system = createSystem({
+    run: async (cmd) => (order.push(cmd), { stdout: '' }),
+    start: (cmd, args) => (order.push(args.includes('--kiosk') ? 'alarm page' : args.some((arg) => arg.includes('alarm.html')) ? 'alarm window' : 'app window'), fakeChild()),
+    lampPort: () => null,
+    askAppToClose: (close) => (order.push(`ask ${close}`), 0),
+  });
+  return { system, order };
+}
+
+test('windows on the alarm profile open one at a time, each asking the app window to close for its own wait only', async () => {
+  const { system, order } = opener();
+  await Promise.all([system.openApp(), system.openAlarmPage(true)]);
+  assert.deepEqual(order, ['ask true', 'powershell', 'ask false', 'app window', 'ask true', 'powershell', 'ask false', 'alarm page']);
+});
+
+// Opening again would only close the alarm page that has just opened.
+test('an open that waited behind one which launched an alarm page is dropped', async () => {
+  const { system, order } = opener();
+  await Promise.all([system.openAlarmWindow(true), system.openAlarmPage(false), system.openApp()]);
+  assert.deepEqual(order, ['ask true', 'powershell', 'ask false', 'alarm window']);
+  await system.openAlarmPage(true);
+  assert.equal(order.at(-1), 'alarm page');
 });
 
 test('openAlarmPage ends nothing when no chrome is running', async () => {
@@ -452,10 +575,10 @@ test('readMemory reads free physical memory and commit from the helper, in whole
 });
 
 const spawnError = () => Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN', syscall: 'spawn' });
-async function memoryLines() {
+async function systemLines(event) {
   await logsWritten();
   const dir = join(taskDir, 'logs');
-  return (existsSync(dir) ? readdirSync(dir) : []).flatMap((name) => readFileSync(join(dir, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))).filter((line) => line.area === 'system' && line.event === 'memory');
+  return (existsSync(dir) ? readdirSync(dir) : []).flatMap((name) => readFileSync(join(dir, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))).filter((line) => line.area === 'system' && line.event === event);
 }
 
 test('the first helper that cannot start logs how much memory is left, once; a helper that fails once running does not', async () => {
@@ -470,13 +593,13 @@ test('the first helper that cannot start logs how much memory is left, once; a h
     lampPort: () => null,
   });
   await assert.rejects(system.screenOn());
-  assert.deepEqual(await memoryLines(), []);
+  assert.deepEqual(await systemLines('memory'), []);
   fail = spawnError();
   await assert.rejects(system.screenOn());
   await assert.rejects(system.prepareAudio(1));
   system.keepAwake(true);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual((await memoryLines()).map(({ physMB, commitMB }) => ({ physMB, commitMB })), [{ physMB: 512, commitMB: 900 }]);
+  assert.deepEqual((await systemLines('memory')).map(({ physMB, commitMB }) => ({ physMB, commitMB })), [{ physMB: 512, commitMB: 900 }]);
 });
 
 test('a helper that cannot start still logs the free physical memory when the helper cannot read it either', async () => {
@@ -484,7 +607,7 @@ test('a helper that cannot start still logs the free physical memory when the he
   const system = createSystem({ run: async () => { throw spawnError(); }, lampPort: () => null });
   await assert.rejects(system.screenOn());
   await new Promise((resolve) => setImmediate(resolve));
-  const [line] = await memoryLines();
+  const [line] = await systemLines('memory');
   assert.ok(Number.isInteger(line.physMB) && line.physMB > 0);
   assert.equal(line.commitMB, null);
 });

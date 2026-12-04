@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadStyles, pageContext, request } from '../public/js/app-window.js';
+import { loadStyles, pageContext, request, startAlarm } from '../public/js/app-window.js';
 import { restoreDraft } from '../public/js/settings-draft.js';
 import { fixFor } from '../public/js/check-rows.js';
 
@@ -42,6 +42,20 @@ test('requests carry JSON, and only a plain object body is encoded', async () =>
     ['/c', 'application/json', blob],
     ['/d', 'application/json', undefined],
   ]);
+});
+
+test('a start the server took closes the app window once the answer is in; a refused or failed one leaves it open', async () => {
+  const answer = (status) => async (path, options) => ({ ok: status === 200, status, json: async () => ({ path, keepalive: options.keepalive }) });
+  let closes = 0;
+  const closeWindow = () => (closes += 1);
+  globalThis.fetch = answer(409);
+  assert.equal((await startAlarm('/api/alarm/rehearse', { countdownSec: 30 }, closeWindow)).status, 409);
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await assert.rejects(startAlarm('/api/alarm/rehearse', { countdownSec: 30 }, closeWindow));
+  assert.equal(closes, 0);
+  globalThis.fetch = answer(200);
+  assert.deepEqual((await startAlarm('/api/alarm/early', {}, closeWindow)).data, { path: '/api/alarm/early', keepalive: true });
+  assert.equal(closes, 1);
 });
 
 test('unsaved Settings come back after a page change only while the saved settings are the ones they were made against', () => {

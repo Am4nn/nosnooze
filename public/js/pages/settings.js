@@ -1,14 +1,14 @@
 // Settings: the alarm, tonight and your name beside the week, checks, thoughts and devices, and a footer that saves, or
 // stops a ringing alarm.
-import { api, hint, icon } from '../app-window.js';
+import { api, hint, icon, startAlarm } from '../app-window.js';
 import { lastStates, summarize } from '../check-rows.js';
 import { hhmm, humanDate, parseTime } from '../clock.js';
 import { isActive } from '../logic/active.js';
 import { pickCamera } from '../logic/camera.js';
-import { dateKey, nextAlarm, reminderFor } from '../logic/next-alarm.js';
+import { comingMorning, dateKey, nextAlarm, reminderFor } from '../logic/next-alarm.js';
 import { restoreDraft } from '../settings-draft.js';
 import { createVoice } from '../voice-player.js';
-import { alarmLine, describeChanges, EXTRAS, runWhen, tonight } from '../wording.js';
+import { alarmLine, describeChanges, EXTRAS, planLabel, runWhen, tonight } from '../wording.js';
 
 const DAYS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const BY_WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -23,7 +23,7 @@ const CONFIRM_MS = 4000;
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 const EXTRA_HINTS = {
   plan: 'One line you write the night before. It shows when you first stand, then it is cleared.',
-  bedtime: 'The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down.',
+  bedtime: 'The reminder comes 8 h 15 min before each ring.',
   squats: 'Adds 10 squats to the morning tasks, counted by the camera.',
   selfie: 'After the tasks, one photo from the same spot each morning. It stays on this laptop until you delete it.',
   voice: "A calm voice says each step, at your own laptop volume, and repeats it if you don't follow.",
@@ -75,7 +75,6 @@ const TEMPLATE = `<form class="settings" novalidate>
         <div class="st"><h2>Tonight</h2>${hint('The reminder is a notification to leave the laptop on. A re-check rings 30 min after you finish.', 'up')}</div>
         <div class="t3" data-el="t3">
           <i class="base"></i>
-          <span class="slp" data-el="sleep"></span>
           <span class="skipnote" data-el="skipnote"></span>
           <span class="stop s1" data-el="reminder-stop"><i></i><b>Reminder</b><input class="fld t" data-el="reminder" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Reminder time"><span class="lg v" data-el="bedtime" hidden></span></span>
           <span class="stop s2 ring" data-el="ring"><i></i><b>Ring</b><span class="lg v" data-el="ring-t"></span></span>
@@ -244,10 +243,8 @@ export function mount(root, ctx) {
   function fill(settings, shown = settings) {
     saved = settings;
     const now = new Date();
-    const today = dateKey(now);
-    // An override made last night for "tomorrow" is dated today once midnight passes; that one is still the one to edit.
-    overrideDate = settings.override?.date === today ? today : dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-    word = overrideDate === today ? 'today' : 'tomorrow';
+    overrideDate = comingMorning(settings, now, serverNext);
+    word = overrideDate === dateKey(now) ? 'today' : 'tomorrow';
     const current = (values) => (values.override?.date === overrideDate ? values.override : null);
     baseline = { ...settings, override: current(settings) };
     const override = current(shown);
@@ -267,7 +264,6 @@ export function mount(root, ctx) {
     for (const key of Object.keys(EXTRAS)) extraOn(key).checked = shown.extras[key];
     picked = { cameraMatch: shown.cameraMatch, lampPort: shown.lampPort };
     el('word').textContent = word === 'today' ? 'Today' : 'Tomorrow';
-    el('plan-word').textContent = word === 'today' ? "Today's plan" : "Tomorrow's plan";
     for (const field of all('.fld.t')) field.removeAttribute('aria-invalid');
     render();
   }
@@ -291,33 +287,33 @@ export function mount(root, ctx) {
     // With bedtime from wake time on, the reminder follows the ring: it is shown rather than edited, and goes with the ring.
     const bedtime = draft.extras.bedtime;
     const reminder = reminderFor(draft, next);
-    const night = tonight(next, reminder, now);
+    const night = tonight(next, now);
     el('reminder').hidden = bedtime;
     el('reminder').disabled = bedtime;
     el('bedtime').hidden = !bedtime;
     el('reminder-stop').classList.toggle('gone', bedtime && !night);
-    for (const name of ['ring', 'recheck', 'sleep']) el(name).classList.toggle('gone', !night);
+    for (const name of ['ring', 'recheck']) el(name).classList.toggle('gone', !night);
     if (night) {
       if (bedtime) swapText(el('bedtime'), reminder, 10);
       swapText(el('ring-t'), night.ring, 10);
       swapText(el('recheck-t'), night.recheck, 10);
-      el('sleep').textContent = `${night.sleep} sleep`;
     }
     el('skipnote').textContent = `No ring ${word}`;
     el('skipnote').classList.toggle('on', !night);
     // The plan is written here only while Plan when you stand is on.
     el('plan-row').hidden = !draft.extras.plan;
+    el('plan-word').textContent = planLabel(next, now);
   }
 
   function renderWeek(draft) {
-    const tomorrowDay = BY_WEEKDAY[new Date(`${overrideDate}T00:00`).getDay()];
+    const comingDay = BY_WEEKDAY[new Date(`${overrideDate}T00:00`).getDay()];
     for (const day of Object.keys(DAYS)) {
       const on = dayOn(day).checked;
       timeField(day).disabled = !on;
       const column = root.querySelector(`[data-day="${day}"]`);
       column.classList.toggle('off', !on);
-      column.classList.toggle('next', day === tomorrowDay);
-      const oneOff = day === tomorrowDay && draft.override;
+      column.classList.toggle('next', day === comingDay);
+      const oneOff = day === comingDay && draft.override;
       const note = root.querySelector(`[data-note="${day}"]`);
       note.textContent = oneOff ? (draft.override.time === null ? 'Skipped' : `${draft.override.time} once`) : on ? '' : 'Off';
       note.classList.toggle('y', Boolean(oneOff));
@@ -574,7 +570,7 @@ export function mount(root, ctx) {
     if (refocus) el('rehearse-open').focus();
   }
 
-  // The alarm screen takes over the laptop; this window closes with it.
+  // The alarm screen takes over the laptop; this window closes for it.
   async function startRehearsal() {
     const countdownSec = Number(form.elements.count.value);
     try {
@@ -584,11 +580,8 @@ export function mount(root, ctx) {
     }
     el('rehearse-start').disabled = true;
     try {
-      const { ok, data } = await api('POST', '/api/alarm/rehearse', { countdownSec });
-      if (ok) {
-        closeRehearse();
-        ctx.toast('Rehearsal starting');
-      } else {
+      const { ok, data } = await startAlarm('/api/alarm/rehearse', { countdownSec }, ctx.closeWindow);
+      if (!ok) {
         el('rsay').classList.add('err');
         el('rsay').textContent = data.error;
       }
@@ -601,7 +594,7 @@ export function mount(root, ctx) {
   async function startEarly() {
     el('early').disabled = true;
     try {
-      const { ok, data } = await api('POST', '/api/alarm/early', {});
+      const { ok, data } = await startAlarm('/api/alarm/early', {}, ctx.closeWindow);
       if (!ok) ctx.toast(data.error, { error: true });
     } catch {
       ctx.toast(CLOSED, { error: true });

@@ -14,6 +14,14 @@ export async function api(method, path, body) {
   return { ok: res.ok, status: res.status, data: await res.json() };
 }
 
+// The alarm screen opens on the profile this window holds, and the server waits for the window to be gone first. So a start
+// the server took closes the window once the answer is in; a refused or failed one leaves it open to say why.
+export async function startAlarm(path, body, closeWindow) {
+  const answer = await api('POST', path, body);
+  if (answer.ok) closeWindow();
+  return answer;
+}
+
 export const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
 // A "?" that shows its tip on hover or focus; `place` opens it upward ("up") or leftward ("end") near an edge.
 export const hint = (text, place = '') => `<span class="hint" tabindex="0">${icon('q')}<span class="vh">${text}</span><span class="tip ${place}" aria-hidden="true">${text}</span></span>`;

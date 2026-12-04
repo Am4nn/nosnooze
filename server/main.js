@@ -107,7 +107,8 @@ export function runningCommit(root = join(import.meta.dirname, '..')) {
   }
 }
 
-const system = createSystem({ lampPort: () => store.read('settings', defaultSettings()).lampPort });
+const appWindow = createAppWindow({ open: () => system.openApp() });
+const system = createSystem({ lampPort: () => store.read('settings', defaultSettings()).lampPort, askAppToClose: appWindow.askClose });
 const volume = createVolumeKeeper({ system, store });
 const ollama = createOllama();
 
@@ -117,7 +118,7 @@ const liveTools = {
   collectChecks: () => runChecks(liveChecks({ system, ollama, loadSettings: () => store.read('settings', defaultSettings()), loadArmed: () => store.read('armed', null) })),
   findDoors: needsOllama(ollama, findDoors),
   seesPerson: needsOllama(ollama, seesPerson),
-  appWindow: createAppWindow({ open: () => system.openApp() }),
+  appWindow,
   poseModel: modelFile(POSE_MODEL, fetch),
   recordingSpace,
 };
@@ -276,9 +277,9 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       alarm.heartbeat(body?.hidden === true, { startedAt: body?.startedAt, progress: body?.progress });
       return { status: 200, json: alarm.current() };
     }],
-    ['POST /api/ui/heartbeat', async () => {
+    ['POST /api/ui/heartbeat', async (req, body) => {
       lifetime.uiBeat();
-      return { status: 200, json: tools.appWindow.beat() };
+      return { status: 200, json: tools.appWindow.beat(body?.hidden === true) };
     }],
     // The tray brings an open app window to the front and leaves the page it asked for, for the window's next beat.
     ['POST /api/ui/route', async (req, body) => {
@@ -553,10 +554,9 @@ if (import.meta.main) {
       };
       prune();
       setInterval(prune, DAY_MS);
-      const { appWindow } = liveTools;
       const onChange = (before, after) => {
         const notice = endNotice(before, after);
-        if (notice) appWindow.sessionEnded(before.startedAt, notice);
+        if (notice) appWindow.sessionEnded(notice);
         // A morning that used its plan up leaves tonight's reminder to ask for the next one.
         if (before.phase === 'ringing' && after.plan) arming.refreshReminder().catch((error) => log.error('arming', 'reminder refresh failed', { error: error.message }));
         // What the alarm played is drawn into the next pass once it is over, so the next alarm finds it ready. A songs

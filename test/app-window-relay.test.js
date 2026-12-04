@@ -28,41 +28,62 @@ function setup() {
 test('a page asked for reaches the window with its next beat, once', () => {
   const { appWindow } = setup();
   appWindow.ask('test');
-  assert.deepEqual(appWindow.beat(), { route: 'test', notice: null });
-  assert.deepEqual(appWindow.beat(), { route: null, notice: null });
+  assert.deepEqual(appWindow.beat(), { route: 'test', notice: null, close: false });
+  assert.deepEqual(appWindow.beat(), { route: null, notice: null, close: false });
 });
 
+// The session's page asks the window to close while it opens; here the window was gone before it heard the ask.
 test('a session that closed the window opens it again on Settings with its notice, on the next tick only', async () => {
   const { appWindow, opened, at } = setup();
   appWindow.beat();
+  at(30_000);
+  appWindow.askClose(true);
+  appWindow.askClose(false);
   at(60_000);
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
+  appWindow.sessionEnded('Rehearsal ended · not counted');
   assert.deepEqual(opened, []);
   await appWindow.tick(free);
   await appWindow.tick(free);
   assert.equal(opened.length, 1);
-  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted' });
-  assert.deepEqual(appWindow.beat(), { route: null, notice: null });
+  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted', close: false });
+  assert.deepEqual(appWindow.beat(), { route: null, notice: null, close: false });
+});
+
+// The start's slow steps come before its page opens and asks, and a beat can land in between.
+test('a window that beat after the session started but before its page asked to close is opened again', async () => {
+  const { appWindow, opened, at } = setup();
+  at(5000);
+  appWindow.beat();
+  at(8000);
+  appWindow.askClose(true);
+  assert.equal(appWindow.beat().close, true);
+  appWindow.askClose(false);
+  appWindow.sessionEnded('Rehearsal ended · not counted');
+  await appWindow.tick(free);
+  assert.equal(opened.length, 1);
 });
 
 test('a window opened again by hand during the session only gets the notice', async () => {
   const { appWindow, opened, at } = setup();
+  appWindow.askClose(true);
+  appWindow.askClose(false);
   at(60_000);
   appWindow.beat();
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Morning done early · re-check at 07:12');
+  appWindow.sessionEnded('Morning done early · re-check at 07:12');
   await appWindow.tick(free);
   assert.deepEqual(opened, []);
-  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Morning done early · re-check at 07:12' });
+  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Morning done early · re-check at 07:12', close: false });
 });
 
 test('no window is opened while the alarm has the profile, and none later for that ending; the notice still waits', async () => {
-  const { appWindow, opened, at } = setup();
-  at(60_000);
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
+  const { appWindow, opened } = setup();
+  appWindow.askClose(true);
+  appWindow.askClose(false);
+  appWindow.sessionEnded('Rehearsal ended · not counted');
   await appWindow.tick(() => true);
   await appWindow.tick(free);
   assert.deepEqual(opened, []);
-  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted' });
+  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted', close: false });
 });
 
 test('a rehearsal that ends just as a real morning starts never touches the alarm profile', async () => {
@@ -70,10 +91,15 @@ test('a rehearsal that ends just as a real morning starts never touches the alar
   const real = createSystem({ run: async (cmd) => (touched.push(cmd), { stdout: '[]' }), start: (cmd) => touched.push(cmd), lampPort: () => null });
   const appWindow = createAppWindow({ open: () => real.openApp() });
   const quiet = async () => {};
-  const system = { prepareAudio: quiet, openAlarmPage: quiet, lamp: quiet, keepAwake: () => {}, backupSound: () => {}, keepDisplayOn: () => {} };
+  // As the real one does, opening the page asks the app window to close until the profile is free.
+  const openAlarmPage = async () => {
+    appWindow.askClose(true);
+    appWindow.askClose(false);
+  };
+  const system = { prepareAudio: quiet, openAlarmPage, lamp: quiet, keepAwake: () => {}, backupSound: () => {}, keepDisplayOn: () => {} };
   const onChange = (before, after) => {
     const notice = endNotice(before, after);
-    if (notice) appWindow.sessionEnded(before.startedAt, notice);
+    if (notice) appWindow.sessionEnded(notice);
   };
   const alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} }, volume: createVolumeKeeper({ system, store }), onChange });
   const rehearsal = await alarm.start('rehearsal', { ringsAt: new Date().toISOString() });
@@ -87,10 +113,85 @@ test('a rehearsal that ends just as a real morning starts never touches the alar
 
 test('a page asked for and a notice travel together, neither replacing the other', () => {
   const { appWindow } = setup();
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
+  appWindow.sessionEnded('Rehearsal ended · not counted');
   appWindow.ask('test');
-  assert.deepEqual(appWindow.beat(), { route: 'test', notice: 'Rehearsal ended · not counted' });
+  assert.deepEqual(appWindow.beat(), { route: 'test', notice: 'Rehearsal ended · not counted', close: false });
   appWindow.ask('thoughts');
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Morning done early · re-check at 07:12');
-  assert.deepEqual(appWindow.beat(), { route: 'thoughts', notice: 'Morning done early · re-check at 07:12' });
+  appWindow.sessionEnded('Morning done early · re-check at 07:12');
+  assert.deepEqual(appWindow.beat(), { route: 'thoughts', notice: 'Morning done early · re-check at 07:12', close: false });
+});
+
+test('a close asked for reaches the window with its next beat, once, alongside a page asked for', () => {
+  const { appWindow } = setup();
+  appWindow.ask('test');
+  appWindow.askClose(true);
+  assert.deepEqual(appWindow.beat(), { route: 'test', notice: null, close: true });
+  assert.deepEqual(appWindow.beat(), { route: null, notice: null, close: false });
+});
+
+// The window opened once the profile is free must not close itself on its first beat.
+test('a close no longer needed is not passed on', () => {
+  const { appWindow } = setup();
+  appWindow.askClose(true);
+  appWindow.askClose(false);
+  assert.deepEqual(appWindow.beat(), { route: null, notice: null, close: false });
+});
+
+test('a window that beat during the session only to be told to close is opened again when the session ends', async () => {
+  const { appWindow, opened, at } = setup();
+  appWindow.beat();
+  at(60_000);
+  appWindow.askClose(true);
+  assert.equal(appWindow.beat().close, true);
+  appWindow.askClose(false);
+  appWindow.sessionEnded('Rehearsal ended · not counted');
+  await appWindow.tick(free);
+  assert.equal(opened.length, 1);
+});
+
+// A window in front beats every 10 s; Chrome slows a hidden one's beat to about once a minute.
+// A hidden window's last beat can be from before the laptop slept, so its age says nothing: it gets the full minute.
+test('the ask to close says how long the window may take to hear it: until its next beat, or a minute if hidden', () => {
+  const { appWindow, at } = setup();
+  assert.equal(appWindow.askClose(true), 0);
+  appWindow.askClose(false);
+  appWindow.beat(false);
+  at(4000);
+  assert.equal(appWindow.askClose(true), 11_000);
+  appWindow.askClose(false);
+  at(200_000);
+  assert.equal(appWindow.askClose(true), 0);
+  appWindow.askClose(false);
+  appWindow.beat(true);
+  at(234_000);
+  assert.equal(appWindow.askClose(true), 65_000);
+  appWindow.askClose(false);
+  at(8 * 60 * 60_000);
+  assert.equal(appWindow.askClose(true), 65_000);
+  appWindow.askClose(false);
+});
+
+// The system asks for the close while it waits for the profile, and the window opened after is not told to close.
+test('opening the app window asks an open one to close only until the profile is free', async () => {
+  const closeAsked = async (beatWhileListing) => {
+    const appWindow = createAppWindow({ open: async () => {} });
+    const replies = [];
+    const real = createSystem({
+      run: async (cmd) => {
+        if (cmd === 'powershell' && beatWhileListing) replies.push(appWindow.beat().close);
+        return { stdout: '[]' };
+      },
+      start: () => {
+        replies.push(appWindow.beat().close);
+        return { once: () => {} };
+      },
+      lampPort: () => null,
+      askAppToClose: appWindow.askClose,
+    });
+    real.openApp();
+    await new Promise((resolve) => setImmediate(resolve));
+    return replies;
+  };
+  assert.deepEqual(await closeAsked(true), [true, false]);
+  assert.deepEqual(await closeAsked(false), [false]);
 });

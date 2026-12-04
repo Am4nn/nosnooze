@@ -5,8 +5,12 @@ import { dueRecheck, reduce, startSession } from './session.js';
 
 export const STOP_PHRASE = 'i am awake and i choose to stop this alarm';
 const HEARTBEAT_TIMEOUT = 10_000;
-// Closing the old window and starting Chrome can take a while after a wake, so a page just opened gets this long for its first beat.
+// Starting Chrome can take a while after a wake, so a page just opened gets this long for its first beat.
 const FIRST_BEAT_MS = 30_000;
+// Before Chrome starts, a window left on the alarm's profile can take up to about 85 s to close: a hidden app window hears
+// the ask only with its once-a-minute beat, and one that has to be forced leaves the camera 10 s to recover. A page being
+// opened counts as alive this long, so only an open that is stuck is tried again.
+const OPENING_MS = 120_000;
 // A page that has not been heard from this long while it rings leaves the laptop silent, so the server makes the noise itself.
 const BACKUP_SOUND_AFTER_MS = 30_000;
 // A screen switched off while it rings comes back within this long.
@@ -38,6 +42,8 @@ export class AlarmController {
   #volume;
   // The lamp comes on once per ring, when the ring comes.
   #lampDue = false;
+  // Pages being opened. The old page can still beat while it closes, which must not cut the new one's time short.
+  #opening = 0;
 
   // The vision model only checks the bed, which the re-check never asks for, so only a ringing morning routine keeps it loaded.
   constructor({ system, store, clock, vision, volume, onChange = () => {} }) {
@@ -82,7 +88,7 @@ export class AlarmController {
     await this.#attempt('volume', () => this.#volume.keep());
     this.#lampDue = true;
     await this.#prepareRing();
-    await this.#openPage();
+    this.#openPage(true);
     return this.#session;
   }
 
@@ -91,7 +97,7 @@ export class AlarmController {
   heartbeat(hidden, { startedAt, progress } = {}) {
     this.#lastBeatAt = this.#clock.now().getTime();
     this.#setBackupSound(false);
-    if (!hidden) this.#pageDueAt = this.#clock.now().getTime() + HEARTBEAT_TIMEOUT;
+    if (!hidden && !this.#opening) this.#pageDueAt = this.#clock.now().getTime() + HEARTBEAT_TIMEOUT;
     const session = this.#session;
     const ours = session?.phase === 'ringing' && startedAt === session.startedAt && typeof progress === 'object' && progress !== null && !Array.isArray(progress);
     // The page sends it with every beat, so it is saved only when it changed.
@@ -116,7 +122,7 @@ export class AlarmController {
     if (this.#session.escalatedAt) return this.#session;
     this.#save({ ...this.#session, escalatedAt: this.#clock.now().toISOString() });
     log.info('session', 'escalate');
-    await this.#openPage();
+    this.#openPage(true);
     return this.#session;
   }
 
@@ -144,10 +150,12 @@ export class AlarmController {
     if (now.getTime() - this.#memoryAt >= MEMORY_EVERY_MS) this.#logMemory();
     if (this.#pageDueAt === null || now.getTime() >= this.#pageDueAt) {
       log.warn('session', 'page silent');
-      await this.#openPage();
+      await this.#openPage(false);
     }
-    // Before the ring even a live page plays nothing, so a page lost by then is missed only from the ring on.
-    if (now.getTime() - Math.max(this.#lastBeatAt, Date.parse(ringAt(this.#session))) >= BACKUP_SOUND_AFTER_MS) this.#setBackupSound(true);
+    // Before the ring even a live page plays nothing, so a page lost by then is missed only from the ring on. A re-check
+    // that only looks is quiet by design, so the wait for its window is not silence to fill.
+    const silent = now.getTime() - Math.max(this.#lastBeatAt, Date.parse(ringAt(this.#session))) >= BACKUP_SOUND_AFTER_MS;
+    if (silent && !(this.#opening && this.#quietLook())) this.#setBackupSound(true);
     await audio;
   }
 
@@ -180,15 +188,28 @@ export class AlarmController {
     return after;
   }
 
-  async #openPage() {
-    // Counted as alive while it opens, so a slow launch is not started again by the next tick.
-    this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
-    // Until it has gone full screen, a re-check only looks, and it does so in a normal window, opened again the same way.
-    const windowed = this.#session.kind === 'recheck' && !this.#session.escalatedAt;
-    const opened = await this.#attempt('page', () => (windowed ? this.#system.openAlarmWindow() : this.#system.openAlarmPage()));
-    if (opened) log.info('session', 'page opened', { windowed });
-    // A launch that failed leaves no page to wait for, so it is tried again soon.
-    this.#pageDueAt = this.#clock.now().getTime() + (opened ? FIRST_BEAT_MS : HEARTBEAT_TIMEOUT);
+  // Until it has gone full screen, a re-check only looks, and it does so in a normal window, opened again the same way.
+  #quietLook() {
+    return this.#session.kind === 'recheck' && !this.#session.escalatedAt;
+  }
+
+  // A start or an escalation does not wait for it: the window that asked closes itself on the answer, and only then is the
+  // alarm's profile free for the page. A page found silent closes nothing itself, so it is not waited for.
+  async #openPage(oldPageCloses) {
+    this.#pageDueAt = this.#clock.now().getTime() + OPENING_MS;
+    this.#opening += 1;
+    const windowed = this.#quietLook();
+    try {
+      const opened = await this.#attempt('page', () => (windowed ? this.#system.openAlarmWindow(oldPageCloses) : this.#system.openAlarmPage(oldPageCloses)));
+      if (opened) log.info('session', 'page opened', { windowed });
+      // A page opened for a start or an escalation has its silence counted from its launch, however long the old page took
+      // to close; one opened again after going silent does not, so a page that keeps failing still brings the backup sound.
+      if (opened && oldPageCloses) this.#lastBeatAt = this.#clock.now().getTime();
+      // A launch that failed leaves no page to wait for, so it is tried again soon.
+      this.#pageDueAt = this.#clock.now().getTime() + (opened ? FIRST_BEAT_MS : HEARTBEAT_TIMEOUT);
+    } finally {
+      this.#opening -= 1;
+    }
   }
 
   #logMemory() {

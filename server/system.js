@@ -33,12 +33,12 @@ const lastPart = (text) => text.replace(/[A-Za-z]:\\.*\\/, '');
 const callOf = (cmd, args) => ({ cmd: lastPart(cmd), args: args.map(lastPart) });
 const msSince = (startedAt) => Math.round(performance.now() - startedAt);
 // A failure whose error output matches `expected` is a normal answer, such as a task that is not there, so it is logged
-// as info; every other failure is a warning.
-export const defaultRun = async (cmd, args, { expected } = {}) => {
+// as info; every other failure is a warning. A `quiet` call, one looked at twice a second, is logged only when it fails.
+export const defaultRun = async (cmd, args, { expected, quiet } = {}) => {
   const startedAt = performance.now();
   try {
     const result = await execFileAsync(cmd, args, { windowsHide: true, timeout: HELPER_TIMEOUT_MS });
-    log.info('system', 'run', { ...callOf(cmd, args), exit: 0, ms: msSince(startedAt) });
+    if (!quiet) log.info('system', 'run', { ...callOf(cmd, args), exit: 0, ms: msSince(startedAt) });
     return result;
   } catch (error) {
     const stderr = error.stderr?.trim().slice(0, MAX_LOGGED_STDERR) || undefined;
@@ -69,10 +69,13 @@ const SLEEP_TEST_WAKE_MS = 2 * 60_000;
 // A wake test that never fired must not fire later and pass for a real one.
 const SLEEP_TEST_LIFETIME_MS = 5 * 60_000;
 const SLEEP_FAILURE_WINDOW_MS = 3000;
-// Chrome asked to close is waited for this long, checked this often; the camera is then left this long before a new window.
-const CLOSE_WAIT_MS = 5000;
-const CLOSE_POLL_MS = 1000;
-const CAMERA_SETTLE_MS = 2000;
+// A window on the alarm's profile that is about to close itself gets this long, then this long once Windows asks it to;
+// looked for this often. A camera that Chrome held when it was forced gets this long to come back before the next window
+// wants it.
+const SELF_CLOSE_MS = 15_000;
+const POLITE_CLOSE_MS = 5000;
+const CLOSE_POLL_MS = 500;
+const CAMERA_RECOVERY_MS = 10_000;
 
 export const localStamp = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
 export const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -94,7 +97,7 @@ const profileFlag = (profile) => new RegExp(`--user-data-dir="?${escapeRegex(pro
 // What schtasks says when there is no task of that name to delete.
 const TASK_ABSENT = /cannot find/i;
 
-export function createSystem({ run = defaultRun, start = defaultStart, lampPort, now = () => new Date(), pause = (ms) => new Promise((done) => setTimeout(done, ms)), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
+export function createSystem({ run = defaultRun, start = defaultStart, lampPort, askAppToClose = () => 0, now = () => new Date(), elapsed = () => performance.now(), pause = (ms) => new Promise((done) => setTimeout(done, ms)), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
   // Free memory in whole MB: physical, and the commit Windows can still hand out before it refuses to start anything.
   const readMemory = async () => {
     const [physMB, commitMB] = (await runHelper(['memory'])).stdout.trim().split(/\s+/).map(Number);
@@ -154,29 +157,66 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     const ours = profileFlag(profile);
     return [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter(({ CommandLine: line }) => ours.test(line ?? '') && !line.includes('--type=')).map((proc) => String(proc.ProcessId));
   };
-  // Ended by force soon after it had used the camera, Chrome left the laptop's camera driver broken: the camera dropped off
-  // the bus for up to a minute and a half and the alarm opened without it. Asked to close, Chrome shuts its camera service
-  // down itself, so it is asked first and forced only if it lingers, and the camera gets a moment before the next window.
-  const closeChromeOnProfile = async (profile) => {
-    const pids = await browsersOnProfile(profile);
-    if (!pids.length) return;
-    await Promise.all(pids.map((pid) => run('taskkill', ['/PID', pid]).catch(() => {})));
+  // Light enough to ask twice a second: whether that one process still runs. A look that fails counts as still running.
+  const isRunning = (pid) => run('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], { quiet: true }).then(({ stdout }) => stdout.includes(`"${pid}"`), () => true);
+  // Those of `pids` still running once `limitMs` has passed, or none.
+  const runningAfter = async (pids, limitMs) => {
+    const until = elapsed() + limitMs;
     let left = pids;
-    for (let waited = 0; left.length && waited < CLOSE_WAIT_MS; waited += CLOSE_POLL_MS) {
+    while (left.length && elapsed() < until) {
       await pause(CLOSE_POLL_MS);
-      const running = await browsersOnProfile(profile);
-      left = left.filter((pid) => running.includes(pid));
+      const running = await Promise.all(left.map(isRunning));
+      left = left.filter((pid, index) => running[index]);
     }
+    return left;
+  };
+  // Ended by force, Chrome left the laptop's camera unreadable for up to two minutes, and the app window ignores Windows
+  // asking it to close. So a window on the profile that is about to close itself is left to: the app window is told to on
+  // its heartbeat, and the alarm page closes itself once it is done or has its answer. Only one that stays is asked, and
+  // only one that stays even then is forced, and the camera gets time to recover before the next window.
+  const freeProfile = async (profile, selfCloseMs) => {
+    const startedAt = elapsed();
+    const freed = (how) => (how === 'forced' ? log.warn : log.info)('system', 'profile freed', { how, ms: Math.round(elapsed() - startedAt) });
+    // Windows reuses process ids, and the look twice a second only asks after the id, so before anything is ended the
+    // profile is listed again: only a browser still on it is ever ended.
+    const stillOnProfile = async (pids) => {
+      const listed = await browsersOnProfile(profile);
+      return pids.filter((pid) => listed.includes(pid));
+    };
+    let left = await browsersOnProfile(profile);
+    if (!left.length) return;
+    left = await runningAfter(left, selfCloseMs);
+    if (left.length) left = await stillOnProfile(left);
+    if (!left.length) return freed('closed itself');
+    await Promise.all(left.map((pid) => run('taskkill', ['/PID', pid]).catch(() => {})));
+    left = await runningAfter(left, POLITE_CLOSE_MS);
+    if (left.length) left = await stillOnProfile(left);
+    if (!left.length) return freed('closed politely');
     await Promise.all(left.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
-    await pause(CAMERA_SETTLE_MS);
+    freed('forced');
+    await pause(CAMERA_RECOVERY_MS);
   };
   // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
-  // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first. Failing to tidy up
-  // must not stop the window from opening.
-  const openOnAlarmProfile = async (flags) => {
-    const profile = alarmProfile();
-    await closeChromeOnProfile(profile).catch(() => {});
-    return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU, ...flags], { detached: true }));
+  // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first. `oldPageCloses`
+  // says the alarm page there closes itself; the app window says itself how long it needs. The ask to close ends with the
+  // wait, so the window opened next is not told to close. One window opens at a time: two at once would each close what
+  // the other just opened, and one that waited while an alarm page opened is dropped, as it would only close that page.
+  // Failing to tidy up must not stop the window from opening.
+  let profileFree = Promise.resolve();
+  let alarmPagesOpened = 0;
+  const openOnAlarmProfile = (flags, oldPageCloses) => {
+    const openedBefore = alarmPagesOpened;
+    const opening = profileFree.then(async () => {
+      if (alarmPagesOpened > openedBefore) return log.info('system', 'open dropped');
+      const profile = alarmProfile();
+      const appWindowMs = askAppToClose(true);
+      await freeProfile(profile, Math.max(appWindowMs, oldPageCloses ? SELF_CLOSE_MS : 0)).catch(() => {});
+      askAppToClose(false);
+      await spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU, ...flags], { detached: true }));
+      if (flags.some((flag) => flag.includes(ALARM_URL))) alarmPagesOpened += 1;
+    });
+    profileFree = opening.catch(() => {});
+    return opening;
   };
   const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`], { expected: TASK_ABSENT }).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
   return {
@@ -195,17 +235,18 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     restoreVolume: ({ level, muted }) => runHelper(['volume', 'set', String(level), ...(muted ? ['muted'] : [])]),
     screenOn: () => runHelper(['screen-on']),
     readPowerLog: async (since) => (await run('wevtutil', ['qe', 'System', `/q:${powerLogQuery(since)}`, '/f:xml'])).stdout,
-    openAlarmPage: () => openOnAlarmProfile(['--kiosk', ALARM_URL]),
+    openAlarmPage: (oldPageCloses) => openOnAlarmProfile(['--kiosk', ALARM_URL], oldPageCloses),
     // The re-check first looks from a normal window the size of the app's; only finding them back in bed, or no answer in
     // time, takes the screen.
-    openAlarmWindow: () => openOnAlarmProfile([`--app=${ALARM_URL}`, `--window-size=${APP_WINDOW_SIZE}`]),
+    openAlarmWindow: (oldPageCloses) => openOnAlarmProfile([`--app=${ALARM_URL}`, `--window-size=${APP_WINDOW_SIZE}`], oldPageCloses),
     readVolume: async () => (await runHelper(['volume', 'get'])).stdout,
     readMemory,
     listPorts: async () => (await runHelper(['ports'])).stdout.split(/\r?\n/).filter(Boolean),
     // Explorer is the one window the user asked to see; started hidden it would open invisibly.
     openFolder: (dir) => spawned(start(explorer(), [dir], { detached: true, visible: true })),
     // After practice or an early check-in the alarm screen gives way to the app window, opened fresh so it is never a kiosk.
-    openApp: () => openOnAlarmProfile([`--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`]),
+    // The alarm page closes itself a few seconds after its session ends.
+    openApp: () => openOnAlarmProfile([`--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`], true),
     // The wake test turns the screen on the way the morning does and shows a notification, so it can never start the alarm.
     // Sleeping runs detached because the helper blocks until the laptop wakes. The task starts on the minute, which is when
     // its timer wakes the laptop.

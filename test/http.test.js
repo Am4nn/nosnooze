@@ -269,10 +269,19 @@ test('the page heartbeat is recorded', async () => {
   assert.equal(lifetime.beats, before + 1);
 });
 
+// Chrome slows a hidden window's beat, so the alarm waits longer for it to hear the ask to close.
+test('the app window says with each beat whether it is hidden', async () => {
+  const hidden = [];
+  const routes = createRoutes(alarm, {}, lifetime, undefined, { appWindow: { beat: (value) => (hidden.push(value), {}) } });
+  const beat = routes.get('POST /api/ui/heartbeat');
+  for (const body of [{ hidden: true }, { hidden: false }, {}, { hidden: 'yes' }, undefined]) await beat({}, body);
+  assert.deepEqual(hidden, [true, false, false, false, false]);
+});
+
 test('a page asked for by the tray reaches the open app window once, with its next heartbeat', async () => {
   assert.equal((await post('/api/ui/route', { route: 'test' })).status, 200);
-  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: 'test', notice: null });
-  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: null, notice: null });
+  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: 'test', notice: null, close: false });
+  assert.deepEqual(JSON.parse((await post('/api/ui/heartbeat', {})).text), { route: null, notice: null, close: false });
   for (const body of [{ route: 'alarm' }, { route: '../x' }, {}, undefined]) assert.equal((await post('/api/ui/route', body)).status, 400, JSON.stringify(body));
 });
 

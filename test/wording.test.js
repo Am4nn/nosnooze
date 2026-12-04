@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alarmLine, describeChanges, duration, runWhen, tonight } from '../public/js/wording.js';
+import { alarmLine, describeChanges, duration, planLabel, runWhen, tonight } from '../public/js/wording.js';
 import { fixLine, lastStates } from '../public/js/check-rows.js';
 import { dateKey, nextAlarm } from '../public/js/logic/next-alarm.js';
 
@@ -36,12 +36,19 @@ test('after midnight a one-off for the coming morning is said to be today, and a
   assert.deepEqual(alarmLine(at(3, 6, 30), { date: '2026-12-02', time: null }, now), ['Thu 3 Dec', 'in 5 h 50 min']);
 });
 
-test('tonight runs from the reminder to the ring and its re-check, for a ring within a day', () => {
-  assert.deepEqual(tonight(at(3, 7, 15), '23:30', at(2, 22, 0)), { ring: '07:15', recheck: '07:45', sleep: '7 h 45 min' });
-  assert.deepEqual(tonight(at(3, 6, 30), '05:00', at(2, 22, 0)), { ring: '06:30', recheck: '07:00', sleep: '1 h 30 min' });
-  assert.deepEqual(tonight(at(3, 23, 50), '23:30', at(3, 20, 0)), { ring: '23:50', recheck: '00:20', sleep: '20 min' });
-  assert.equal(tonight(at(4, 6, 30), '23:30', at(2, 22, 0)), null);
-  assert.equal(tonight(null, '23:30', at(2, 22, 0)), null);
+test('tonight shows the ring and its re-check, for a ring within a day, and never how long the sleep is', () => {
+  assert.deepEqual(tonight(at(3, 7, 15), at(2, 22, 0)), { ring: '07:15', recheck: '07:45' });
+  assert.deepEqual(tonight(at(3, 23, 50), at(3, 20, 0)), { ring: '23:50', recheck: '00:20' });
+  assert.equal(tonight(at(4, 6, 30), at(2, 22, 0)), null);
+  assert.equal(tonight(null, at(2, 22, 0)), null);
+});
+
+// On a day off the morning Settings changes is today until noon, but the plan is for the next ring, tomorrow.
+test("the plan is named for the next ring's morning", () => {
+  assert.equal(planLabel(at(5, 7, 30), at(5, 3, 40)), "Today's plan");
+  assert.equal(planLabel(at(6, 7, 30), at(5, 9, 0)), "Tomorrow's plan");
+  assert.equal(planLabel(at(8, 7, 30), at(5, 9, 0)), "Next morning's plan");
+  assert.equal(planLabel(null, at(5, 9, 0)), "Next morning's plan");
 });
 
 test('unsaved changes are named the way they were made', () => {
@@ -54,7 +61,7 @@ test('unsaved changes are named the way they were made', () => {
   assert.deepEqual(describeChanges(SAVED, { ...SAVED }, 'tomorrow'), []);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, extras: { ...EXTRAS_OFF, bedtime: true, selfie: true } }, 'tomorrow'), ['Bedtime from wake time on', 'Morning selfie on']);
   assert.deepEqual(describeChanges({ ...SAVED, extras: { ...EXTRAS_OFF, squats: true } }, SAVED, 'tomorrow'), ['Squats task off']);
-  assert.deepEqual(describeChanges(SAVED, { ...SAVED, plan: 'Kettle on' }, 'tomorrow'), ["tomorrow's plan"]);
+  assert.deepEqual(describeChanges(SAVED, { ...SAVED, plan: 'Kettle on' }, 'today'), ['your plan']);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, alarmVolume: 0.6, riseSeconds: 0 }, 'tomorrow'), ['alarm volume 60%', 'climb 0 s']);
   assert.deepEqual(describeChanges(SAVED, { ...SAVED, washroomMinutes: 25, extras: { ...EXTRAS_OFF, voice: true } }, 'tomorrow'), ['washroom 25 min', 'Voice guide on']);
   assert.deepEqual(describeChanges({ ...SAVED, recordCamera: true }, { ...SAVED, recordCamera: false }, 'tomorrow'), ['recording off']);

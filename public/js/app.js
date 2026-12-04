@@ -1,8 +1,8 @@
 // The app window: one tab bar over four pages, plus Music under Settings, all on hash routes. Each page is a module whose
 // mount(container, ctx) returns { unmount() }, and unmount stops anything it started (camera, timers, sound). ctx is the
 // page's own: { api(path, options) → Promise<Response>, navigate(hash), setCameraState('on'|'off'), toast(text,
-// { error }), setFixCount(n) }; api is fetch with the JSON content type, and a plain object body is sent as JSON. Once
-// the page is left its ctx goes dead: api rejects and the rest does nothing.
+// { error }), setFixCount(n), closeWindow() }; api is fetch with the JSON content type, and a plain object body is sent
+// as JSON. Once the page is left its ctx goes dead: api rejects and the rest does nothing.
 import { api, icon, pageContext, request } from './app-window.js';
 import { lastStates } from './check-rows.js';
 import { logErrors, pageLog } from './log.js';
@@ -72,11 +72,21 @@ function setFixCount(count) {
   $('fix-count').innerHTML = `${count}<span class="vh"> to fix</span>`;
 }
 
-const navigate = (hash) => {
-  location.hash = hash;
-};
+// Chrome lets a window close itself only while its history holds one entry, so a page change replaces the one before.
+const navigate = (hash) => location.replace(hash);
 
-const shell = { api: request, navigate, setCameraState, toast, setFixCount };
+// The page's handle goes dead and the page stops, so a camera or a song it holds stops before the window closes; a page
+// that fails to stop must not keep the window open.
+function closeWindow() {
+  try {
+    current?.handle.close();
+    current?.page?.unmount();
+  } finally {
+    window.close();
+  }
+}
+
+const shell = { api: request, navigate, setCameraState, toast, setFixCount, closeWindow };
 
 function placeholder(name) {
   const page = document.createElement('div');
@@ -128,10 +138,12 @@ async function show(name) {
 }
 
 // A page asked for from the tray arrives with the next beat; the tray sends one by bringing the window to the front.
-// A session that sent the user to the alarm screen leaves a line on how it ended, shown once.
+// A session that sent the user to the alarm screen leaves a line on how it ended, shown once. An alarm that needs this
+// window's profile asks it to close, and waits longer for a hidden window, whose beats Chrome slows down.
 async function beat() {
   try {
-    const { data } = await api('POST', '/api/ui/heartbeat', {});
+    const { data } = await api('POST', '/api/ui/heartbeat', { hidden: document.hidden });
+    if (data.close) return closeWindow();
     if (data.route) navigate(`#/${data.route}`);
     if (data.notice) toast(data.notice);
   } catch {
@@ -170,6 +182,13 @@ function route() {
 
 logErrors(pageLog('app'));
 addEventListener('hashchange', route);
+// Links to a page go through navigate too; one opened elsewhere with a modifier key is left alone.
+addEventListener('click', (event) => {
+  const link = event.target.closest?.('a[href^="#/"]');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+  event.preventDefault();
+  navigate(link.getAttribute('href'));
+});
 addEventListener('focus', beat);
 addEventListener('focus', showStreak);
 route();

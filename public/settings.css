@@ -37,8 +37,8 @@
 .rsay.err { color: var(--red); }
 .rnote { margin-top: .375rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; }
 
-/* Not to scale on purpose: three fixed stops can never collide, whatever the times. The margin is the room the sleep
-   line takes above the track. */
+/* Not to scale on purpose: three fixed stops can never collide, whatever the times. The margin is the room the skip
+   note takes above the track. */
 .t3 { position: relative; height: 5.5rem; margin-top: 1.375rem; }
 .t3 .base { position: absolute; left: 0; right: 0; top: calc(.5rem - 1.5px); border-top: 3px dashed var(--rule-strong); }
 .t3 .stop { position: absolute; top: 0; display: flex; flex-direction: column; gap: .1875rem; transition: opacity .3s; }
@@ -51,7 +51,6 @@
 .t3 .ring > i { box-shadow: inset 0 0 0 .22rem var(--yellow); }
 .t3 .ring b, .t3 .ring .v { color: var(--yellow); }
 .t3 .gone { opacity: 0; }
-.t3 .slp { position: absolute; left: 31%; top: -1.375rem; color: var(--dim); font-size: var(--t-small); font-weight: 650; white-space: nowrap; transform: translateX(-50%); transition: opacity .3s; }
 .t3 .skipnote { position: absolute; right: 0; top: -1.375rem; color: var(--amber); font-size: var(--t-small); font-weight: 750; opacity: 0; transition: opacity .3s; }
 .t3 .skipnote.on { opacity: 1; }
 

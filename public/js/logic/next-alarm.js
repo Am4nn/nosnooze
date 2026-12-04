@@ -18,6 +18,16 @@ export function reminderFor(settings, nextAt) {
   return settings.extras.bedtime ? bedtimeFor(nextAt) : settings.reminderTime;
 }
 
+// The morning Settings shows as the coming one and changes once: today while today's ring is still to come, or until noon
+// on a day with no ring; tomorrow after that. Today's one-off, if there is one, is today's ring. One the server no longer
+// arms, `armedAt` being on a later day, was already done, as by an early check-in.
+export function comingMorning(settings, now, armedAt) {
+  const today = dateKey(now);
+  const ring = settings.override?.date === today ? settings.override.time : settings.weekdays[DAYS[now.getDay()]];
+  const ahead = ring ? ring > `${pad(now.getHours())}:${pad(now.getMinutes())}` && (!armedAt || dateKey(armedAt) === today) : now.getHours() < 12;
+  return ahead ? today : dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+}
+
 export function nextAlarm(settings, now) {
   for (let offset = 0; offset < SCAN_DAYS; offset++) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);

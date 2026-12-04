@@ -31,12 +31,16 @@ export function alarmLine(next, override, now) {
 }
 
 // The coming night only: an alarm more than a day away leaves no ring on it.
-export function tonight(next, reminderTime, now) {
+export function tonight(next, now) {
   if (!next || next - now > DAY_MS) return null;
-  const [hours, minutes] = reminderTime.split(':').map(Number);
-  const reminder = new Date(next.getFullYear(), next.getMonth(), next.getDate(), hours, minutes);
-  if (reminder >= next) reminder.setDate(reminder.getDate() - 1);
-  return { ring: hhmm(next), recheck: hhmm(new Date(next.getTime() + RECHECK_MS)), sleep: duration(next - reminder) };
+  return { ring: hhmm(next), recheck: hhmm(new Date(next.getTime() + RECHECK_MS)) };
+}
+
+// The plan shows on the next ring's morning, whichever day that is.
+export function planLabel(next, now) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const day = { [dateKey(now)]: 'Today', [dateKey(tomorrow)]: 'Tomorrow' }[next && dateKey(next)];
+  return day ? `${day}'s plan` : "Next morning's plan";
 }
 
 export function describeChanges(saved, draft, word) {
@@ -52,7 +56,7 @@ export function describeChanges(saved, draft, word) {
   if (saved.cameraMatch !== draft.cameraMatch) changes.push('camera');
   if (saved.lampPort !== draft.lampPort) changes.push(draft.lampPort ? `lamp ${draft.lampPort}` : 'no lamp');
   if (saved.name !== draft.name) changes.push('your name');
-  if (saved.plan !== draft.plan) changes.push("tomorrow's plan");
+  if (saved.plan !== draft.plan) changes.push('your plan');
   if (saved.alarmVolume !== draft.alarmVolume) changes.push(`alarm volume ${Math.round(draft.alarmVolume * 100)}%`);
   if (saved.riseSeconds !== draft.riseSeconds) changes.push(`climb ${draft.riseSeconds} s`);
   if (saved.washroomMinutes !== draft.washroomMinutes) changes.push(`washroom ${draft.washroomMinutes} min`);
