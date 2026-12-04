@@ -43,7 +43,7 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .lg { font-family: "Sofia Sans Extra Condensed", sans-serif; font-weight: 800; line-height: .9; text-transform: uppercase; }
 
 /* The 1920×1080 stage is scaled whole to the screen, never reflowed. */
-.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--ground); cursor: none; }
+.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--ground); }
 
 /* Split layout */
 .split { position: absolute; inset: 0; display: grid; grid-template-columns: 780px 1138px; grid-template-rows: 928px 150px; gap: 2px; background: var(--rule); transition: opacity .7s var(--fade), transform .7s var(--swap); }
@@ -220,8 +220,7 @@ svg.fig.cup .cup { opacity: 1; }
 .dq .qa { margin-top: 20px; font-size: var(--s-label); font-weight: 650; color: var(--dim); }
 .dq .qa b { margin-right: 12px; font-weight: 800; color: var(--chalk-2); }
 
-/* The pilot's early exit, the one control on the stage. The pointer shows while it is there to reach. */
-.stage:has(.pilot:not([hidden])) { cursor: default; }
+/* The pilot's early exit, the one control on the stage. */
 .sbtn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--ground); box-shadow: inset 0 0 0 2px #3A3934; color: var(--chalk); font: 750 var(--s-label)/1 "Sofia Sans", sans-serif; cursor: pointer; transition: box-shadow .15s; }
 .sbtn:hover { box-shadow: inset 0 0 0 2px var(--chalk-2); }
 .sbtn:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }

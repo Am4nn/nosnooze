@@ -38,6 +38,11 @@ const system = {
     time += launchMs;
     if (pageFails) throw new Error('no chrome');
   },
+  openAlarmWindow: async () => calls.push('openAlarmWindow'),
+  readMemory: async () => {
+    calls.push('readMemory');
+    return { physMB: 2048, commitMB: 6144 };
+  },
   keepAwake: (on) => calls.push(`keepAwake(${on})`),
   keepDisplayOn: (on) => calls.push(`keepDisplayOn(${on})`),
   backupSound: (on) => calls.push(`backupSound(${on})`),
@@ -114,7 +119,7 @@ test('a rehearsal rings like a morning, and its demo re-check one minute after t
   time += 1000;
   await alarm.tick();
   assert.deepEqual(alarm.current(), { kind: 'recheck', phase: 'ringing', startedAt: new Date(time).toISOString(), rehearsal: true });
-  assert.equal(count('openAlarmPage'), 2);
+  assert.deepEqual([count('openAlarmPage'), count('openAlarmWindow')], [1, 1]);
   await alarm.pass();
   assert.equal(count('keepAwake(false)'), 1);
 });
@@ -342,7 +347,52 @@ test('a resumed pending re-check still fires after a restart', async () => {
   time += 30 * MIN;
   await resumed.tick();
   assert.equal(resumed.current().kind, 'recheck');
+  assert.equal(count('openAlarmWindow'), 1);
+});
+
+test('a re-check opens in a normal window and is opened that way again when its page is lost; a morning opens full screen', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  assert.deepEqual([count('openAlarmPage'), count('openAlarmWindow')], [1, 0]);
+  await alarm.pass();
+  time += 30 * MIN;
+  await alarm.tick();
+  assert.equal(alarm.current().kind, 'recheck');
+  time += 30_000;
+  await alarm.tick();
+  assert.deepEqual([count('openAlarmPage'), count('openAlarmWindow')], [1, 2]);
+});
+
+test('a ringing re-check goes full screen once it asks to, and a page lost after that opens full screen again', async () => {
+  const alarm = build();
+  await alarm.start('recheck');
+  time += 1000;
+  const escalated = await alarm.escalate();
+  assert.equal(escalated.escalatedAt, new Date(time).toISOString());
+  assert.equal(escalated.phase, 'ringing');
+  assert.deepEqual(store.read('session'), escalated);
+  assert.deepEqual([count('openAlarmWindow'), count('openAlarmPage')], [1, 1]);
+  time += 1000;
+  assert.deepEqual(await alarm.escalate(), escalated);
   assert.equal(count('openAlarmPage'), 1);
+  time += 30_000;
+  await alarm.tick();
+  assert.deepEqual([count('openAlarmWindow'), count('openAlarmPage')], [1, 2]);
+});
+
+test('only a ringing re-check can go full screen', async () => {
+  const alarm = build();
+  await assert.rejects(alarm.escalate(), /re-check/);
+  await alarm.start('morning');
+  await assert.rejects(alarm.escalate(), /re-check/);
+  await alarm.pass();
+  await assert.rejects(alarm.escalate(), /re-check/);
+  time += 30 * MIN;
+  await alarm.tick();
+  await alarm.pass();
+  await assert.rejects(alarm.escalate(), /re-check/);
+  assert.equal(count('openAlarmPage'), 1);
+  assert.equal(alarm.current().escalatedAt, undefined);
 });
 
 test('a re-check the laptop slept through is given up without ringing', async () => {
@@ -626,4 +676,23 @@ test('a restart that finds a ringing session counts 30 seconds from construction
   time += 30_000;
   await resumed.tick();
   assert.equal(backup(true), 1);
+});
+
+test('free memory is logged as a session starts and every minute while it rings, never while it waits', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  assert.equal(count('readMemory'), 1);
+  for (let tick = 0; tick < 11; tick++) {
+    time += 5000;
+    alarm.heartbeat(false);
+    await alarm.tick();
+  }
+  assert.equal(count('readMemory'), 1);
+  time += 5000;
+  await alarm.tick();
+  assert.equal(count('readMemory'), 2);
+  await alarm.pass();
+  time += 5 * MIN;
+  await alarm.tick();
+  assert.equal(count('readMemory'), 2);
 });

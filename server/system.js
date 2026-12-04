@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { freemem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -26,6 +27,7 @@ export const chromePath = () => String.raw`C:\Program Files\Google\Chrome\Applic
 const HELPER_TIMEOUT_MS = 15_000;
 const execFileAsync = promisify(execFile);
 const MAX_LOGGED_STDERR = 500;
+const MB = 1024 * 1024;
 // Every call to Windows is logged with how it ended. Paths go by their last part, since the user's folder carries their name.
 const lastPart = (text) => text.replace(/[A-Za-z]:\\.*\\/, '');
 const callOf = (cmd, args) => ({ cmd: lastPart(cmd), args: args.map(lastPart) });
@@ -87,6 +89,24 @@ const profileFlag = (profile) => new RegExp(`--user-data-dir="?${escapeRegex(pro
 const TASK_ABSENT = /cannot find/i;
 
 export function createSystem({ run = defaultRun, start = defaultStart, lampPort, now = () => new Date(), sleepWatchMs = SLEEP_FAILURE_WINDOW_MS, taskDir = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'tasks') }) {
+  // Free memory in whole MB: physical, and the commit Windows can still hand out before it refuses to start anything.
+  const readMemory = async () => {
+    const [physMB, commitMB] = (await runHelper(['memory'])).stdout.trim().split(/\s+/).map(Number);
+    if (![physMB, commitMB].every(Number.isInteger)) throw new Error('the helper gave no memory reading');
+    return { physMB, commitMB };
+  };
+  // A helper that cannot even start often means the laptop is out of memory, so the first time one fails that way the log
+  // says how much is left: from the helper if it can, or the physical memory alone.
+  let spawnFailed = false;
+  const noteFailure = (error) => {
+    if (spawnFailed || !error.syscall?.startsWith('spawn')) return;
+    spawnFailed = true;
+    readMemory().catch(() => ({ physMB: Math.round(freemem() / MB), commitMB: null })).then((memory) => log.info('system', 'memory', memory));
+  };
+  const runHelper = (args) => run(helper, args).catch((error) => {
+    noteFailure(error);
+    throw error;
+  });
   // A power request lasts as long as the helper holding it runs.
   const hold = (command) => {
     let child = null;
@@ -96,6 +116,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
         const forget = () => { if (child === held) child = null; };
         held.once('error', (error) => {
           console.error(`${command} failed:`, error.message);
+          noteFailure(error);
           forget();
         });
         held.once('exit', forget);
@@ -128,6 +149,14 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     const pids = [].concat(stdout.trim() ? JSON.parse(stdout) : []).filter(({ CommandLine: line }) => ours.test(line ?? '') && !line.includes('--type=')).map((proc) => String(proc.ProcessId));
     await Promise.all(pids.map((pid) => run('taskkill', ['/F', '/T', '/PID', pid]).catch(() => {})));
   };
+  // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
+  // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first. Failing to tidy up
+  // must not stop the window from opening.
+  const openOnAlarmProfile = async (flags) => {
+    const profile = alarmProfile();
+    await closeChromeOnProfile(profile).catch(() => {});
+    return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU, ...flags], { detached: true }));
+  };
   const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`], { expected: TASK_ABSENT }).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
   return {
     // Ring fires two minutes early so the laptop is awake and the server is up before the alarm time. The reminder is a one-shot
@@ -141,28 +170,20 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
         await register('Remind', 'task-remind.xml', localStamp(remindAt), helper, `notify "NoSnooze" "${text}"`);
       } else await deleteTask('Remind');
     },
-    prepareAudio: (level) => run(helper, ['volume', 'set', String(level)]),
-    restoreVolume: ({ level, muted }) => run(helper, ['volume', 'set', String(level), ...(muted ? ['muted'] : [])]),
-    screenOn: () => run(helper, ['screen-on']),
+    prepareAudio: (level) => runHelper(['volume', 'set', String(level)]),
+    restoreVolume: ({ level, muted }) => runHelper(['volume', 'set', String(level), ...(muted ? ['muted'] : [])]),
+    screenOn: () => runHelper(['screen-on']),
     readPowerLog: async (since) => (await run('wevtutil', ['qe', 'System', `/q:${powerLogQuery(since)}`, '/f:xml'])).stdout,
-    // A profile that is already running ignores new launch flags such as --kiosk and --autoplay-policy, so a window left open on
-    // it (the app window shares it, so the camera grant there is the one the alarm uses) is closed first.
-    openAlarmPage: async () => {
-      const profile = alarmProfile();
-      // Failing to tidy up must not stop the alarm from opening.
-      await closeChromeOnProfile(profile).catch(() => {});
-      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, '--kiosk', '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU, ALARM_URL], { detached: true }));
-    },
-    readVolume: async () => (await run(helper, ['volume', 'get'])).stdout,
-    listPorts: async () => (await run(helper, ['ports'])).stdout.split(/\r?\n/).filter(Boolean),
+    openAlarmPage: () => openOnAlarmProfile(['--kiosk', ALARM_URL]),
+    // The re-check first looks from a normal window the size of the app's; only finding them back in bed takes the screen.
+    openAlarmWindow: () => openOnAlarmProfile([`--app=${ALARM_URL}`, `--window-size=${APP_WINDOW_SIZE}`]),
+    readVolume: async () => (await runHelper(['volume', 'get'])).stdout,
+    readMemory,
+    listPorts: async () => (await runHelper(['ports'])).stdout.split(/\r?\n/).filter(Boolean),
     // Explorer is the one window the user asked to see; started hidden it would open invisibly.
     openFolder: (dir) => spawned(start(explorer(), [dir], { detached: true, visible: true })),
     // After practice or an early check-in the alarm screen gives way to the app window, opened fresh so it is never a kiosk.
-    openApp: async () => {
-      const profile = alarmProfile();
-      await closeChromeOnProfile(profile).catch(() => {});
-      return spawned(start(chromePath(), [`--user-data-dir=${profile}`, `--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`, '--autoplay-policy=no-user-gesture-required', HIGH_PERFORMANCE_GPU], { detached: true }));
-    },
+    openApp: () => openOnAlarmProfile([`--app=${APP_URL}`, `--window-size=${APP_WINDOW_SIZE}`]),
     // The wake test turns the screen on the way the morning does and shows a notification, so it can never start the alarm.
     // Sleeping runs detached because the helper blocks until the laptop wakes. The task starts on the minute, which is when
     // its timer wakes the laptop.
@@ -195,7 +216,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     backupSound: hold('alarm-sound'),
     lamp: async (on) => {
       const port = lampPort();
-      if (port) await run(helper, ['relay', port, on ? 'on' : 'off']);
+      if (port) await runHelper(['relay', port, on ? 'on' : 'off']);
     },
   };
 }

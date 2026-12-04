@@ -458,6 +458,16 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       if (!(upAt === null || isIsoTime(upAt)) || !isTaskList(tasks)) return { status: 400, json: { error: `upAt must be a time or null, and tasks at most ${MAX_PASSED_TASKS} {type, ms}` } };
       return { status: 200, json: await alarm.pass({ upAt, tasks: tasks.map(({ type, ms }) => ({ type, ms })) }) };
     }],
+    // Asked by the re-check's page when it finds them back in bed, or cannot tell; named like the pass, so a page left over
+    // cannot take a later alarm full screen.
+    ['POST /api/alarm/escalate', async (req, body) => {
+      if (typeof body?.startedAt !== 'string' || body.startedAt !== alarm.current()?.startedAt) return { status: 409, json: { error: 'That alarm is over.' } };
+      try {
+        return { status: 200, json: await alarm.escalate() };
+      } catch (error) {
+        return { status: 409, json: { error: error.message } };
+      }
+    }],
     ['GET /api/mornings', async () => ({ status: 200, json: { mornings: readMornings() } })],
     // Shown when they first stand, only while Plan when you stand is on.
     ['GET /api/plan', async () => {

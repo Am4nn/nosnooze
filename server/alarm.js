@@ -11,6 +11,8 @@ const FIRST_BEAT_MS = 30_000;
 const BACKUP_SOUND_AFTER_MS = 30_000;
 // A screen switched off while it rings comes back within this long.
 const SCREEN_ON_EVERY_MS = 10_000;
+// A laptop short of memory can stall the alarm page, so the log follows the free memory while it rings.
+const MEMORY_EVERY_MS = 60_000;
 
 const normalize = (text) => String(text ?? '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 
@@ -25,6 +27,7 @@ export class AlarmController {
   // Told of each change a pass, stop, Esc or give-up makes, so the app window can follow how the session ended.
   #onChange;
   #screenOnAt = null;
+  #memoryAt = -Infinity;
   // Any beat counts, hidden or not: songs keep playing in a hidden page.
   #lastBeatAt;
   #backupSoundOn = false;
@@ -60,6 +63,7 @@ export class AlarmController {
     if (this.#session?.phase === 'ringing' && !isRehearsal(this.#session)) return this.#session;
     this.#save(startSession(kind, this.#clock.now(), details));
     log.info('session', 'start', { kind });
+    this.#logMemory();
     // Counted as alive from here, so a tick during the slow steps below does not open a second page.
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
     this.#system.keepAwake(true);
@@ -93,6 +97,17 @@ export class AlarmController {
     return this.#apply({ type: 'stop' });
   }
 
+  // A re-check opens in a window and looks first, with the song off. Seen back in bed, or not seen at all in time, it goes
+  // full screen with the song: the page asks for that once, and asking again changes nothing.
+  async escalate() {
+    if (this.#session?.phase !== 'ringing' || this.#session.kind !== 'recheck') throw new Error('Only a ringing re-check goes full screen.');
+    if (this.#session.escalatedAt) return this.#session;
+    this.#save({ ...this.#session, escalatedAt: this.#clock.now().toISOString() });
+    log.info('session', 'escalate');
+    await this.#openPage();
+    return this.#session;
+  }
+
   // Practice ends with Esc, no phrase. Only the session the page names can end, so a page left over from a rehearsal
   // cannot end the morning that took its place.
   async endRehearsal(startedAt) {
@@ -110,6 +125,7 @@ export class AlarmController {
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.
     const audio = this.#prepareAudio();
     if (this.#screenOnAt === null || now.getTime() - this.#screenOnAt >= SCREEN_ON_EVERY_MS) await this.#wakeScreen();
+    if (now.getTime() - this.#memoryAt >= MEMORY_EVERY_MS) this.#logMemory();
     if (this.#pageDueAt === null || now.getTime() >= this.#pageDueAt) {
       log.warn('session', 'page silent');
       await this.#openPage();
@@ -150,10 +166,17 @@ export class AlarmController {
   async #openPage() {
     // Counted as alive while it opens, so a slow launch is not started again by the next tick.
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
-    const opened = await this.#attempt('page', () => this.#system.openAlarmPage());
-    if (opened) log.info('session', 'page opened');
+    // Until it has gone full screen, a re-check only looks, and it does so in a normal window, opened again the same way.
+    const windowed = this.#session.kind === 'recheck' && !this.#session.escalatedAt;
+    const opened = await this.#attempt('page', () => (windowed ? this.#system.openAlarmWindow() : this.#system.openAlarmPage()));
+    if (opened) log.info('session', 'page opened', { windowed });
     // A launch that failed leaves no page to wait for, so it is tried again soon.
     this.#pageDueAt = this.#clock.now().getTime() + (opened ? FIRST_BEAT_MS : HEARTBEAT_TIMEOUT);
+  }
+
+  #logMemory() {
+    this.#memoryAt = this.#clock.now().getTime();
+    this.#attempt('memory', async () => log.info('system', 'memory', await this.#system.readMemory()));
   }
 
   #prepareAudio() {

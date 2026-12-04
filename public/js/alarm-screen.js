@@ -2,6 +2,7 @@
 import { darkness } from './camera-readings.js';
 import { humanDate } from './clock.js';
 import { isRehearsal } from './logic/active.js';
+import { DECIDE_WITHIN_MS } from './logic/quick-check.js';
 import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, SQUAT_TARGET, squatting, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
 import { matchReach, SELFIE_HOLD_MS, SELFIE_TIMEOUT_MS } from './logic/selfie.js';
 import { FULL_VOLUME, QUIET_VOLUME, roomQuiet } from './logic/volume.js';
@@ -37,8 +38,9 @@ const PILOT_EXIT_UNTIL = new Date(2026, 11, 7).getTime();
 export const ENDED = ['done', 'ended'];
 // Every kind but the re-check runs the morning: the ring, the thought and the whole routine.
 const runsMorning = (session) => Boolean(session) && session.kind !== 'recheck';
-// A rehearsal rings once its countdown is over; every other session rings as it starts.
-export const ringTime = (session) => Date.parse(session.ringsAt ?? session.startedAt);
+// A rehearsal rings once its countdown is over, and a re-check once it goes full screen; every other session rings as it
+// starts.
+export const ringTime = (session) => Date.parse(session.escalatedAt ?? session.ringsAt ?? session.startedAt);
 // Only a session with a countdown counts down, so a real morning rings at once even if the clock has jumped.
 export const countdownLeft = (session, wallMs) => (session.ringsAt ? Math.max(0, Date.parse(session.ringsAt) - wallMs) : 0);
 
@@ -52,7 +54,7 @@ const mmss = (ms) => {
 };
 
 function songState(alarm, now) {
-  if (ENDED.includes(alarm.stage) || alarm.stage === 'countdown') return { level: 0, mode: 'off' };
+  if (ENDED.includes(alarm.stage) || ['countdown', 'quick'].includes(alarm.stage)) return { level: 0, mode: 'off' };
   if (alarm.quiet?.on) return { level: 0, mode: 'silent' };
   if (roomQuiet(alarm.absence, now)) return { level: QUIET_VOLUME, mode: 'quiet' };
   if (alarm.level >= FULL_VOLUME) return { level: alarm.level, mode: 'max' };
@@ -62,7 +64,7 @@ function songState(alarm, now) {
 
 function volumeMeter(alarm, song) {
   const max = song.mode === 'max';
-  const rising = alarm.stage === 'typing' ? 'Louder until it matches' : 'Louder until you stand';
+  const rising = alarm.fallback ? 'Louder until it matches' : 'Louder until you stand';
   const label = { quiet: QUIET_LINE, silent: ON_TRACK_LINE }[song.mode] ?? (max ? 'Full volume' : rising);
   return { kind: 'volume', p: song.level, value: String(Math.round(song.level * 100)), unit: '%', label, red: max };
 }
@@ -81,7 +83,7 @@ function personTag(alarm, now) {
 }
 
 function rows(alarm) {
-  if (alarm.stage === 'typing') return [];
+  if (alarm.fallback || alarm.stage === 'quick') return [];
   const rs = alarm.rs;
   return alarm.steps.map((step, i) => {
     const { name, pose } = describe(rs?.steps[i] ?? step);
@@ -94,7 +96,7 @@ function rows(alarm) {
 // For when they are not standing fully in view during a step that needs it. `cue` names the voice guide's line for it.
 function guidance(alarm) {
   if (alarm.session.kind === 'recheck' && alarm.rs.index === 0 && alarm.rs.baseline === null) {
-    return { command: ['Quick check', ''], sub: `Stand in view. Gives up ${hhmm(Date.parse(alarm.session.startedAt) + RECHECK_GIVE_UP_MS)}.` };
+    return { command: [alarm.session.escalatedAt ? 'Get up' : 'Quick check', ''], sub: `Stand in view. Gives up ${hhmm(Date.parse(alarm.session.startedAt) + RECHECK_GIVE_UP_MS)}.` };
   }
   if (alarm.obs?.blockedBy === 'chair') return { command: ['Move the chair aside', ''], sub: "It's hiding your legs.", cue: 'legsHidden' };
   if (alarm.obs?.legsHidden) return { command: ["Something's hiding your legs", ''], sub: 'Move it aside, or step out from behind it.', cue: 'legsHidden' };
@@ -205,18 +207,25 @@ function timeline(alarm) {
 function stageScreen(alarm, now, wallMs, song) {
   const morning = runsMorning(alarm.session);
   const ringing = { phase: morning ? ['Ringing', 'amber'] : ['Re-check', 'yellow'], meter: volumeMeter(alarm, song), target: null };
+  // Typing stands in for a camera that is down, at whatever stage the alarm is in, until the camera is back. Before the
+  // song starts there is no volume to show.
+  if (alarm.fallback) return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback], meter: song.mode === 'off' ? NO_METER : ringing.meter };
   switch (alarm.stage) {
     case 'countdown':
     case 'ring':
     case 'up':
     case 'thought':
       return { ...ringing, command: ['Get up', ''], sub: '' };
+    // The re-check's first look, in a normal window with the song off, counts down to when it rings full screen.
+    case 'quick': {
+      const looked = now - alarm.stageAt;
+      const meter = { kind: 'count', p: Math.min(1, looked / DECIDE_WITHIN_MS), value: mmss(DECIDE_WITHIN_MS - looked), label: 'Rings in' };
+      return { ...ringing, command: ['Quick check', ''], sub: 'Are you up? Stand in view.', meter };
+    }
     case 'routine': {
       const phase = alarm.restarted ? ['Restart', 'red'] : morning ? ['Routine', 'yellow'] : ['Re-check', 'yellow'];
       return { ...routineScreen(alarm, now, song), phase };
     }
-    case 'typing':
-      return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback] };
     default:
       return { ...endedScreen(alarm, now, wallMs), target: null };
   }
@@ -264,7 +273,7 @@ export function screenModel(alarm, now, wallMs) {
   const saved = alarm.selfie?.saved === true;
   return {
     ...screen,
-    full: runsMorning(alarm.session) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
+    full: runsMorning(alarm.session) && !alarm.fallback && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
     ring: ringLines(alarm, now, wallMs, song),
     thought: line && {
       ...line,
@@ -285,7 +294,7 @@ export function screenModel(alarm, now, wallMs) {
     stamp: alarm.stage === 'routine' && now - alarm.countedAt < STAMP_MS,
     rows: rows(alarm),
     timeline: timeline(alarm),
-    typing: alarm.stage === 'typing' && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
+    typing: Boolean(alarm.fallback) && { phrase: alarm.phrase, ...typedProgress(alarm.typed, alarm.phrase) },
     // The voice guide's line for what the screen asks beyond the step itself: a hint, the bed check, the washroom trip.
     cue: screen.cue ?? null,
     quietNote: (alarm.stage === 'routine' && !alarm.restarted && alarm.quiet && (alarm.quiet.on ? ON_TRACK_LINE : backLine(alarm))) || '',

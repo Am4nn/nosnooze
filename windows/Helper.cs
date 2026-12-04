@@ -73,6 +73,14 @@ struct MouseInput
     public IntPtr ExtraInfo;
 }
 
+// MEMORYSTATUSEX.
+[StructLayout(LayoutKind.Sequential)]
+struct MemoryStatus
+{
+    public uint Length, MemoryLoad;
+    public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+}
+
 // INPUT with its mouse member, the largest of its union, so its size is the one SendInput checks.
 [StructLayout(LayoutKind.Sequential)]
 struct Input
@@ -89,6 +97,8 @@ static class Helper
     static extern int PropVariantClear(ref PropVariant value);
     [DllImport("user32.dll")]
     static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("kernel32.dll")]
+    static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
 
     const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1, ES_DISPLAY_REQUIRED = 0x2, ES_AWAYMODE_REQUIRED = 0x40;
     const uint INPUT_MOUSE = 0, MOUSEEVENTF_MOVE = 0x1;
@@ -112,7 +122,8 @@ static class Helper
             if (args.Length == 3 && args[0] == "notify") return Notify(args[1], args[2]);
             if (args.Length == 3 && args[0] == "relay" && (args[2] == "on" || args[2] == "off")) return Relay(args[1], args[2] == "on");
             if (args.Length == 1 && args[0] == "ports") return Ports();
-            Fail("usage: volume set <0..1> [muted] | volume get | keepawake | display | screen-on [<title> <text>] | sleep | notify <title> <text> | relay <COMx> on|off | ports");
+            if (args.Length == 1 && args[0] == "memory") return Memory();
+            Fail("usage: volume set <0..1> [muted] | volume get | keepawake | display | screen-on [<title> <text>] | sleep | notify <title> <text> | relay <COMx> on|off | ports | memory");
         }
         catch (Exception error)
         {
@@ -263,6 +274,20 @@ static class Helper
             Application.Run();
             icon.Visible = false;
         }
+        return 0;
+    }
+
+    // Free physical memory and the commit still available, in whole MB. With no commit left Windows cannot start anything,
+    // not even this helper.
+    static int Memory()
+    {
+        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+        if (!GlobalMemoryStatusEx(ref status))
+        {
+            Fail("the memory status could not be read");
+            return 1;
+        }
+        Console.WriteLine((status.AvailPhys >> 20) + " " + (status.AvailPageFile >> 20));
         return 0;
     }
 

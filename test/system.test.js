@@ -1,9 +1,10 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { logsWritten } from '../server/log.js';
 import { chromePath, createSystem, escapeXml } from '../server/system.js';
 
 function fakeChild(failure) {
@@ -55,7 +56,7 @@ test('openAlarmPage starts kiosk chrome with an absolute profile folder', async 
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
   assert.ok(isAbsolute(profile.slice('--user-data-dir='.length)));
-  assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', 'http://127.0.0.1:4748/alarm.html']);
+  assert.deepEqual(rest, ['--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', '--kiosk', 'http://127.0.0.1:4748/alarm.html']);
 });
 
 test('prepareAudio sets the volume to the level it is given', async () => {
@@ -403,6 +404,65 @@ test('openApp closes the alarm profile, then opens the app window on Settings wi
   const [cmd, profile, ...rest] = started[0];
   assert.equal(cmd, chromePath());
   assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
-  assert.deepEqual(rest, ['--app=http://127.0.0.1:4748/app.html#/settings', '--window-size=1116,807', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu']);
+  assert.deepEqual(rest, ['--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', '--app=http://127.0.0.1:4748/app.html#/settings', '--window-size=1116,807']);
   assert.deepEqual(started[0].options, { detached: true });
+});
+
+test('openAlarmWindow closes the alarm profile, then opens the alarm page in a normal window the size of the app window', async () => {
+  const alarm = profileDir('chrome-alarm');
+  const { system, ran, started } = setup(null, null, [{ ProcessId: 41, CommandLine: `chrome.exe --kiosk --user-data-dir=${alarm}` }]);
+  await system.openAlarmWindow();
+  assert.deepEqual(ran.filter((call) => call[0] === 'taskkill'), [['taskkill', '/F', '/T', '/PID', '41']]);
+  const [cmd, profile, ...rest] = started[0];
+  assert.equal(cmd, chromePath());
+  assert.match(profile, /^--user-data-dir=.*chrome-alarm$/);
+  assert.deepEqual(rest, ['--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', '--app=http://127.0.0.1:4748/alarm.html', '--window-size=1116,807']);
+  assert.deepEqual(started[0].options, { detached: true });
+});
+
+test('readMemory reads free physical memory and commit from the helper, in whole MB', async () => {
+  const ran = [];
+  const system = createSystem({ run: async (cmd, args) => (ran.push(args), { stdout: '2048 6144\r\n' }), lampPort: () => null });
+  assert.deepEqual(await system.readMemory(), { physMB: 2048, commitMB: 6144 });
+  assert.deepEqual(ran, [['memory']]);
+  const garbled = createSystem({ run: async () => ({ stdout: 'usage: volume set' }), lampPort: () => null });
+  await assert.rejects(garbled.readMemory(), /memory/);
+});
+
+const spawnError = () => Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN', syscall: 'spawn' });
+async function memoryLines() {
+  await logsWritten();
+  const dir = join(taskDir, 'logs');
+  return (existsSync(dir) ? readdirSync(dir) : []).flatMap((name) => readFileSync(join(dir, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))).filter((line) => line.area === 'system' && line.event === 'memory');
+}
+
+test('the first helper that cannot start logs how much memory is left, once; a helper that fails once running does not', async () => {
+  rmSync(join(taskDir, 'logs'), { recursive: true, force: true });
+  let fail = Object.assign(new Error('Command failed'), { code: 1 });
+  const system = createSystem({
+    run: async (cmd, args) => {
+      if (args[0] === 'memory') return { stdout: '512 900' };
+      throw fail;
+    },
+    start: () => fakeChild(spawnError()),
+    lampPort: () => null,
+  });
+  await assert.rejects(system.screenOn());
+  assert.deepEqual(await memoryLines(), []);
+  fail = spawnError();
+  await assert.rejects(system.screenOn());
+  await assert.rejects(system.prepareAudio(1));
+  system.keepAwake(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual((await memoryLines()).map(({ physMB, commitMB }) => ({ physMB, commitMB })), [{ physMB: 512, commitMB: 900 }]);
+});
+
+test('a helper that cannot start still logs the free physical memory when the helper cannot read it either', async () => {
+  rmSync(join(taskDir, 'logs'), { recursive: true, force: true });
+  const system = createSystem({ run: async () => { throw spawnError(); }, lampPort: () => null });
+  await assert.rejects(system.screenOn());
+  await new Promise((resolve) => setImmediate(resolve));
+  const [line] = await memoryLines();
+  assert.ok(Number.isInteger(line.physMB) && line.physMB > 0);
+  assert.equal(line.commitMB, null);
 });

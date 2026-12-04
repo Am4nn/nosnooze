@@ -261,7 +261,7 @@ Motion exists only to explain a state change: you moved, a hold is filling, a st
 - Sofia Sans Extra Condensed 800 in capitals for commands, times and numbers; Sofia Sans for everything else. Tabular figures everywhere, so counters never jitter.
 - Every region on the alarm has one job and one label: Do this (left column), You · live (camera), Routine (list), Morning (timeline).
 - Full-screen moments (Ring, Up, Thought) take over the whole screen, then cross-fade into the routine layout.
-- Kiosk: 1920×1080, edge to edge, no browser chrome, no scrolling, no layout shift.
+- Kiosk while it rings: 1920×1080, edge to edge, no browser chrome, no scrolling, no layout shift. Only the re-check's quick check opens in a normal window, the same stage scaled to fit it.
 
 ## Colors
 
@@ -342,7 +342,7 @@ Build the alarm as a fixed 1920×1080 stage and scale it uniformly to the screen
 
 ## Layout
 
-**Alarm stage (Split).** 1920×1080 kiosk, no scrolling. A CSS grid with 2px gaps that show Rule through:
+**Alarm stage (Split).** 1920×1080 kiosk (scaled whole into the quick check's window), no scrolling, with the normal pointer showing throughout. A CSS grid with 2px gaps that show Rule through:
 - **Columns:** 780px (Do this) | 1138px (camera).
 - **Rows:** 928px | 150px (Morning).
 
@@ -503,6 +503,15 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
 
 **Move-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
 
+### Typing backup
+The camera is the way through the alarm. Typing stands in only while it is down, and gives way again once it is back.
+- **When:** the camera won't open, stops sending, stays muted or is unplugged; the pose model won't load; or the room stays dark for a minute. A pause in the page itself, as when the laptop is short of memory, is not the camera stopping: a gap in the frames while the page was held up for 1 s or more is logged and waited out.
+- **Screen:** the split layout at any stage; the full views give way to it. "Type the phrase" with the reason as the sub ("The camera stopped sending."), the volume meter reading "Louder until it matches", and no routine list. The camera cell holds the phrase (60px, Chalk 2; words typed right turn Chalk, the next one yellow) over an 88px field, and its label reads "Type this". Any key goes to the field.
+- **Tried again:** every 10 s while the alarm rings (every 30 s for a model that failed). The Camera status reads "Starting" during a try and "Off" between them.
+- **Back:** after 2 s of steady frames (and a lit room, after the dark) the field gives way to the live picture, and the alarm carries on where it was: the ring, the routine step, the re-check. The phrase and what was typed stay for a next time.
+- **Typing the phrase passes** whenever it shows. The song climbs from 40% as a ring does, and the voice guide waits.
+- With no camera at all, typing is simply how the alarm ends, as always.
+
 ### Quiet once up, and the pilot exit
 **Quiet once up.** The song wakes them; once they are up it has done its job, so it goes quiet by itself. There is no mute control.
 - From the moment they stand (the Up view, or a re-check's first stand) the song fades to 0 over 2 s, and it stays at 0 through the Thought and the routine while the routine is on track: a step finished, a hold filling, a squat counted, the walk to the bed. The camera keeps watching and the routine runs on.
@@ -515,7 +524,7 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
   - The next progress quiets it again. After 45 minutes with nobody seen, a song that is back drops to 15% as before.
 - A camera that gives way to typing brings it back, climbing from 40% as the ring does. Re-checks and rehearsals follow the same rules.
 
-**Pilot exit,** until 7 Dec 2026: for the first days of real mornings, and to be removed after them. It is a ghost button in the app's button style (4px radius, Ground fill, Chalk 2 outline on hover, Sofia Sans 750, the yellow focus ring). The stage hides the pointer, except while it is on screen.
+**Pilot exit,** until 7 Dec 2026: for the first days of real mornings, and to be removed after them. It is a ghost button in the app's button style (4px radius, Ground fill, Chalk 2 outline on hover, Sofia Sans 750, the yellow focus ring).
 - While a real alarm or re-check rings, a small, low-contrast "End early · pilot" sits where a rehearsal shows its tag: the bottom-right of the camera panel, or the right of the bottom bar in the full views. It is 40px tall, Sofia Sans 20px, Dim on Ground with a 2px Rule outline.
 - It opens a 640px Ground box above it with a 2px #3A3934 outline: "Type the stop phrase", the phrase (30px, Chalk) and a field in the typing fallback's style. The alarm stops the moment the phrase matches, as it does from Settings, and the screen reads "Stopped" / "Stopped with the stop phrase." Esc, or the button again, closes the box.
 - Rehearsals never show it; Esc ends those.
@@ -524,13 +533,13 @@ The camera picture, cropped to follow you. The C270 delivers 1280×960 (4:3, the
 An opt-in Morning extra: a calm voice says each step, so the routine can be followed from across the room without reading the screen.
 - **Lines:** a fixed set, one per step and stretch, "One" to "Ten" for squats and a few state lines, recorded once and kept on the laptop. A line with no recording is read by a voice on the laptop itself (rate 0.9), and skipped when there is none. Nothing goes online.
 - **When it speaks:**
-  - As the routine starts: the greeting ("Good morning!… You're up.", or the re-check's "Hey… just checking in."), then the first step.
+  - As the routine starts: the greeting ("Good morning!… You're up.", or the re-check's "Hey… just checking in." once it has gone full screen), then the first step.
   - Each step after it: "On to the next one", then the step. Each squat counted: its number.
   - What the screen asks beyond the step, as it first shows: the hints (step into view, knees out of view, legs hidden), the bed check and a bed not made, and a washroom trip that was too quick, went by another door, or counted.
   - The song coming back: "Back in bed?…" after lying down, "The music's back…" after a stall or a long time away.
   - The selfie's first line as it starts, and "All done!" once the pass is in.
   - Again every 30 s while a step makes no progress (the hint while one shows), never while away on the washroom step or back in bed.
-  - Never in the countdown or the ring: the song does that job.
+  - Never in the countdown or the ring: the song does that job. Never in the re-check's quick check, until "All done!" if it passes.
 - **Never over the song:** a line waits while the song fades to 0 (0.3 s), and the song fades back in after the last one, so a song that comes back with a line comes back after it.
 - **Volume:** their own laptop level, the one kept from before the alarm. While it rings the laptop is at the alarm volume, so a line plays at their level ÷ the alarm volume.
 - **One at a time,** from a queue. A squat count takes the place of any line still waiting.
@@ -581,7 +590,7 @@ The whole stage; the camera fills it.
 - **Not on the morning timeline:** at 60 min scale, 15 s is not a visible span.
 
 ### Done screen and morning selfie
-After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-check in" countdown and the Waiting phase. With **Morning selfie** on, a real morning (never a rehearsal or a re-check) first takes the selfie here:
+After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-check in" countdown and the Waiting phase. The window closes 5 s later, after the selfie when there is one, even with the re-check to come: nothing waits on screen for it. With **Morning selfie** on, a real morning (never a rehearsal or a re-check) first takes the selfie here:
 - **When:** only once the server has the pass. The camera stays on through the pass for it, and goes off the moment the photo is taken or skipped.
 - **Who:** only someone classified standing, with their hips clear of the bed (the bed outline, or the bed the detector sees, plus its margin). Never in bed, never during the routine.
 - **First time:** "Set your selfie spot" / "Stand anywhere, facing the camera." It is taken after 1 s standing still with the nose and both shoulders in view, and that spot becomes the mark.
@@ -603,6 +612,14 @@ After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-
 - The thought it stood in for, past a 2px Rule line 52px under the plan and 40px above the thought: sub size (42px/650, Chalk 2), then the author line (24px; author Chalk 2 800, source Dim). With no thought, just the plan.
 - Padded 110px 72px 72px and centred in the cell's height. The longest plan with a 220-character thought still fits.
 - The left column, the meter and the morning row are as on any Done screen. Without a plan the Done screen is unchanged.
+
+### Re-check: the quick check
+Half an hour after the pass (a minute in a rehearsal) the re-check opens in a normal window the size of the app window, not full screen. The camera runs only while that window is open, and the screen stays theirs unless they are back in bed.
+- **Screen:** the split layout, scaled whole into the window. "Quick check" / "Are you up? Stand in view.", the Re-check phase (yellow), an amber count meter "Rings in 2:41" from 3:00, and no routine list. The camera cell shows the live picture. Song "Off", and the voice guide is quiet.
+- **It passes** once they are seen standing anywhere for 3 s, or once the bed is seen empty for 10 s: lit, frames coming, nothing in the bed area (the mapped outline, or the bed the detector sees). Then "All done", and the window closes 5 s later.
+- **It goes full screen** when they lie in the bed for 3 s, or when nothing is decided in 3 min (dark, nobody in view, the camera down). The alarm reopens in kiosk and runs the re-check as before: the song, climbing from 40%, and two stretches, with the voice guide's greeting. Opened again for any reason after that, it stays full screen.
+- **Camera down:** typing stands in, as at any stage, and the phrase passes the re-check.
+- **The 10-minute give-up** still counts from when the re-check opened.
 
 ### App shell
 One app window (Chrome app mode) holds every page; the alarm itself stays a separate full-screen stage. Reference mock: `private/design/mock-settings.html`.
@@ -824,8 +841,8 @@ A rehearsal runs the real alarm on demand. Nothing is stored or counted.
 
 **Flow.** Esc ends it at any point: the stage fades out, and the app shows a toast, "Rehearsal ended · nothing saved". The app window closes while the alarm screen runs (they share one Chrome profile), so when a rehearsal ends, however it ends, the server opens the app window again on Settings and hands it that toast with its next heartbeat. An early check-in that passes does the same with "Morning done early · re-check at 07:12".
 1. The real ring view and routine run unchanged, with the tag.
-2. After passing: "Passed" / "Quick re-check in a minute." The camera is off, and the same count block counts down "Re-check in" from 1:00.
-3. The re-check behaves as on a real morning.
+2. After passing, the Done screen shows "Re-check in" counting down from 1:00, and the alarm screen closes 5 s later.
+3. A minute later the re-check opens in its window and behaves as on a real morning.
 4. The end: "Rehearsal done" / "Next real alarm Thu 07:15." It shows three result rows (Up from the ring 0:03, Routine passed, Re-check passed), a Chalk "Back to Settings" and a ghost "Rehearse again".
 
 ### Camera setup wizard

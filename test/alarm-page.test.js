@@ -21,16 +21,35 @@ const SETTLE_MS = 4000;
 // A Chrome that fails under load must fail the test, never hang the whole run.
 const TEST_TIMEOUT_MS = 90_000;
 
-// A re-check starts on its routine, so the voice guide speaks at once; with no recordings here its lines fall back to the
-// laptop's own voice. That voice would reach the speakers past --mute-audio, so the speech API is off here, which the
-// fallback has to survive too.
-for (const kind of ['morning', 'recheck']) test(`the alarm page opens on a ringing ${kind} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
+const said = (lines) => lines.filter((line) => line.event === 'voice').map((line) => line.fields.line);
+const CASES = [
+  { name: 'a ringing morning', session: { kind: 'morning' } },
+  // A re-check first looks from its window, with the song off and the voice guide quiet.
+  {
+    name: "a ringing re-check's quick check",
+    session: { kind: 'recheck' },
+    check: (lines) => {
+      assert.ok(lines.some((line) => line.event === 'stage' && line.fields.stage === 'quick'), `no quick check; its lines: ${JSON.stringify(lines)}`);
+      assert.deepEqual(said(lines), []);
+    },
+  },
+  // Once full screen a re-check starts on its routine, so the voice guide speaks at once; with no recordings here its
+  // lines fall back to the laptop's own voice. That voice would reach the speakers past --mute-audio, so the speech API is
+  // off here, which the fallback has to survive too.
+  {
+    name: 'a re-check gone full screen',
+    session: { kind: 'recheck', escalatedAt: new Date().toISOString() },
+    check: (lines) => assert.ok(said(lines).includes('recheck'), `the guide never spoke; its lines: ${JSON.stringify(lines)}`),
+  },
+];
+
+for (const { name, session: shape, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
   const lines = [];
   let beats = 0;
   const errors = () => lines.filter((line) => line.level === 'error');
   const extras = Object.fromEntries(Object.keys(defaultSettings().extras).map((name) => [name, true]));
   const ok = (json) => async () => ({ status: 200, json });
-  const session = { kind, phase: 'ringing', startedAt: new Date().toISOString() };
+  const session = { ...shape, phase: 'ringing', startedAt: new Date().toISOString() };
   const routes = new Map([
     ['GET /api/alarm', ok(session)],
     ['GET /api/settings', ok({ ...defaultSettings(), extras, washroomMinutes: 25 })],
@@ -52,12 +71,13 @@ for (const kind of ['morning', 'recheck']) test(`the alarm page opens on a ringi
     assert.ok(beats > 0, `the page never beat; its lines: ${JSON.stringify(lines)}`);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     assert.deepEqual(errors(), []);
-    if (kind === 'recheck') assert.ok(lines.some((line) => line.event === 'voice' && line.fields.line === 'recheck'), `the guide never spoke; its lines: ${JSON.stringify(lines)}`);
+    check?.(lines);
   } finally {
-    // The whole tree of this test's own Chrome, since its helper processes outlive the browser and hold the profile.
+    // The whole tree of this test's own Chrome, since its helper processes outlive the browser and hold the profile. Under
+    // load they can take seconds to let go of it.
     spawnSync('taskkill', ['/F', '/T', '/PID', String(chrome.pid)], { stdio: 'ignore' });
     await exited;
     server.close();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
   }
 });

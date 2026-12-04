@@ -31,7 +31,7 @@ export async function loadPerception(video, timeoutMs) {
     return await Promise.race([loading, timeout]);
   } catch (error) {
     loading.then((late) => late.close(), () => {});
-    throw error === slow ? slow : new Error('The pose model did not load');
+    throw error === slow ? slow : new Error('The pose model did not load', { cause: error });
   } finally {
     clearTimeout(timer);
   }

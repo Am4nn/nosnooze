@@ -25,6 +25,11 @@ const alarm = {
     passes.push(details);
     return session;
   },
+  escalate: async () => {
+    if (session.kind !== 'recheck') throw new Error('Only a ringing re-check goes full screen.');
+    session = { ...session, escalatedAt: '2026-12-03T07:01:00.000Z' };
+    return session;
+  },
 };
 const routes = createRoutes(alarm, {}, {}, undefined, { system: {}, collectChecks: async () => [] });
 const call = (key, body) => routes.get(key)({}, body);
@@ -142,6 +147,17 @@ test('POST /api/alarm/pass takes when they first stood and how long each task to
   assert.equal((await call('POST /api/alarm/pass', { ...body, upAt: null, tasks: [] })).status, 200);
   assert.equal((await call('POST /api/alarm/pass', { ...body, tasks: [{ type: 'drink', ms: 3100, extra: 'kept out' }] })).status, 200);
   assert.deepEqual(passes, [{ upAt: null, tasks: [] }, { upAt: body.upAt, tasks: body.tasks }]);
+});
+
+test('POST /api/alarm/escalate takes only the ringing session that the page names, and says why it refuses', async () => {
+  session = { kind: 'morning', phase: 'ringing', startedAt: '2026-12-03T06:30:00.000Z' };
+  assert.deepEqual(await call('POST /api/alarm/escalate', { startedAt: session.startedAt }), { status: 409, json: { error: 'Only a ringing re-check goes full screen.' } });
+  session = { kind: 'recheck', phase: 'ringing', startedAt: '2026-12-03T07:00:00.000Z' };
+  for (const body of [undefined, {}, { startedAt: '2026-12-03T06:30:00.000Z' }]) assert.deepEqual(await call('POST /api/alarm/escalate', body), { status: 409, json: { error: 'That alarm is over.' } });
+  assert.equal(session.escalatedAt, undefined);
+  const res = await call('POST /api/alarm/escalate', { startedAt: session.startedAt });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.escalatedAt, '2026-12-03T07:01:00.000Z');
 });
 
 test('GET /api/mornings lists the recorded mornings, newest first', async () => {

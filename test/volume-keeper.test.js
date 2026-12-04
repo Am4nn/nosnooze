@@ -1,4 +1,4 @@
-import { test, beforeEach } from 'node:test';
+import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'nosnooze-volume-'));
 process.env.DATA_DIR = dataDir;
+after(() => rmSync(dataDir, { recursive: true, force: true }));
 const store = await import('../server/store.js');
 const { createVolumeKeeper } = await import('../server/volume-keeper.js');
 
