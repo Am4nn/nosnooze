@@ -11,7 +11,7 @@ import { seePeople, startPresence } from './logic/presence.js';
 import { quickCheck, startQuickCheck } from './logic/quick-check.js';
 import { quietStep, startQuiet } from './logic/quiet.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
-import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, MAX_FRAME_GAP_MS, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
+import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, MAX_FRAME_GAP_MS, resumeRoutine, routineProgress, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
 import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
 import { voiceStep } from './logic/voice.js';
 import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence, upVolume } from './logic/volume.js';
@@ -84,7 +84,11 @@ const alarm = {
   // The plan written the night before, if any: it shows in place of the thought, then on the Done screen.
   plan: null,
   steps: [],
+  // Squats join the steps only once the settings are in, so the steps are not worth keeping before then.
+  stepsSettled: false,
   rs: null,
+  // On a page opened again while the alarm rings, the progress its routine carries on from; lying back in bed drops it.
+  resume: null,
   // A re-check's first look, and whether it has asked to go full screen.
   quick: null,
   escalating: false,
@@ -154,8 +158,8 @@ function enter(stage, now) {
   if (stage === 'thought') alarm.thoughtUsed = true;
   if (stage === 'quick') alarm.quick = startQuickCheck(now);
   if (stage === 'routine' && !alarm.rs) {
-    alarm.rs = startRoutine(alarm.steps, now, alarm.lyingSince);
-    if (!alarm.rs.done) log.info('step start', { step: stepName(alarm.rs.steps[0]) });
+    alarm.rs = resumeRoutine(alarm.resume, now, Date.now(), alarm.lyingSince) ?? startRoutine(alarm.steps, now, alarm.lyingSince);
+    if (!alarm.rs.done) log.info('step start', { step: stepName(alarm.rs.steps[alarm.rs.index]) });
   }
   // Once it is over there is no camera left to wait for.
   if (ENDED.includes(stage)) alarm.fallback = null;
@@ -624,9 +628,20 @@ async function settle(session) {
   if (next) alarm.nextAt = next.at ? Date.parse(next.at) : null;
 }
 
+// The server keeps how far the routine got, so a page opened again carries on from there. Nothing that goes wrong with it
+// may cost the beat. Until the steps are settled it sends nothing, and the server keeps what it has.
+function currentProgress() {
+  if (!alarm.stepsSettled) return null;
+  try {
+    return routineProgress(alarm.rs, alarm, performance.now(), Date.now());
+  } catch {
+    return null;
+  }
+}
+
 // The server opens the alarm again when it stays hidden, since a minimized page cannot see them get up.
 async function heartbeat() {
-  const session = await quietly(call('POST', '/api/alarm/heartbeat', { hidden: document.hidden }));
+  const session = await quietly(call('POST', '/api/alarm/heartbeat', { hidden: document.hidden, startedAt: alarm.session?.startedAt, progress: currentProgress() }));
   if (session && session.phase !== 'ringing' && alarm.stage !== 'done') settle(session);
 }
 
@@ -672,12 +687,19 @@ function advance(now, dt) {
   const state = alarm.obs?.state;
   alarm.unsteadySince = state === 'standing' ? null : alarm.unsteadySince ?? now;
   alarm.lyingSince = liesInBed(state, alarm.obs?.person, alarm.obs?.bed) ? alarm.lyingSince ?? now : null;
+  // Back in bed restarts the routine from its first step, on a page opened again as on the one it took over from.
+  if (alarm.stage === 'ring' && alarm.resume && alarm.lyingSince !== null && now - alarm.lyingSince >= LYING_RESTART_MS) {
+    alarm.resume = null;
+    alarm.tasks = [];
+    log.info('resume dropped');
+  }
   // Darkness hides the user as well as an empty room does, and a sleeper under the covers can look like nobody, so only a
   // lit picture with nobody in it and nothing in the bed counts, from the ring on.
   alarm.absence = trackAbsence(alarm.absence, ringing && state === 'away' && !alarm.obs.bedMaybeTaken && alarm.darkSince === null, now);
   const elapsed = now - alarm.stageAt;
   if (alarm.stage === 'ring' && alarm.obs?.up) {
-    alarm.upAt = new Date().toISOString();
+    // A page opened again keeps when they first stood.
+    alarm.upAt ??= new Date().toISOString();
     enter('up', now);
     if (alarm.thought === undefined) {
       alarm.thought = null;
@@ -759,6 +781,18 @@ function frame() {
   playLevel(now, dt);
 }
 
+// A page opened again while the alarm rings carries on from the step the last one reached: the steps as they were built,
+// when they first stood, the tasks done and whether the thought was shown. Progress it cannot use, a routine already over
+// or any fault in reading it leaves the fresh start.
+function resumeFrom(progress) {
+  try {
+    const rs = resumeRoutine(progress, 0, Date.now(), null);
+    if (!rs || rs.done) return;
+    Object.assign(alarm, { resume: progress, steps: progress.steps, upAt: progress.upAt, tasks: progress.tasks, thoughtUsed: progress.thoughtUsed });
+    log.info('resume', { index: progress.index, steps: progress.steps.length });
+  } catch {}
+}
+
 const session = await quietly(call('GET', '/api/alarm'));
 alarm.session = session;
 log.info('open', { kind: session?.kind ?? null, phase: session?.phase ?? null, escalated: Boolean(session?.escalatedAt) });
@@ -768,6 +802,7 @@ setInterval(() => {
 }, HEARTBEAT_MS);
 if (session?.phase === 'ringing') {
   alarm.steps = buildRoutine(session.kind, Math.random);
+  resumeFrom(session.progress);
   alarm.level = ringingVolume(Date.now() - ringTime(session), alarm.riseMs);
   // A re-check first looks, with the song off; one the server took full screen rings at once.
   if (session.kind === 'recheck' && !session.escalatedAt) enter('quick', performance.now());
@@ -782,7 +817,9 @@ if (session?.phase === 'ringing') {
   alarm.washroomMs = settings ? settings.washroomMinutes * 60_000 : DEFAULT_WASHROOM_MS;
   alarm.name = settings?.name ?? '';
   // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.
-  if (settings?.extras.squats && session.kind !== 'recheck') alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
+  // A page carrying on keeps the steps it was given.
+  if (settings?.extras.squats && session.kind !== 'recheck' && !alarm.resume) alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
+  alarm.stepsSettled = true;
   alarm.selfieOn = Boolean(settings?.extras.selfie);
   if (settings?.extras.voice) alarm.voice = createVoice({ alarmVolume: settings.alarmVolume });
   alarm.room = room;

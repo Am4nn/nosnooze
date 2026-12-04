@@ -16,6 +16,8 @@ export const WASHROOM_AWAY_MS = 180000;
 export const PRESENCE_DEBOUNCE_MS = 2000;
 const MORNING_STRETCHES = 3;
 const RECHECK_STRETCHES = 2;
+// No routine holds more: a morning's stretches with the drink, the bed, the washroom and squats. A swap only replaces a step.
+const MAX_STEPS = MORNING_STRETCHES + 4;
 export const SQUAT_TARGET = 10;
 // A stalled camera loop must not let one late frame fill a hold.
 export const MAX_FRAME_GAP_MS = 1000;
@@ -73,6 +75,50 @@ export function startRoutine(steps, nowMs, lyingSinceMs = null) {
     bedNoSinceMs: null,
     skipped: [],
   };
+}
+
+const isPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+
+// What a page opened again needs to carry on: the steps as built, the one under way, and how the morning has gone so far.
+// A washroom trip under way keeps its start on the wall clock, since the next page's own clock starts over; to the second,
+// so the beats of a trip that goes on say nothing new. A trip with no known spot it left from is left out, as no use.
+export function routineProgress(rs, { steps, upAt, tasks, thoughtUsed, resume }, nowMs, wallNowMs) {
+  // A reopened page whose routine is not under way again is still at the step it was given.
+  if (!rs) return { steps, index: resume?.index ?? 0, upAt, tasks, thoughtUsed, awaySince: resume?.awaySince ?? null, exitAt: resume?.exitAt ?? null };
+  const away = rs.awaySinceMs !== null && isPoint(rs.exitAt) && rs.steps[rs.index]?.type === 'washroom';
+  const awaySince = away ? Math.round((wallNowMs - (nowMs - rs.awaySinceMs)) / 1000) * 1000 : null;
+  return { steps: rs.steps, index: rs.index, upAt, tasks, thoughtUsed, awaySince, exitAt: away ? rs.exitAt : null };
+}
+
+// Only steps this routine can judge, so a page carrying on never stalls on one it cannot.
+function knownStep(step) {
+  if (step?.type === 'prompt') return PROMPTS.some((p) => p.id === step.id);
+  if (step?.type === 'squats') return Number.isInteger(step.target) && step.target > 0;
+  return ['drink', 'makeBed', 'washroom'].includes(step?.type);
+}
+
+const isTime = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+const isTask = (task) => typeof task?.type === 'string' && Number.isFinite(task.ms) && task.ms >= 0;
+
+// Only what the pass will take, so a page carrying on can always end the alarm: no more steps than a routine has, one
+// task for each step done, and a real time for when they first stood.
+function usableProgress(progress) {
+  const { steps, index, upAt, tasks, thoughtUsed, awaySince, exitAt } = progress ?? {};
+  return Array.isArray(steps) && steps.length > 0 && steps.length <= MAX_STEPS && steps.every(knownStep)
+    && Number.isInteger(index) && index >= 0 && index <= steps.length
+    && Array.isArray(tasks) && tasks.length === index && tasks.every(isTask)
+    && (upAt === null || isTime(upAt))
+    && typeof thoughtUsed === 'boolean'
+    && (awaySince === null || (Number.isFinite(awaySince) && isPoint(exitAt)));
+}
+
+// The step under way starts over; steps already done stay done. Null for progress that cannot be used, which means a
+// fresh start. lyingSinceMs as for startRoutine.
+export function resumeRoutine(progress, nowMs, wallNowMs, lyingSinceMs) {
+  if (!usableProgress(progress)) return null;
+  const { steps, index, awaySince, exitAt } = progress;
+  const rs = { ...startRoutine(steps, nowMs, lyingSinceMs), index, done: index >= steps.length };
+  return awaySince === null ? rs : { ...rs, awaySinceMs: nowMs - (wallNowMs - awaySince), leftDesk: true, exitAt };
 }
 
 // Mid-squat they are not standing, yet doing what the step asks, so the song must not take it for staying down.

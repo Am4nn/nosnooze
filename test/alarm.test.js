@@ -1,6 +1,6 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -691,4 +691,66 @@ test('free memory is logged as a session starts and every minute while it rings,
   time += 5 * MIN;
   await alarm.tick();
   assert.equal(count('readMemory'), 2);
+});
+
+const PROGRESS = { steps: [{ type: 'drink' }, { type: 'washroom' }], index: 1, upAt: '2026-12-03T06:01:00.000Z', tasks: [{ type: 'drink', ms: 9000 }], thoughtUsed: true, awaySince: null, exitAt: null };
+
+test("a beat from the ringing session's page keeps its progress on the session and on disk, through ticks", async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  alarm.heartbeat(false, { startedAt: alarm.current().startedAt, progress: PROGRESS });
+  assert.deepEqual(alarm.current().progress, PROGRESS);
+  assert.deepEqual(store.read('session').progress, PROGRESS);
+  time += 5000;
+  await alarm.tick();
+  assert.deepEqual(alarm.current().progress, PROGRESS);
+});
+
+test("a page of another session, or one that beats after the ring ended, can't write progress", async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  alarm.heartbeat(false, { startedAt: new Date(time - MIN).toISOString(), progress: PROGRESS });
+  alarm.heartbeat(false, { progress: PROGRESS });
+  assert.equal(alarm.current().progress, undefined);
+  await alarm.pass();
+  alarm.heartbeat(false, { startedAt: alarm.current().startedAt, progress: PROGRESS });
+  assert.equal(alarm.current().progress, undefined);
+  assert.equal(store.read('session').progress, undefined);
+});
+
+test('progress that is not an object is ignored without a fault', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  const { startedAt } = alarm.current();
+  for (const progress of ['x', [PROGRESS], null, 5]) alarm.heartbeat(false, { startedAt, progress });
+  assert.equal(alarm.current().progress, undefined);
+});
+
+test('progress the page sends again unchanged is not saved again', async () => {
+  let writes = 0;
+  const alarm = controller({ store: { ...store, write: (...args) => (writes++, store.write(...args)) } });
+  await alarm.start('morning');
+  const { startedAt } = alarm.current();
+  writes = 0;
+  alarm.heartbeat(false, { startedAt, progress: PROGRESS });
+  alarm.heartbeat(true, { startedAt, progress: structuredClone(PROGRESS) });
+  assert.equal(writes, 1);
+  alarm.heartbeat(false, { startedAt, progress: { ...PROGRESS, index: 0 } });
+  assert.equal(writes, 2);
+});
+
+test("progress never reaches the morning's record or the re-check's copy of the morning", async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  alarm.heartbeat(false, { startedAt: alarm.current().startedAt, progress: PROGRESS });
+  await alarm.pass({ upAt: PROGRESS.upAt, tasks: PROGRESS.tasks });
+  time += 30 * MIN;
+  await alarm.tick();
+  assert.equal(alarm.current().kind, 'recheck');
+  assert.equal(alarm.current().morning.progress, undefined);
+  assert.equal(store.read('session').morning.progress, undefined);
+  await alarm.pass();
+  const record = JSON.parse(readFileSync(join(dataDir, 'mornings.jsonl'), 'utf8').trim().split('\n').at(-1));
+  assert.equal(record.ringAt, alarm.current().morning.startedAt);
+  assert.equal(record.progress, undefined);
 });

@@ -14,8 +14,10 @@ const MIN = 60_000;
 let session;
 let started;
 let passes;
+let beats;
 const alarm = {
   current: () => session,
+  heartbeat: (hidden, details) => beats.push({ hidden, ...details }),
   start: async (kind, details) => {
     started.push({ kind, ...details });
     session = { kind, phase: 'ringing', ...details };
@@ -43,6 +45,7 @@ beforeEach(() => {
   session = null;
   started = [];
   passes = [];
+  beats = [];
   rmSync(join(dataDir, 'armed.json'), { force: true });
 });
 
@@ -147,6 +150,14 @@ test('POST /api/alarm/pass takes when they first stood and how long each task to
   assert.equal((await call('POST /api/alarm/pass', { ...body, upAt: null, tasks: [] })).status, 200);
   assert.equal((await call('POST /api/alarm/pass', { ...body, tasks: [{ type: 'drink', ms: 3100, extra: 'kept out' }] })).status, 200);
   assert.deepEqual(passes, [{ upAt: null, tasks: [] }, { upAt: body.upAt, tasks: body.tasks }]);
+});
+
+test('POST /api/alarm/heartbeat hands the alarm the session the page names and how far its routine got', async () => {
+  session = { kind: 'morning', phase: 'ringing', startedAt: '2026-12-03T06:30:00.000Z' };
+  const progress = { steps: [{ type: 'drink' }], index: 0 };
+  assert.deepEqual(await call('POST /api/alarm/heartbeat', { hidden: false, startedAt: session.startedAt, progress }), { status: 200, json: session });
+  await call('POST /api/alarm/heartbeat', undefined);
+  assert.deepEqual(beats, [{ hidden: false, startedAt: session.startedAt, progress }, { hidden: false, startedAt: undefined, progress: undefined }]);
 });
 
 test('POST /api/alarm/escalate takes only the ringing session that the page names, and says why it refuses', async () => {

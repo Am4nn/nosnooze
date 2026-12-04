@@ -79,11 +79,16 @@ export class AlarmController {
     return this.#session;
   }
 
-  // A hidden page can neither see them nor be seen, so only a page in front counts as alive.
-  heartbeat(hidden) {
+  // A hidden page can neither see them nor be seen, so only a page in front counts as alive. The ringing session keeps how
+  // far its page got, so a page opened again carries on from there; only the page of this session may say.
+  heartbeat(hidden, { startedAt, progress } = {}) {
     this.#lastBeatAt = this.#clock.now().getTime();
     this.#setBackupSound(false);
     if (!hidden) this.#pageDueAt = this.#clock.now().getTime() + HEARTBEAT_TIMEOUT;
+    const session = this.#session;
+    const ours = session?.phase === 'ringing' && startedAt === session.startedAt && typeof progress === 'object' && progress !== null && !Array.isArray(progress);
+    // The page sends it with every beat, so it is saved only when it changed.
+    if (ours && JSON.stringify(progress) !== JSON.stringify(session.progress)) this.#save({ ...session, progress });
   }
 
   // The page's pass says how the morning went: when they first stood and how long each task took.
@@ -118,8 +123,12 @@ export class AlarmController {
   async tick() {
     const now = this.#clock.now();
     if (!this.#session) return;
-    // The re-check takes the morning's place, so it carries the morning along for its record.
-    if (dueRecheck(this.#session, now)) return void (await this.start('recheck', isRehearsal(this.#session) ? { rehearsal: true } : { morning: this.#session }));
+    // The re-check takes the morning's place, so it carries the morning along for its record, which has no use for how far
+    // the morning's page got.
+    if (dueRecheck(this.#session, now)) {
+      const { progress, ...morning } = this.#session;
+      return void (await this.start('recheck', isRehearsal(this.#session) ? { rehearsal: true } : { morning }));
+    }
     this.#apply({ type: 'tick' });
     if (this.#session.phase !== 'ringing') return;
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.

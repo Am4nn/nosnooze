@@ -269,7 +269,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       return removeOwn(id) ? { status: 200, json: {} } : { status: 404, json: { error: 'no such line' } };
     }],
     ['POST /api/alarm/heartbeat', async (req, body) => {
-      alarm.heartbeat(body?.hidden === true);
+      alarm.heartbeat(body?.hidden === true, { startedAt: body?.startedAt, progress: body?.progress });
       return { status: 200, json: alarm.current() };
     }],
     ['POST /api/ui/heartbeat', async () => {

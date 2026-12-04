@@ -22,6 +22,16 @@ const SETTLE_MS = 4000;
 const TEST_TIMEOUT_MS = 90_000;
 
 const said = (lines) => lines.filter((line) => line.event === 'voice').map((line) => line.fields.line);
+const resumed = (lines) => lines.filter((line) => line.event === 'resume').map((line) => line.fields);
+const PROGRESS = {
+  steps: [{ type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }, { type: 'squats', target: 10 }],
+  index: 2,
+  upAt: new Date().toISOString(),
+  tasks: [{ type: 'drink', ms: 9000 }, { type: 'makeBed', ms: 20000 }],
+  thoughtUsed: true,
+  awaySince: null,
+  exitAt: null,
+};
 const CASES = [
   { name: 'a ringing morning', session: { kind: 'morning' } },
   // A re-check first looks from its window, with the song off and the voice guide quiet.
@@ -41,11 +51,51 @@ const CASES = [
     session: { kind: 'recheck', escalatedAt: new Date().toISOString() },
     check: (lines) => assert.ok(said(lines).includes('recheck'), `the guide never spoke; its lines: ${JSON.stringify(lines)}`),
   },
+  // A page opened again carries on from the step the last one reached. Squats are on, as every extra is here, and must not
+  // take the place of the steps it was given; until the routine is under way it still tells the server the same progress.
+  // The first beat goes out before the settings are in, so these wait for one after.
+  {
+    name: 'a ringing morning a page had got through two steps of',
+    session: { kind: 'morning', progress: PROGRESS },
+    beats: 2,
+    check: (lines, beat) => {
+      assert.deepEqual(resumed(lines), [{ index: 2, steps: 4 }]);
+      assert.deepEqual(beat.progress, PROGRESS);
+    },
+  },
+  // A re-check starts its routine as the page opens, so it carries on at once, from the move it was given.
+  {
+    name: 'a re-check gone full screen that a page had got one move into',
+    session: {
+      kind: 'recheck',
+      escalatedAt: new Date().toISOString(),
+      progress: { steps: [{ type: 'prompt', id: 'armsOut' }, { type: 'prompt', id: 'turnLeft' }], index: 1, upAt: null, tasks: [{ type: 'prompt', ms: 4000 }], thoughtUsed: false, awaySince: null, exitAt: null },
+    },
+    check: (lines) => {
+      assert.deepEqual(resumed(lines), [{ index: 1, steps: 2 }]);
+      assert.deepEqual(lines.filter((line) => line.event === 'step start').map((line) => line.fields.step), ['turnLeft']);
+    },
+  },
+  // Progress it cannot use is a fresh start, squats and all. The beat before the settings are in keeps no steps, which
+  // would lack the squats.
+  {
+    name: 'a ringing morning with progress it cannot use',
+    session: { kind: 'morning', progress: { steps: 'x' } },
+    beats: 2,
+    check: (lines, beat, firstBeat) => {
+      assert.deepEqual(resumed(lines), []);
+      assert.equal(firstBeat.progress, null);
+      assert.equal(beat.progress.index, 0);
+      assert.ok(beat.progress.steps.some((step) => step.type === 'squats'), JSON.stringify(beat.progress.steps));
+    },
+  },
 ];
 
-for (const { name, session: shape, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
+for (const { name, session: shape, beats: awaited = 1, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
   const lines = [];
   let beats = 0;
+  let firstBeat = null;
+  let lastBeat = null;
   const errors = () => lines.filter((line) => line.level === 'error');
   const extras = Object.fromEntries(Object.keys(defaultSettings().extras).map((name) => [name, true]));
   const ok = (json) => async () => ({ status: 200, json });
@@ -55,7 +105,7 @@ for (const { name, session: shape, check } of CASES) test(`the alarm page opens 
     ['GET /api/settings', ok({ ...defaultSettings(), extras, washroomMinutes: 25 })],
     ['GET /api/plan', ok({ plan: 'Make tea' })],
     ['GET /api/voice/level', ok({ level: 0.3 })],
-    ['POST /api/alarm/heartbeat', async () => (beats++, { status: 200, json: session })],
+    ['POST /api/alarm/heartbeat', async (req, body) => (beats++, (firstBeat ??= body), (lastBeat = body), { status: 200, json: session })],
     ['POST /api/log', async (req, body) => (lines.push(body), { status: 200, json: {} })],
   ]);
   const server = createServer({ routes });
@@ -66,12 +116,12 @@ for (const { name, session: shape, check } of CASES) test(`the alarm page opens 
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
   try {
     const startedAt = Date.now();
-    while (beats < 1 && errors().length === 0 && Date.now() - startedAt < BOOT_TIMEOUT_MS) await new Promise((resolve) => setTimeout(resolve, 200));
+    while (beats < awaited && errors().length === 0 && Date.now() - startedAt < BOOT_TIMEOUT_MS) await new Promise((resolve) => setTimeout(resolve, 200));
     assert.deepEqual(errors(), []);
-    assert.ok(beats > 0, `the page never beat; its lines: ${JSON.stringify(lines)}`);
+    assert.ok(beats >= awaited, `the page beat ${beats} of ${awaited} times; its lines: ${JSON.stringify(lines)}`);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     assert.deepEqual(errors(), []);
-    check?.(lines);
+    check?.(lines, lastBeat, firstBeat);
   } finally {
     // The whole tree of this test's own Chrome, since its helper processes outlive the browser and hold the profile. Under
     // load they can take seconds to let go of it.

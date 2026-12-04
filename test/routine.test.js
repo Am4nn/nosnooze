@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRoutine, startRoutine, stepRoutine, swapForStretch } from '../public/js/logic/routine.js';
+import { buildRoutine, resumeRoutine, routineProgress, startRoutine, stepRoutine, swapForStretch } from '../public/js/logic/routine.js';
 import { boxPolygon } from '../public/js/logic/room.js';
 import { PROMPTS } from '../public/js/logic/gestures.js';
 import { body, seededRng, SHOULDER_WIDTH } from './helpers/body.js';
@@ -590,4 +590,108 @@ test('where the desk spot lies inside the bed outline, standing there is no visi
   rs = run(rs, { ...away, bed: BED }, 31_000, 33_000, 2000, () => 0);
   rs = stepRoutine(rs, overlap(), 35_000, () => 0);
   assert.equal(rs.wantsBedCheck, true);
+});
+
+const PROGRESS = {
+  steps: [{ type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }, { type: 'squats', target: 10 }],
+  index: 2,
+  upAt: '2026-12-04T07:31:00.000Z',
+  tasks: [{ type: 'drink', ms: 9000 }, { type: 'makeBed', ms: 20000 }],
+  thoughtUsed: true,
+  awaySince: null,
+  exitAt: null,
+};
+const WALL = Date.parse('2026-12-04T07:40:00Z');
+
+test('a reopened page carries on from the step it had reached, and that step starts over', () => {
+  const rs = resumeRoutine(PROGRESS, 5000, WALL, null);
+  assert.deepEqual(rs, { ...startRoutine(PROGRESS.steps, 5000), index: 2 });
+  assert.equal(rs.done, false);
+  assert.equal(rs.heldMs, 0);
+});
+
+test('any routine the page builds, squats and all, can be carried on', () => {
+  for (const steps of [buildRoutine('morning', seededRng(1), { squats: true }), buildRoutine('recheck', seededRng(1))]) {
+    assert.ok(resumeRoutine({ ...PROGRESS, steps, index: 0, tasks: [] }, 0, WALL, null));
+  }
+});
+
+test('progress that had reached the end of the steps resumes as done', () => {
+  const tasks = PROGRESS.steps.map(({ type }) => ({ type, ms: 9000 }));
+  assert.equal(resumeRoutine({ ...PROGRESS, index: PROGRESS.steps.length, tasks }, 0, WALL, null).done, true);
+});
+
+test("a washroom trip under way keeps its start, moved onto the new page's clock, and where they left from", () => {
+  const exitAt = { x: 0.85, y: 0.5 };
+  const awaySince = WALL - 60_000;
+  const rs = resumeRoutine({ ...PROGRESS, awaySince, exitAt }, 5000, WALL, null);
+  assert.equal(rs.awaySinceMs, 5000 - (WALL - awaySince));
+  assert.deepEqual(rs.exitAt, exitAt);
+  assert.equal(rs.leftDesk, true);
+});
+
+// Besides a wrong shape, anything the pass would refuse: a page that carried it on could never end the alarm.
+test('progress a reopened page cannot use means a fresh start', () => {
+  const unusable = [
+    undefined,
+    'x',
+    {},
+    { steps: 'x' },
+    { steps: [], index: 0 },
+    { ...PROGRESS, index: -1 },
+    { ...PROGRESS, index: 1.5 },
+    { ...PROGRESS, index: PROGRESS.steps.length + 1 },
+    { ...PROGRESS, awaySince: WALL, exitAt: null },
+    { ...PROGRESS, steps: [{ type: 'nap' }] },
+    { ...PROGRESS, steps: [{ type: 'prompt', id: 'cartwheel' }] },
+    { ...PROGRESS, steps: [{ type: 'squats' }] },
+    { ...PROGRESS, steps: [...PROGRESS.steps, ...PROGRESS.steps] },
+    { ...PROGRESS, tasks: 'x' },
+    { ...PROGRESS, tasks: [PROGRESS.tasks[0]] },
+    { ...PROGRESS, tasks: [PROGRESS.tasks[0], { type: 'makeBed', ms: -1 }] },
+    { ...PROGRESS, upAt: 'soon' },
+    { ...PROGRESS, thoughtUsed: 'yes' },
+  ];
+  for (const progress of unusable) assert.equal(resumeRoutine(progress, 0, WALL, null), null, JSON.stringify(progress));
+});
+
+test('lying back in bed restarts a resumed routine from the first step', () => {
+  const lying = { state: 'lying', person: body(), objects: [], aspect: 1 };
+  const rs = stepRoutine(resumeRoutine(PROGRESS, 5000, WALL, 2000), lying, 5000);
+  assert.equal(rs.index, 0);
+  assert.equal(rs.restarts, 1);
+});
+
+const morningSoFar = { steps: PROGRESS.steps, upAt: null, tasks: [], thoughtUsed: false, resume: null };
+
+test('before the routine starts, progress gives its steps from the first one', () => {
+  assert.deepEqual(routineProgress(null, morningSoFar, 5000, WALL), { steps: PROGRESS.steps, index: 0, upAt: null, tasks: [], thoughtUsed: false, awaySince: null, exitAt: null });
+});
+
+test('a reopened page gives the progress it carries on from until its routine is under way again', () => {
+  const trip = { ...PROGRESS, awaySince: WALL - 60_000, exitAt: { x: 0.85, y: 0.5 } };
+  assert.deepEqual(routineProgress(null, { ...trip, resume: trip }, 5000, WALL + 9000), trip);
+});
+
+test('a washroom trip under way is given on the wall clock, resumes as the same span, and then counts through the door', () => {
+  let rs = begin([{ type: 'washroom' }, { type: 'drink' }]);
+  rs = stepRoutine(rs, standingAt(AT_DOOR), 500);
+  rs = run(rs, roomObs(away), 1000, 3000, 2000);
+  const progress = routineProgress(rs, morningSoFar, 63_000, WALL);
+  assert.equal(progress.awaySince, WALL - 62_000);
+  assert.deepEqual(progress.exitAt, rs.exitAt);
+  // Clocks a beat apart that disagree by a fraction of a millisecond give the same start, so nothing new is saved.
+  assert.deepEqual(routineProgress(rs, morningSoFar, 65_000.9, WALL + 2001), progress);
+  let resumed = resumeRoutine(progress, 4000, WALL + 10_000, null);
+  assert.equal(4000 - resumed.awaySinceMs, 63_000 - rs.awaySinceMs + 10_000);
+  resumed = run(resumed, roomObs(away), 4000, 112_000, 2000);
+  resumed = run(resumed, standingAt(AT_DOOR), 113_000, 116_000, 1000);
+  assert.equal(resumed.index, 1);
+});
+
+test('a washroom trip with no spot it left from is left out, so the rest still carries on', () => {
+  const rs = run(begin([{ type: 'washroom' }, { type: 'drink' }]), roomObs(away), 1000, 3000, 2000);
+  const progress = routineProgress({ ...rs, exitAt: null }, morningSoFar, 63_000, WALL);
+  assert.equal(progress.awaySince, null);
+  assert.ok(resumeRoutine(progress, 0, WALL, null));
 });
