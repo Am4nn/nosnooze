@@ -1,4 +1,4 @@
-import { countdownLeft, ENDED, ringTime, screenModel, standLine } from './alarm-screen.js';
+import { countdownLeft, ENDED, ringTime, screenModel, standLine, upButton } from './alarm-screen.js';
 import { createView } from './alarm-view.js';
 import { findCamera, frameLight, grabFrame, loadPerception, openCamera, stopStream } from './camera-access.js';
 import { darkness, darkSince } from './camera-readings.js';
@@ -8,10 +8,10 @@ import { frameGap, retryDelay, steadyFor, steadySince } from './logic/camera-wat
 import { dateKey } from './logic/next-alarm.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
 import { seePeople, startPresence } from './logic/presence.js';
-import { quickCheck, startQuickCheck } from './logic/quick-check.js';
+import { escalatedCheck, quickCheck, startRecheck } from './logic/quick-check.js';
 import { quietStep, startQuiet } from './logic/quiet.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
-import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, MAX_FRAME_GAP_MS, resumeRoutine, routineProgress, squatting, startRoutine, stepRoutine, swapForStretch } from './logic/routine.js';
+import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, MAX_FRAME_GAP_MS, resumeRoutine, routineProgress, squatting, startRoutine, stepRoutine } from './logic/routine.js';
 import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
 import { voiceStep } from './logic/voice.js';
 import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence, upVolume } from './logic/volume.js';
@@ -32,7 +32,7 @@ const THOUGHT_MS = 15_000;
 const DEFAULT_WASHROOM_MS = 40 * 60_000;
 const BED_RETRY_MS = 8000;
 // The vision model starts loading five minutes before the ring. A loaded model still took about 16.5 s to answer on a new
-// frame on this laptop, so the check waits this long ("Checking the bed") before it becomes a stretch.
+// frame on this laptop, so the check waits this long ("Checking the bed") before the step is let go.
 const VISION_TIMEOUT_MS = 30_000;
 // The model enlarges smaller pictures to its minimum anyway, so a bigger frame would only cost upload time.
 const BED_FRAME_WIDTH = 960;
@@ -40,7 +40,7 @@ const LIGHT_EVERY_MS = 500;
 // The order of the songs is a small local answer; one that doesn't come in time leaves the beep to wake them.
 const QUEUE_TIMEOUT_MS = 5000;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
-const CAMERA_STAGES = ['countdown', 'ring', 'quick', 'up', 'thought', 'routine'];
+const CAMERA_STAGES = ['countdown', 'ring', 'quick', 'escalated', 'up', 'thought', 'routine'];
 // Long enough to read how the alarm ended.
 const CLOSE_AFTER_MS = 5000;
 // The volume moves a little on most frames; the log follows it at this pace, and at once on a jump.
@@ -53,7 +53,6 @@ const SELFIE_QUALITY = 0.85;
 const log = pageLog('alarm');
 logErrors(log);
 const view = createView();
-const stepName = (step) => step.id ?? step.type;
 
 async function call(method, path, body) {
   const res = await fetch(path, { method, headers: body ? JSON_HEADERS : {}, body: body && JSON.stringify(body) });
@@ -84,13 +83,14 @@ const alarm = {
   // The plan written the night before, if any: it shows in place of the thought, then on the Done screen.
   plan: null,
   steps: [],
-  // Squats join the steps only once the settings are in, so the steps are not worth keeping before then.
+  // Squats join the steps only once the settings are in, so the steps are not worth keeping before then; a re-check has
+  // none to keep.
   stepsSettled: false,
   rs: null,
   // On a page opened again while the alarm rings, the progress its routine carries on from; lying back in bed drops it.
   resume: null,
-  // A re-check's first look, and whether it has asked to go full screen.
-  quick: null,
+  // How a re-check judges them, from its first look on, and whether that look has asked to go full screen.
+  recheck: null,
   escalating: false,
   restarted: false,
   restartAt: -Infinity,
@@ -156,10 +156,10 @@ function enter(stage, now) {
   alarm.stageAt = now;
   log.info('stage', { stage });
   if (stage === 'thought') alarm.thoughtUsed = true;
-  if (stage === 'quick') alarm.quick = startQuickCheck(now);
+  if (stage === 'quick' || stage === 'escalated') alarm.recheck = startRecheck(now);
   if (stage === 'routine' && !alarm.rs) {
     alarm.rs = resumeRoutine(alarm.resume, now, Date.now(), alarm.lyingSince) ?? startRoutine(alarm.steps, now, alarm.lyingSince);
-    if (!alarm.rs.done) log.info('step start', { step: stepName(alarm.rs.steps[alarm.rs.index]) });
+    if (!alarm.rs.done) log.info('step start', { step: alarm.rs.steps[alarm.rs.index].type });
   }
   // Once it is over there is no camera left to wait for.
   if (ENDED.includes(stage)) alarm.fallback = null;
@@ -347,6 +347,7 @@ function fallback(reason, details) {
   if (alarm.selfie?.result === null) return void endSelfie(reason);
   if (!CAMERA_STAGES.includes(alarm.stage)) return;
   if (reason !== alarm.fallback) log.warn('fallback', { reason, ...details });
+  lookAfresh();
   // Quiet rests on the camera seeing them; without it the song climbs again, from where a ring starts.
   if (alarm.quiet?.on) log.info('quiet', { on: false, reason: 'fallback' });
   alarm.quiet = null;
@@ -371,6 +372,7 @@ function cameraReady() {
   if (!alarm.fallback) return;
   log.info('camera back', { reason: alarm.fallback, retries: alarm.retries });
   alarm.fallback = null;
+  lookAfresh();
   alarm.retries = 0;
 }
 
@@ -467,7 +469,7 @@ function observe(now) {
 
 function stepOnce(now) {
   const before = alarm.rs;
-  const rs = stepRoutine(before, { ...alarm.obs, bedMade: alarm.bed.answer }, now, Math.random);
+  const rs = stepRoutine(before, { ...alarm.obs, bedMade: alarm.bed.answer }, now);
   alarm.bed.answer = undefined;
   if (rs.restarts > before.restarts) {
     alarm.restarted = true;
@@ -475,17 +477,20 @@ function stepOnce(now) {
     alarm.level = FULL_VOLUME;
     alarm.restartTimes = [...alarm.restartTimes, Date.now()];
     alarm.tasks = [];
-    log.info('restart', { step: stepName(before.steps[before.index]) });
+    log.info('restart', { step: before.steps[before.index].type });
   } else if (rs.index > before.index) {
-    alarm.countedAt = now;
-    alarm.counted = { done: before.steps[before.index], next: rs.steps[rs.index] };
     alarm.bed.notMade = false;
-    alarm.tasks = [...alarm.tasks, { type: before.steps[before.index].type, ms: Math.round(now - before.stepStartedMs) }];
-    log.info('step pass', { step: stepName(before.steps[before.index]) });
+    // A step let go is neither shown nor kept as done; the notes below have it.
+    if (rs.letGo.length === before.letGo.length) {
+      alarm.countedAt = now;
+      alarm.counted = { done: before.steps[before.index], next: rs.steps[rs.index] };
+      alarm.tasks = [...alarm.tasks, { type: before.steps[before.index].type, ms: Math.round(now - before.stepStartedMs) }];
+      log.info('step pass', { step: before.steps[before.index].type });
+    }
   }
   if (rs.squats.count > before.squats.count) log.info('squat', { count: rs.squats.count });
-  // A pass, a restart and a step swapped for a stretch all put a new step in front of them.
-  if (!rs.done && rs.steps[rs.index] !== before.steps[before.index]) log.info('step start', { step: stepName(rs.steps[rs.index]) });
+  // A pass, a restart and a step let go all put a new step in front of them.
+  if (!rs.done && rs.steps[rs.index] !== before.steps[before.index]) log.info('step start', { step: rs.steps[rs.index].type });
   // Where they really leave and come back, kept as numbers, shows whether the mapped washroom door is right.
   if (rs.trip !== before.trip) quietly(call('POST', '/api/room/trips', { exit: rs.trip.exit, back: rs.trip.back }));
   if (rs.skipped.length > before.skipped.length) {
@@ -499,7 +504,7 @@ function stepOnce(now) {
   if (rs.wantsBedCheck && !alarm.bed.pending && now - alarm.bed.lastAt >= BED_RETRY_MS) checkBed();
 }
 
-// A bed check the vision model cannot answer becomes one more stretch rather than a step they can never pass.
+// A bed check the vision model cannot answer lets the step go rather than hold them at a step they can never pass.
 async function checkBed() {
   alarm.bed.pending = true;
   alarm.bed.lastAt = performance.now();
@@ -512,7 +517,7 @@ async function checkBed() {
     alarm.bed.notMade = bedMade === false;
   } catch (error) {
     log.warn('bed check failed', { error: error.message });
-    if (alarm.rs && !alarm.rs.done && alarm.rs.steps[alarm.rs.index].type === 'makeBed') alarm.rs = swapForStretch(alarm.rs, performance.now(), Math.random);
+    alarm.bed.answer = null;
   } finally {
     alarm.bed.pending = false;
   }
@@ -647,15 +652,15 @@ async function heartbeat() {
   if (session && session.phase !== 'ringing' && alarm.stage !== 'done') settle(session);
 }
 
-// The ring proper: a re-check's routine, or a countdown, and the song. The song of a rehearsal, or of a morning warming
+// The ring proper: a re-check full screen, or a countdown, and the song. The song of a rehearsal, or of a morning warming
 // up, starts as its countdown hands over to the ring; the camera starts at once, so it is ready by then.
 function ring() {
-  if (alarm.session.kind === 'recheck') enter('routine', performance.now());
+  if (alarm.session.kind === 'recheck') enter('escalated', performance.now());
   else if (countdownLeft(alarm.session, Date.now()) > 0) return void enter('countdown', performance.now());
   startSound();
 }
 
-// Back in bed, or nothing to judge by in time: the server takes the re-check full screen, which closes this window first.
+// Back in bed, or no click in time: the server takes the re-check full screen, which closes this window first.
 // A window the server answered without closing gives way to the full-screen one all the same; one that could not reach
 // the server rings here, climbing from where a ring starts.
 async function escalate(why) {
@@ -667,17 +672,44 @@ async function escalate(why) {
   ring();
 }
 
-// The re-check's first look judges the latest frame while it is recent; with the camera down there is nothing to judge.
-function lookQuickly(now) {
+// The re-check judges the latest frame while it is recent; with the camera down there is nothing to judge. The log hears
+// whenever they start or stop counting as up.
+function lookAgain(check, now) {
   const recent = alarm.camera === 'on' && alarm.obs && now - alarm.lastFrameAt <= MAX_FRAME_GAP_MS;
   const seen = recent ? { ...alarm.obs, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), lit: alarm.darkSince === null } : null;
-  alarm.quick = quickCheck(alarm.quick, seen, now);
-  const { decision, why } = alarm.quick;
+  const next = check(alarm.recheck, seen, now);
+  if (next.up !== alarm.recheck.up) log.info('recheck', { up: next.up });
+  alarm.recheck = next;
+}
+
+function lookQuickly(now) {
+  lookAgain(quickCheck, now);
+  const { decision, why } = alarm.recheck;
   if (!decision) return;
   log.info('quick check', { decision, why });
-  if (decision === 'pass') finish();
-  else escalate(why);
+  escalate(why);
 }
+
+// Full screen the song plays until they are up and goes quiet once they are. It comes back if they lie in bed again,
+// nobody is seen for a while, or the button waits too long; only being seen up afresh quiets it again.
+function lookEscalated(now) {
+  lookAgain(escalatedCheck, now);
+  const { up, songBack } = alarm.recheck;
+  if (songBack && alarm.quiet?.on) setQuiet({ on: false, why: songBack });
+  else if (up && !songBack && !alarm.quiet?.on) setQuiet(startQuiet(now));
+}
+
+// Typing standing in, or a camera just back, has not seen them up: the re-check looks afresh, on the clock it started.
+function lookAfresh() {
+  if (['quick', 'escalated'].includes(alarm.stage)) alarm.recheck = startRecheck(alarm.recheck.startedMs);
+}
+
+// A click only passes while the button shows, so never from bed.
+view.upButton.addEventListener('click', () => {
+  if (!upButton(alarm)) return;
+  log.info('up button', { up: alarm.recheck.up });
+  finish();
+});
 
 function advance(now, dt) {
   // The song starts with the ring screen, on the one clock, so a clock set right after a wake can't split them.
@@ -719,8 +751,10 @@ function advance(now, dt) {
     enter('routine', now);
   } else if (alarm.stage === 'quick' && !alarm.escalating) {
     lookQuickly(now);
+  } else if (alarm.stage === 'escalated') {
+    lookEscalated(now);
   }
-  // A re-check has no up stage, so its first stand counts as being up.
+  // Typing that stood in for the camera left no quiet, so the next stand in the routine earns it back.
   if (!alarm.quiet && alarm.obs?.up && ['up', 'routine'].includes(alarm.stage)) setQuiet(startQuiet(now));
   if (alarm.quiet) alarm.level = upVolume(alarm.level, alarm.quiet.on, dt);
   else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.riseMs);
@@ -728,7 +762,8 @@ function advance(now, dt) {
 
 // The guide hears what changed since the frame before. The log names each line by its id alone.
 function guide(cue, now) {
-  const seen = { stage: alarm.stage, recheck: alarm.session.kind === 'recheck', rs: alarm.rs, cue, quiet: alarm.quiet, selfie: alarm.selfie?.result === null ? alarm.selfie : null, passed: alarm.stage === 'done' && alarm.session.phase === 'passed' };
+  const asking = alarm.stage === 'escalated' && upButton(alarm);
+  const seen = { stage: alarm.stage, asking, rs: alarm.rs, cue, quiet: alarm.quiet, selfie: alarm.selfie?.result === null ? alarm.selfie : null, passed: alarm.stage === 'done' && alarm.session.phase === 'passed' };
   const { lines, repeatAt } = voiceStep(alarm.said.repeatAt, alarm.said.seen, seen, now);
   alarm.said = { seen, repeatAt };
   for (const line of lines) log.info('voice', { line });
@@ -803,14 +838,18 @@ setInterval(() => {
   if (!ENDED.includes(alarm.stage)) heartbeat();
 }, HEARTBEAT_MS);
 if (session?.phase === 'ringing') {
-  alarm.steps = buildRoutine(session.kind, Math.random);
-  resumeFrom(session.progress);
+  // A re-check has no routine, so it neither builds one nor carries one on.
+  const morning = session.kind !== 'recheck';
+  if (morning) {
+    alarm.steps = buildRoutine(Math.random);
+    resumeFrom(session.progress);
+  }
   alarm.level = ringingVolume(Date.now() - ringTime(session), alarm.riseMs);
   // A re-check first looks, with the song off; one the server took full screen rings at once.
-  if (session.kind === 'recheck' && !session.escalatedAt) enter('quick', performance.now());
+  if (!morning && !session.escalatedAt) enter('quick', performance.now());
   else ring();
   heartbeat();
-  if (session.kind !== 'recheck') quietly(call('GET', '/api/plan')).then((answer) => (alarm.plan = answer?.plan ?? null));
+  if (morning) quietly(call('GET', '/api/plan')).then((answer) => (alarm.plan = answer?.plan ?? null));
   const [settings, room] = await Promise.all([quietly(call('GET', '/api/settings')), quietly(call('GET', '/api/room'))]);
   alarm.lamp = Boolean(settings?.lampPort);
   // The song starts before the settings arrive, so a different climb time only ever lifts the level to where it would be by now.
@@ -818,10 +857,10 @@ if (session?.phase === 'ringing') {
   alarm.level = Math.max(alarm.level, ringingVolume(Date.now() - ringTime(session), alarm.riseMs));
   alarm.washroomMs = settings ? settings.washroomMinutes * 60_000 : DEFAULT_WASHROOM_MS;
   alarm.name = settings?.name ?? '';
-  // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.
-  // A page carrying on keeps the steps it was given.
-  if (settings?.extras.squats && session.kind !== 'recheck' && !alarm.resume) alarm.steps = buildRoutine(session.kind, Math.random, { squats: true });
-  alarm.stepsSettled = true;
+  // The morning routine waits for the camera, started below, so squats can still join it. A page carrying on keeps the
+  // steps it was given.
+  if (morning && settings?.extras.squats && !alarm.resume) alarm.steps = buildRoutine(Math.random, { squats: true });
+  alarm.stepsSettled = morning;
   alarm.selfieOn = Boolean(settings?.extras.selfie);
   if (settings?.extras.voice) alarm.voice = createVoice({ alarmVolume: settings.alarmVolume });
   alarm.room = room;

@@ -17,7 +17,7 @@ const MIN_TRIPS = 3;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 const NEXT_ALARM_WINDOW_MS = 7 * 24 * 60 * 60_000;
 const NEEDS_SETUP = String.raw`Run windows\setup.ps1 as admin`;
-const NO_VISION = 'Vision model not set up \u2014 bed check falls back to a stretch';
+const NO_VISION = 'Vision model not set up \u2014 bed step is skipped';
 
 const pass = (id, detail) => ({ id, ok: true, detail });
 const fail = (id, detail) => ({ id, ok: false, detail });

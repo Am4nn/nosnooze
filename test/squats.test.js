@@ -111,16 +111,14 @@ test('ten squats pass the squats step, nine do not', () => {
   assert.equal(rs.done, true);
 });
 
-test('squats join the morning routine in a random place only when switched on, and never a re-check', () => {
+test('squats join the morning routine in a random place only when switched on', () => {
   const squatSteps = (steps) => steps.filter((s) => s.type === 'squats');
   for (let seed = 1; seed <= 20; seed++) {
-    const steps = buildRoutine('morning', seededRng(seed), { squats: true });
-    assert.equal(steps.length, 7);
+    const steps = buildRoutine(seededRng(seed), { squats: true });
+    assert.equal(steps.length, 4);
     assert.deepEqual(squatSteps(steps), [{ type: 'squats', target: 10 }]);
-    assert.deepEqual(squatSteps(buildRoutine('early', seededRng(seed), { squats: true })), [{ type: 'squats', target: 10 }]);
-    assert.deepEqual(squatSteps(buildRoutine('morning', seededRng(seed))), []);
-    assert.deepEqual(squatSteps(buildRoutine('recheck', seededRng(seed), { squats: true })), []);
+    assert.deepEqual(squatSteps(buildRoutine(seededRng(seed))), []);
   }
-  const places = new Set(Array.from({ length: 20 }, (_, seed) => buildRoutine('morning', seededRng(seed), { squats: true }).findIndex((s) => s.type === 'squats')));
+  const places = new Set(Array.from({ length: 20 }, (_, seed) => buildRoutine(seededRng(seed), { squats: true }).findIndex((s) => s.type === 'squats')));
   assert.ok(places.size > 3);
 });

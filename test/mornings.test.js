@@ -21,7 +21,7 @@ const volume = { keep: nothing, raise: nothing, restore: nothing };
 const build = () => new AlarmController({ system, store, clock: { now: () => new Date(time) }, vision: { warm: () => {}, release: () => {} }, volume });
 const iso = (ms) => new Date(ms).toISOString();
 const file = () => join(dataDir, 'mornings.jsonl');
-const TASKS = [{ type: 'prompt', ms: 4200 }, { type: 'drink', ms: 9100 }];
+const TASKS = [{ type: 'washroom', ms: 214_200 }, { type: 'drink', ms: 9100 }];
 
 beforeEach(() => {
   time = RING;

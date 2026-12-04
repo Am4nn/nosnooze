@@ -7,7 +7,7 @@ import { FULL_VOLUME, upVolume } from '../public/js/logic/volume.js';
 const MIN = 60_000;
 const LIMIT = 40 * MIN;
 const routine = (steps, over = {}) => ({ ...startRoutine(steps, 0), ...over });
-const STRETCH = [{ type: 'prompt', id: 'armsOut' }, { type: 'prompt', id: 'turnLeft' }];
+const DRINK = [{ type: 'drink' }, { type: 'washroom' }];
 const WASHROOM = [{ type: 'washroom' }, { type: 'drink' }];
 const MAKE_BED = [{ type: 'makeBed' }, { type: 'drink' }];
 const step = (quiet, before, after, nowMs) => quietStep(quiet, before, after, nowMs, LIMIT);
@@ -27,21 +27,21 @@ test('a song that comes back is at full at once, with no climb', () => {
 });
 
 test('lying back in bed for the restart time brings the song back at once', () => {
-  const rs = routine(STRETCH);
+  const rs = routine(DRINK);
   const quiet = startQuiet(0);
   assert.equal(step(quiet, rs, { ...rs, lyingSinceMs: 10_000 }, 12_999).on, true);
   assert.deepEqual(step(quiet, rs, { ...rs, lyingSinceMs: 10_000 }, 13_000), { on: false, why: 'lying' });
 });
 
 test('standing up from the bed goes quiet again; lying on stays loud', () => {
-  const inBed = routine(STRETCH, { lyingSinceMs: 0, inBed: true });
+  const inBed = routine(DRINK, { lyingSinceMs: 0, inBed: true });
   const back = { on: false, why: 'lying' };
   assert.equal(step(back, inBed, inBed, 9000), back);
   assert.deepEqual(step(back, inBed, { ...inBed, lyingSinceMs: null, inBed: false }, 9000), { on: true, why: 'up', idleSinceMs: 9000 });
 });
 
 test('three minutes without progress bring the song back, and the next progress quiets it again', () => {
-  const rs = routine(STRETCH);
+  const rs = routine(DRINK);
   const quiet = startQuiet(0);
   assert.equal(step(quiet, rs, rs, 3 * MIN - 1), quiet);
   const back = step(quiet, rs, rs, 3 * MIN);
@@ -51,7 +51,7 @@ test('three minutes without progress bring the song back, and the next progress 
 });
 
 test('progress starts the three minutes over', () => {
-  const rs = routine(STRETCH);
+  const rs = routine(DRINK);
   const held = { ...rs, heldMs: 200 };
   const quiet = step(startQuiet(0), rs, held, 2 * MIN);
   assert.equal(step(quiet, held, held, 5 * MIN - 1).on, true);
@@ -85,23 +85,23 @@ test('stepping away on the washroom step quiets a song that came back', () => {
 });
 
 test('time out of view on any other step does count', () => {
-  const rs = routine(STRETCH, { awaySinceMs: 0 });
+  const rs = routine(DRINK, { awaySinceMs: 0 });
   assert.deepEqual(step(startQuiet(0), rs, rs, 3 * MIN), { on: false, why: 'stuck' });
 });
 
-test('a finished step, a squat and the walk to the bed are progress; a swapped stretch and a restart are not', () => {
+test('a finished step, a sip, a squat and the walk to the bed are progress; a restart is not', () => {
   const quiet = startQuiet(0);
   const progressed = (before, after) => step(quiet, before, after, MIN).idleSinceMs === MIN;
-  const stretch = routine(STRETCH, { heldMs: 1400 });
-  assert.equal(progressed(stretch, { ...stretch, index: 1, heldMs: 0 }), true);
-  assert.equal(progressed(stretch, { ...stretch, heldMs: 0 }), false);
-  assert.equal(progressed(stretch, { ...stretch, steps: [{ type: 'prompt', id: 'handsOnHead' }, STRETCH[1]], heldMs: 0 }), false);
+  const drink = routine(DRINK, { heldMs: 1400 });
+  assert.equal(progressed(drink, { ...drink, index: 1, heldMs: 0 }), true);
+  assert.equal(progressed(drink, { ...drink, heldMs: 1500 }), true);
+  assert.equal(progressed(drink, drink), false);
   const squats = routine([{ type: 'squats', target: 10 }]);
   assert.equal(progressed(squats, { ...squats, squats: { ...squats.squats, count: 1 } }), true);
   const bed = routine(MAKE_BED);
   assert.equal(progressed(bed, { ...bed, leftDesk: true }), true);
   assert.equal(progressed(bed, { ...bed, bedVisited: true }), true);
   assert.equal(progressed({ ...bed, index: 1 }, { ...bed, index: 0, restarts: 1 }), false);
-  // Stepping out of view on a stretch is no progress, or each swapped stretch would start the clock over.
-  assert.equal(progressed(stretch, { ...stretch, leftDesk: true }), false);
+  // Only on the bed step is stepping out of view the walk to it.
+  assert.equal(progressed(drink, { ...drink, leftDesk: true }), false);
 });

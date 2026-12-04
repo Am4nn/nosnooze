@@ -6,7 +6,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 
 - A small local Node server (127.0.0.1:4748) plays the alarm in a full-screen Chrome window; Windows Task Scheduler wakes the laptop and starts it.
 - There is no dismiss button. Closing the window does not stop the alarm.
-- The camera checks your pose in the browser. You stand, hold a few stretch prompts, drink water, make the bed and go to the washroom, in a random order each day.
+- The camera checks your pose in the browser. You stand, drink water, make the bed and go to the washroom, in a random order each day.
 - Lying back down restarts the routine and brings the volume back up.
 - A short re-check rings 30 minutes after you finish, to make sure you stayed up.
 - Privacy: everything runs on your laptop. The camera is on only while the alarm runs, frames stay in memory, and nothing is uploaded. The only pictures ever saved are the morning selfies, if you turn them on: one a morning, in `data\selfies`, kept until you delete them.

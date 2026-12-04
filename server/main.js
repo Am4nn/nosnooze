@@ -296,7 +296,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       lifetime.exit();
       return { status: 200, json: {} };
     }],
-    // 503 means no vision model is configured, 502 that it failed; either way the page falls back to a stretch prompt.
+    // 503 means no vision model is configured, 502 that it failed; either way the page lets the bed step go.
     // The 1 MB body limit in http.js fits a 720p JPEG as base64 (about 0.5 MB).
     ['POST /api/vision', async (req, body) => {
       const model = loadSettings().visionModel;
@@ -458,8 +458,8 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
       if (!(upAt === null || isIsoTime(upAt)) || !isTaskList(tasks)) return { status: 400, json: { error: `upAt must be a time or null, and tasks at most ${MAX_PASSED_TASKS} {type, ms}` } };
       return { status: 200, json: await alarm.pass({ upAt, tasks: tasks.map(({ type, ms }) => ({ type, ms })) }) };
     }],
-    // Asked by the re-check's page when it finds them back in bed, or cannot tell; named like the pass, so a page left over
-    // cannot take a later alarm full screen.
+    // Asked by the re-check's page when it finds them back in bed, or no click comes; named like the pass, so a page left
+    // over cannot take a later alarm full screen.
     ['POST /api/alarm/escalate', async (req, body) => {
       if (typeof body?.startedAt !== 'string' || body.startedAt !== alarm.current()?.startedAt) return { status: 409, json: { error: 'That alarm is over.' } };
       try {
@@ -524,7 +524,7 @@ if (import.meta.main) {
   const clock = { now: () => new Date() };
   const startedAt = clock.now();
   let lastUiBeatAt = null;
-  // Never awaited and never throws: the alarm must not wait for the model, and the bed check falls back to a stretch without it.
+  // Never awaited and never throws: the alarm must not wait for the model, and without it the bed step is skipped.
   const vision = {
     async warm() {
       try {

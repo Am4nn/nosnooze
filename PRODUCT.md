@@ -16,7 +16,7 @@ Make the laptop on the desk the alarm. At wake time it plays a song loudly and c
 
 ## Positioning
 
-The alarm cannot be dismissed from bed. It is ended by your body at the desk (standing, stretch prompts, drinking water, a made bed, a washroom trip), judged by local AI on the laptop, never by a button.
+The alarm cannot be dismissed from bed. It is ended by your body at the desk (standing, drinking water, a made bed, a washroom trip), judged by local AI on the laptop, never by a button alone.
 
 ## Operating Context
 
@@ -27,9 +27,9 @@ The alarm cannot be dismissed from bed. It is ended by your body at the desk (st
 
 ## Capabilities and Constraints
 
-- Routine tasks, random order daily: stretch prompts (arms out, hands on hips, hands on head, turn left or right, step back; each held about 1.5 s; no hands-up prompts, since the camera frames you head to feet with no room above), drink water (cup or bottle to mouth), make the bed (local vision model checks a frame held in memory), washroom trip (out of the room at least 3 min, then back standing).
-- A task counts only while you are standing at the desk (hips and knees visible, torso upright). Lying down again restarts the routine and brings the song back to full volume. A prompt not detected within about 20 s is swapped.
-- 30 minutes after finishing, a short re-check rings; it gives up after 10 minutes. The morning alarm itself never stops on its own.
+- Routine tasks, random order daily: drink water (cup or bottle to mouth), make the bed (local vision model checks a frame held in memory), washroom trip (out of the room at least 3 min, then back standing).
+- A task counts only while you are standing at the desk (hips and knees visible, torso upright). Lying down again restarts the routine and brings the song back to full volume. A task the camera or the vision model cannot judge (no cup seen for 2 minutes, a bed check that cannot run or keeps saying no, 10 minutes in view without passing) is let go and noted, so no task can trap you.
+- 30 minutes after finishing, a short re-check looks from a window: once the camera sees you up (standing, or the bed empty), one click on "I'm up" passes it. Back in bed, or no click in 2 minutes, it rings full screen until you are seen up and click. It gives up after 10 minutes. The morning alarm itself never stops on its own.
 - Camera failure or covered camera switches to a fallback: type a long random phrase at the keyboard. The song keeps playing until done.
 - No dismiss button. Closing the tab does not stop the alarm. Emergency stop lives in Settings and needs a typed phrase, slow on purpose.
 - Settings: weekday times with off toggles, a "Tomorrow" override (time / skip / normal), next alarm shown big, evening reminder time, optional name, camera name, lamp COM port, emergency stop, link to Test tonight.

@@ -113,12 +113,17 @@ svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; s
 .rc.again .nm { color: var(--chalk); }
 .rc.again .sw { color: var(--red); }
 .rc.again svg.fig { visibility: hidden; }
-/* The squats task adds a seventh row; the rows narrow so the list keeps its height and nothing above it moves. */
-.rlist:has(> :nth-child(7)) .rc { height: 37px; }
-.rlist:has(> :nth-child(7)) .rc .n { width: 34px; height: 34px; }
-.rlist:has(> :nth-child(7)) .rc svg.fig { height: 34px; }
+/* A step let go stays quiet: no fill, no check, only its word. */
+.rc.skipped .sw { color: var(--chalk-2); }
 
-/* Pose figure rig: one jointed figure for the target box, the routine list and the ghost. */
+/* The re-check's one way through once they count as up: where a routine list would be, large enough to hit from across
+   the room. */
+.upbtn { position: absolute; left: 52px; right: 52px; bottom: 34px; display: flex; align-items: center; justify-content: center; gap: 20px; height: 160px; border: 0; border-radius: 4px; background: var(--yellow); color: var(--ink); font-size: var(--s-number); cursor: pointer; }
+.upbtn[hidden] { display: none; }
+.upbtn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ground), 0 0 0 6px var(--yellow); }
+.upbtn svg.i { stroke-width: 3; }
+
+/* Pose figure rig: one jointed figure for each task in the routine list. */
 svg.fig path { fill: none; stroke: currentColor; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
 svg.fig .hd { stroke-width: 21; }
 svg.fig .cup { stroke-width: 5; opacity: 0; }
@@ -131,6 +136,9 @@ svg.fig.cup .cup { opacity: 1; }
 
 /* Live camera */
 .cam { position: absolute; inset: 0; overflow: hidden; background: var(--camera-ground); }
+/* Until the picture's size is known the box shows nothing of its own, so fitting it to the picture is never seen as a jump. */
+.cam:not(.fitted) { background: none; }
+.cam:not(.fitted) .cam-in { visibility: hidden; }
 .cam-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity .5s; }
 .cam-in video { display: block; transform: scaleX(-1); }
 .cam-in .over { position: absolute; left: 0; top: 0; overflow: visible; transition: opacity .3s; }
@@ -147,10 +155,6 @@ svg.fig.cup .cup { opacity: 1; }
 .over .fill .bones { stroke-width: calc(var(--u) * 2.6px); }
 .over .fill .head { stroke-width: calc(var(--u) * 7px); }
 .over .fill .joints-edge { stroke: var(--ground); }
-.over .ghost { color: var(--chalk); opacity: 0; transition: opacity .3s; }
-.over .ghost.on { opacity: .26; }
-.over .ghost path { stroke-width: 15; }
-.over .ghost .hd { stroke-width: 25; }
 /* The selfie: the reference photo faint under the live picture, and a ring where each of the nose and shoulders goes. */
 .cam-in .sghost { position: absolute; left: 0; top: 0; transform: scaleX(-1); opacity: 0; transition: opacity .5s; }
 .cam-in .sghost.on { opacity: .3; }
@@ -186,10 +190,6 @@ svg.fig.cup .cup { opacity: 1; }
 .rtag { top: auto; left: auto; right: 28px; bottom: 176px; z-index: 4; }
 .rtag[hidden] { display: none; }
 .stage.full-on .rtag { right: 64px; bottom: 44px; }
-.tbox { position: absolute; top: 0; right: 0; z-index: 2; padding: 16px 18px 12px; background: var(--ground); opacity: 0; transition: opacity .3s; }
-.tbox.on { opacity: 1; }
-.tbox svg.fig { display: block; width: 120px; height: 140px; color: var(--chalk); }
-.tbox span { display: block; margin-top: 4px; font-size: var(--s-label); font-weight: 750; color: var(--chalk-2); }
 .stamp { position: absolute; top: 250px; right: 28px; z-index: 2; display: grid; place-items: center; width: 104px; height: 104px; background: var(--yellow); color: var(--ink); opacity: 0; transform: scale(.55); transition: opacity .2s, transform .26s cubic-bezier(.2, .9, .3, 1.25); }
 .stamp.on { opacity: 1; transform: none; }
 .stamp svg.i { font-size: 68px; stroke-width: 3; }

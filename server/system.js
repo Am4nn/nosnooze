@@ -196,7 +196,8 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     screenOn: () => runHelper(['screen-on']),
     readPowerLog: async (since) => (await run('wevtutil', ['qe', 'System', `/q:${powerLogQuery(since)}`, '/f:xml'])).stdout,
     openAlarmPage: () => openOnAlarmProfile(['--kiosk', ALARM_URL]),
-    // The re-check first looks from a normal window the size of the app's; only finding them back in bed takes the screen.
+    // The re-check first looks from a normal window the size of the app's; only finding them back in bed, or no answer in
+    // time, takes the screen.
     openAlarmWindow: () => openOnAlarmProfile([`--app=${ALARM_URL}`, `--window-size=${APP_WINDOW_SIZE}`]),
     readVolume: async () => (await runHelper(['volume', 'get'])).stdout,
     readMemory,

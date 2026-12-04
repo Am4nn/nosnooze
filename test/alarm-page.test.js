@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from '../server/http.js';
@@ -21,17 +21,61 @@ const SETTLE_MS = 4000;
 // A Chrome that fails under load must fail the test, never hang the whole run.
 const TEST_TIMEOUT_MS = 90_000;
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(done, ms) {
+  for (const startedAt = Date.now(); !done() && Date.now() - startedAt < ms; ) await sleep(200);
+}
 const said = (lines) => lines.filter((line) => line.event === 'voice').map((line) => line.fields.line);
 const resumed = (lines) => lines.filter((line) => line.event === 'resume').map((line) => line.fields);
+const stages = (lines) => lines.filter((line) => line.event === 'stage').map((line) => line.fields.stage);
 const PROGRESS = {
   steps: [{ type: 'drink' }, { type: 'makeBed' }, { type: 'washroom' }, { type: 'squats', target: 10 }],
   index: 2,
+  letGo: [],
   upAt: new Date().toISOString(),
   tasks: [{ type: 'drink', ms: 9000 }, { type: 'makeBed', ms: 20000 }],
   thoughtUsed: true,
   awaySince: null,
   exitAt: null,
 };
+// Saved while the routine still had moves to hold.
+const MOVES_PROGRESS = {
+  ...PROGRESS,
+  steps: [{ type: 'prompt', id: 'armsOut' }, { type: 'drink' }, { type: 'prompt', id: 'turnLeft' }, { type: 'makeBed' }],
+  index: 1,
+  tasks: [{ type: 'prompt', ms: 4000 }],
+};
+// A bed outlined in a corner that the fake camera's picture leaves empty.
+const ROOM = { bed: [{ x: 0.02, y: 0.02 }, { x: 0.2, y: 0.02 }, { x: 0.2, y: 0.2 }, { x: 0.02, y: 0.2 }], bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', checkedAt: null, updatedAt: null };
+const BUTTON_CENTRE = "(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('upbtn').getBoundingClientRect())";
+
+// The page's own DevTools, to look at it and to press its button as a person would.
+async function devtools(profile) {
+  const portFile = join(profile, 'DevToolsActivePort');
+  await waitFor(() => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'), BOOT_TIMEOUT_MS);
+  const port = readFileSync(portFile, 'utf8').split('\n')[0];
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const socket = new WebSocket(targets.find((target) => target.type === 'page').webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => Object.assign(socket, { onopen: resolve, onerror: reject }));
+  const replies = new Map();
+  let lastId = 0;
+  socket.onmessage = ({ data }) => {
+    const reply = JSON.parse(data);
+    replies.get(reply.id)?.(reply.result);
+  };
+  const send = (method, params) => new Promise((resolve) => {
+    replies.set(++lastId, resolve);
+    socket.send(JSON.stringify({ id: lastId, method, params }));
+  });
+  return {
+    evaluate: async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value,
+    async click(x, y) {
+      for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    },
+    close: () => socket.close(),
+  };
+}
+
 const CASES = [
   { name: 'a ringing morning', session: { kind: 'morning' } },
   // A re-check first looks from its window, with the song off and the voice guide quiet.
@@ -39,17 +83,41 @@ const CASES = [
     name: "a ringing re-check's quick check",
     session: { kind: 'recheck' },
     check: (lines) => {
-      assert.ok(lines.some((line) => line.event === 'stage' && line.fields.stage === 'quick'), `no quick check; its lines: ${JSON.stringify(lines)}`);
+      assert.deepEqual(stages(lines), ['quick']);
       assert.deepEqual(said(lines), []);
     },
   },
-  // Once full screen a re-check starts on its routine, so the voice guide speaks at once; with no recordings here its
-  // lines fall back to the laptop's own voice. That voice would reach the speakers past --mute-audio, so the speech API is
-  // off here, which the fallback has to survive too.
+  // Seen up, here by its bed seen empty, the quick check offers its button, focused, and a click on it passes the
+  // re-check. Once the pass is in the voice guide says so; with no recordings here its line falls back to the laptop's own
+  // voice. That voice would reach the speakers past --mute-audio, so the speech API is off here, which the fallback has to
+  // survive too. The bed counts as empty 10 s after the model has loaded, which can take a while under load.
+  {
+    name: "a re-check's quick check, passed by its button",
+    session: { kind: 'recheck' },
+    room: ROOM,
+    within: 60_000,
+    until: (lines) => lines.some((line) => line.event === 'recheck' && line.fields.up === 'bed empty'),
+    act: async (page, lines) => {
+      assert.equal(await page.evaluate('document.activeElement.id'), 'upbtn');
+      const { x, y } = await page.evaluate(BUTTON_CENTRE);
+      await page.click(x, y);
+      await waitFor(() => said(lines).includes('done'), BOOT_TIMEOUT_MS);
+    },
+    check: (lines, beat, firstBeat, session, queuedAt, passes) => {
+      assert.deepEqual(passes, [{ startedAt: session.startedAt, upAt: null, tasks: [] }]);
+      assert.deepEqual(stages(lines), ['quick', 'done']);
+      assert.ok(lines.some((line) => line.event === 'up button'), JSON.stringify(lines));
+      assert.deepEqual(said(lines), ['done']);
+    },
+  },
+  // Full screen a re-check rings until they are seen up, which the fake camera never shows, so the guide stays quiet.
   {
     name: 'a re-check gone full screen',
     session: { kind: 'recheck', escalatedAt: new Date().toISOString() },
-    check: (lines) => assert.ok(said(lines).includes('recheck'), `the guide never spoke; its lines: ${JSON.stringify(lines)}`),
+    check: (lines) => {
+      assert.deepEqual(stages(lines), ['escalated']);
+      assert.deepEqual(said(lines), []);
+    },
   },
   // A page opened again carries on from the step the last one reached. Squats are on, as every extra is here, and must not
   // take the place of the steps it was given; until the routine is under way it still tells the server the same progress.
@@ -63,17 +131,19 @@ const CASES = [
       assert.deepEqual(beat.progress, PROGRESS);
     },
   },
-  // A re-check starts its routine as the page opens, so it carries on at once, from the move it was given.
+  // A re-check has no routine, so progress a page once saved for one is left alone, and none is sent.
   {
-    name: 'a re-check gone full screen that a page had got one move into',
+    name: 'a re-check gone full screen with progress from a routine it no longer has',
     session: {
       kind: 'recheck',
       escalatedAt: new Date().toISOString(),
-      progress: { steps: [{ type: 'prompt', id: 'armsOut' }, { type: 'prompt', id: 'turnLeft' }], index: 1, upAt: null, tasks: [{ type: 'prompt', ms: 4000 }], thoughtUsed: false, awaySince: null, exitAt: null },
+      progress: MOVES_PROGRESS,
     },
-    check: (lines) => {
-      assert.deepEqual(resumed(lines), [{ index: 1, steps: 2 }]);
-      assert.deepEqual(lines.filter((line) => line.event === 'step start').map((line) => line.fields.step), ['turnLeft']);
+    beats: 2,
+    check: (lines, beat) => {
+      assert.deepEqual(resumed(lines), []);
+      assert.deepEqual(stages(lines), ['escalated']);
+      assert.equal(beat.progress, null);
     },
   },
   // Progress it cannot use is a fresh start, squats and all. The beat before the settings are in keeps no steps, which
@@ -89,6 +159,17 @@ const CASES = [
       assert.ok(beat.progress.steps.some((step) => step.type === 'squats'), JSON.stringify(beat.progress.steps));
     },
   },
+  // Progress saved while the routine had moves is a fresh start too, on a routine of tasks alone.
+  {
+    name: 'a ringing morning with progress saved while the routine had moves',
+    session: { kind: 'morning', progress: MOVES_PROGRESS },
+    beats: 2,
+    check: (lines, beat) => {
+      assert.deepEqual(resumed(lines), []);
+      assert.equal(beat.progress.index, 0);
+      assert.deepEqual(beat.progress.steps.map((step) => step.type).sort(), ['drink', 'makeBed', 'squats', 'washroom']);
+    },
+  },
   // A morning opens before its ring to warm up: the camera at once, the song and the voice guide only from the ring, on the
   // same page. The wait leaves time for Chrome to start under load.
   {
@@ -99,7 +180,7 @@ const CASES = [
     check: (lines, beat, firstBeat, session, queuedAt) => {
       const ringsAt = Date.parse(session.ringsAt);
       const at = (event) => lines.find((line) => line.event === event)?.at;
-      assert.deepEqual(lines.filter((line) => line.event === 'stage').map((line) => line.fields.stage).slice(0, 2), ['countdown', 'ring']);
+      assert.deepEqual(stages(lines).slice(0, 2), ['countdown', 'ring']);
       assert.ok(at('camera on') < ringsAt, `the camera waited for the ring; its lines: ${JSON.stringify(lines)}`);
       assert.equal(queuedAt.length, 1);
       assert.ok(queuedAt[0] >= ringsAt, `the songs were asked for ${ringsAt - queuedAt[0]} ms before the ring`);
@@ -109,10 +190,11 @@ const CASES = [
   },
 ];
 
-for (const { name, session: shape, beats: awaited = 1, ringsInMs, until = () => true, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
+for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, within = BOOT_TIMEOUT_MS, until = () => true, act, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
   const lines = [];
   // When the page asked for the songs, which it does as the song starts.
   const queuedAt = [];
+  const passes = [];
   let beats = 0;
   let firstBeat = null;
   let lastBeat = null;
@@ -127,24 +209,36 @@ for (const { name, session: shape, beats: awaited = 1, ringsInMs, until = () => 
     ['GET /api/voice/level', ok({ level: 0.3 })],
     ['GET /api/music/queue', async () => (queuedAt.push(Date.now()), { status: 200, json: { queue: [] } })],
     ['POST /api/alarm/heartbeat', async (req, body) => (beats++, (firstBeat ??= body), (lastBeat = body), { status: 200, json: session })],
+    ['POST /api/alarm/pass', async (req, body) => (passes.push(body), { status: 200, json: { ...session, phase: 'passed', passedAt: new Date().toISOString() } })],
     // Kept with when it arrived, so a case can tell what came before the ring.
     ['POST /api/log', async (req, body) => (lines.push({ ...body, at: Date.now() }), { status: 200, json: {} })],
+    ...(room ? [['GET /api/room', ok(room)]] : []),
   ]);
   const server = createServer({ routes });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const profile = mkdtempSync(join(tmpdir(), 'nosnooze-page-'));
-  const chrome = spawn(chromePath(), ['--headless=new', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--disable-speech-api', '--autoplay-policy=no-user-gesture-required', `http://127.0.0.1:${server.address().port}/alarm.html`], { stdio: 'ignore' });
+  const chrome = spawn(chromePath(), ['--headless=new', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--disable-speech-api', '--autoplay-policy=no-user-gesture-required', `http://127.0.0.1:${server.address().port}/alarm.html`], { stdio: 'ignore' });
   // Watched from the start: a Chrome that quits early has already exited by the time the test ends.
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
   try {
     const startedAt = Date.now();
-    while (beats < awaited && errors().length === 0 && Date.now() - startedAt < BOOT_TIMEOUT_MS) await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => beats >= awaited || errors().length > 0, BOOT_TIMEOUT_MS);
     assert.deepEqual(errors(), []);
     assert.ok(beats >= awaited, `the page beat ${beats} of ${awaited} times; its lines: ${JSON.stringify(lines)}`);
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    while (!until(lines) && errors().length === 0 && Date.now() - startedAt < BOOT_TIMEOUT_MS + (ringsInMs ?? 0)) await new Promise((resolve) => setTimeout(resolve, 200));
+    await sleep(SETTLE_MS);
+    await waitFor(() => until(lines) || errors().length > 0, startedAt + within + (ringsInMs ?? 0) - Date.now());
     assert.deepEqual(errors(), []);
-    check?.(lines, lastBeat, firstBeat, session, queuedAt);
+    if (act) {
+      assert.ok(until(lines), `the page never got there; its lines: ${JSON.stringify(lines)}`);
+      const page = await devtools(profile);
+      try {
+        await act(page, lines);
+      } finally {
+        page.close();
+      }
+      assert.deepEqual(errors(), []);
+    }
+    check?.(lines, lastBeat, firstBeat, session, queuedAt, passes);
   } finally {
     // The whole tree of this test's own Chrome, since its helper processes outlive the browser and hold the profile. Under
     // load they can take seconds to let go of it.

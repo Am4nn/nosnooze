@@ -1,11 +1,11 @@
 import { hhmm, KNEES } from './alarm-screen.js';
 import { FIGURE, setPose } from './figures.js';
-import { bodyBox, fitPicture } from './framing.js';
+import { bodyBox, fitPicture, pictureBox } from './framing.js';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const SPLIT_PANEL = { W: 1138, H: 928 };
-const FULL_PANEL = { W: STAGE_W, H: STAGE_H };
+const SPLIT_CELL = { W: 1138, H: 928 };
+const FULL_PANEL = { W: STAGE_W, H: STAGE_H, top: 0 };
 // Kept clear of the panel's right edge so a long tag never runs off it.
 const TAG_ROOM = 240;
 const TAG_LIFT = 58;
@@ -67,8 +67,7 @@ function cameraMarkup(clipId) {
   return `<div class="cam-in"><video muted playsinline></video><img class="sghost" alt="">
     <svg class="rings" aria-hidden="true"><circle/><circle/><circle/></svg><svg class="over" aria-hidden="true">
     <defs><clipPath id="${clipId}"><rect class="fill-clip" x="0" y="0" width="0" height="0"/></clipPath></defs>
-    <g class="sk">${skeleton}</g><g class="fill" clip-path="url(#${clipId})">${skeleton}</g>
-    <svg class="fig ghost" viewBox="0 0 120 140">${FIGURE}</svg></svg></div>
+    <g class="sk">${skeleton}</g><g class="fill" clip-path="url(#${clipId})">${skeleton}</g></svg></div>
     <span class="ptag">${icon('person')}<span></span></span>
     <span class="kneetag">${icon('down')}Knees out of frame</span>
     <span class="plate empty">Out of frame · waiting</span>
@@ -92,20 +91,21 @@ function drawSkeleton(group, points) {
   for (const [name, d] of Object.entries(paths)) group.querySelector(`.${name}`).setAttribute('d', d);
 }
 
-function createCamera(el, clipId, panel) {
+// `place` gives the box the picture is shown in, for the picture's size: the split view's takes the picture's shape, so
+// the picture fills it whole.
+function createCamera(el, clipId, place) {
   el.innerHTML = cameraMarkup(clipId);
   const q = (selector) => el.querySelector(selector);
   const inner = q('.cam-in');
   const video = q('video');
   const over = q('.over');
-  const ghost = q('.ghost');
   const tag = q('.ptag');
   const clip = q('.fill-clip');
   const selfieGhost = q('.sghost');
   const rings = q('.rings');
   let sensor = null;
+  let panel = null;
   let fit = null;
-  let ghostPose = null;
   let tagKey = '';
   let markKey = '';
 
@@ -128,23 +128,34 @@ function createCamera(el, clipId, panel) {
     });
   }
 
+  // Fitted to the picture as it is now; a camera can change its size after it starts, so this runs again whenever it does.
+  function fitToPicture() {
+    if (!video.videoWidth) return;
+    sensor = { w: video.videoWidth, h: video.videoHeight };
+    panel = place(sensor);
+    Object.assign(el.style, { top: `${panel.top}px`, height: `${panel.H}px`, bottom: 'auto' });
+    fit = fitPicture(panel, sensor);
+    inner.style.transform = `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.z})`;
+    video.style.width = `${sensor.w}px`;
+    video.style.height = `${sensor.h}px`;
+    selfieGhost.style.width = `${sensor.w}px`;
+    selfieGhost.style.height = `${sensor.h}px`;
+    for (const svg of [over, rings]) {
+      svg.setAttribute('viewBox', `0 0 ${sensor.w} ${sensor.h}`);
+      svg.setAttribute('width', sensor.w);
+      svg.setAttribute('height', sensor.h);
+    }
+    markKey = '';
+    el.classList.add('fitted');
+  }
+  video.addEventListener('resize', fitToPicture);
+
   return {
     video,
     async attach(stream) {
       video.srcObject = stream;
       await video.play();
-      sensor = { w: video.videoWidth, h: video.videoHeight };
-      fit = fitPicture(panel, sensor);
-      inner.style.transform = `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.z})`;
-      video.style.width = `${sensor.w}px`;
-      video.style.height = `${sensor.h}px`;
-      selfieGhost.style.width = `${sensor.w}px`;
-      selfieGhost.style.height = `${sensor.h}px`;
-      for (const svg of [over, rings]) {
-        svg.setAttribute('viewBox', `0 0 ${sensor.w} ${sensor.h}`);
-        svg.setAttribute('width', sensor.w);
-        svg.setAttribute('height', sensor.h);
-      }
+      fitToPicture();
     },
     // Returns the centre of their body on screen, or null when nobody is drawn.
     render(cam) {
@@ -173,16 +184,6 @@ function createCamera(el, clipId, panel) {
       clip.setAttribute('y', (box.y1 - steps(cam.hold) * height).toFixed(1));
       clip.setAttribute('width', sensor.w);
       clip.setAttribute('height', cam.hold > 0 ? sensor.h : 0);
-
-      const ghostOn = Boolean(cam.ghost && torsoSeen);
-      ghost.classList.toggle('on', ghostOn);
-      if (ghostOn) {
-        if (ghostPose !== cam.ghost) setPose(ghost, (ghostPose = cam.ghost));
-        ghost.setAttribute('x', (hips.x - 60 * unit).toFixed(1));
-        ghost.setAttribute('y', (hips.y - 80 * unit).toFixed(1));
-        ghost.setAttribute('width', (120 * unit).toFixed(1));
-        ghost.setAttribute('height', (140 * unit).toFixed(1));
-      }
 
       tag.classList.toggle('on', Boolean(cam.tag));
       if (cam.tag) {
@@ -264,10 +265,8 @@ export function createView() {
   fitStage(stage);
   addEventListener('resize', () => fitStage(stage));
   for (const row of document.querySelectorAll('.status')) row.innerHTML = STATUS;
-  const split = createCamera($('cam'), 'hold-split', SPLIT_PANEL);
-  const full = createCamera($('fullcam'), 'hold-full', FULL_PANEL);
-  const target = $('tbox').querySelector('svg');
-  target.innerHTML = FIGURE;
+  const split = createCamera($('cam'), 'hold-split', (sensor) => pictureBox(SPLIT_CELL, sensor));
+  const full = createCamera($('fullcam'), 'hold-full', () => FULL_PANEL);
   const timeline = createTimeline($('track'));
   const meter = $('meter');
   const fullLayer = $('full');
@@ -276,8 +275,8 @@ export function createView() {
   // The selfie's one control, on the camera it is about; Esc does the same.
   $('cam').insertAdjacentHTML('afterend', '<button class="skip" type="button" hidden>Skip today<kbd>Esc</kbd></button>');
   const skip = $('cam').nextElementSibling;
+  const upButton = $('upbtn');
   let rowsKey = '';
-  let targetPose = null;
   let quoteKey = '';
   let phraseKey = '';
   let planKey = '';
@@ -322,7 +321,7 @@ export function createView() {
     rows.forEach((r, i) => {
       const cell = list.children[i];
       setClass(cell, `rc ${r.state}`);
-      setText(cell.querySelector('.sw span'), { next: 'Next', now: 'Now', done: 'Done', again: 'Again' }[r.state]);
+      setText(cell.querySelector('.sw span'), { next: 'Next', now: 'Now', done: 'Done', again: 'Again', skipped: 'Skipped' }[r.state]);
     });
   }
 
@@ -409,6 +408,7 @@ export function createView() {
     pilot: $('pilot'),
     pilotEntry: $('pentry'),
     skip,
+    upButton,
     video: split.video,
     attach(stream) {
       return Promise.all([split.attach(stream), full.attach(stream)]);
@@ -418,6 +418,11 @@ export function createView() {
       renderFull(m);
       rehearsalTag.hidden = !m.rehearsal;
       skip.hidden = !m.skip;
+      // Focused as it appears, so Enter or Space presses it too, unless that would take a field from under their typing.
+      if (upButton.hidden === m.upButton) {
+        upButton.hidden = !m.upButton;
+        if (m.upButton && document.activeElement?.tagName !== 'INPUT') upButton.focus();
+      }
       const cmd = $('cmd');
       setText(cmd, m.command[0], 60);
       setClass(cmd, `lg cmd ${m.command[1]}`);
@@ -425,8 +430,6 @@ export function createView() {
       renderMeter(m.meter);
       $('band').classList.toggle('on', m.band);
       $('stamp').classList.toggle('on', m.stamp);
-      $('tbox').classList.toggle('on', Boolean(m.target));
-      if (m.target && m.target !== targetPose) setPose(target, (targetPose = m.target));
       renderRows(m.rows);
       setText($('phase'), m.phase[0], 20);
       setClass($('phase'), `lg ph ${m.phase[1]}`);

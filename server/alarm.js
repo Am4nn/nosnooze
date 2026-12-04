@@ -109,7 +109,7 @@ export class AlarmController {
     return this.#apply({ type: 'stop' });
   }
 
-  // A re-check opens in a window and looks first, with the song off. Seen back in bed, or not seen at all in time, it goes
+  // A re-check opens in a window and looks first, with the song off. Seen back in bed, or left without a click, it goes
   // full screen with the song: the page asks for that once, and asking again changes nothing.
   async escalate() {
     if (this.#session?.phase !== 'ringing' || this.#session.kind !== 'recheck') throw new Error('Only a ringing re-check goes full screen.');

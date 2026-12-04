@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { countdownLeft, ringTime, screenModel, standLine } from '../public/js/alarm-screen.js';
 import { boxPolygon } from '../public/js/logic/room.js';
+import { startRecheck } from '../public/js/logic/quick-check.js';
 import { startRoutine } from '../public/js/logic/routine.js';
 import { startSelfie } from '../public/js/logic/selfie.js';
 
 const RING = Date.parse('2026-12-03T06:30:00');
-const STEPS = [{ type: 'prompt', id: 'handsOnHips' }, { type: 'drink' }];
+const STEPS = [{ type: 'drink' }, { type: 'washroom' }];
 const state = (over = {}) => ({
   session: { kind: 'morning', phase: 'ringing', startedAt: new Date(RING).toISOString() },
   stage: 'routine',
@@ -104,7 +105,7 @@ test('knees out of view for a second asks them to step back', () => {
   assert.equal(m.sub, 'I need to see your knees.');
   assert.equal(m.cam.kneesOut, true);
   assert.equal(m.cam.tag[0], 'Too close');
-  assert.equal(screenModel(state({ obs: { state: 'sitting' }, points, unsteadySince: 0 }), 999, RING).command[0], 'Hands on hips');
+  assert.equal(screenModel(state({ obs: { state: 'sitting' }, points, unsteadySince: 0 }), 999, RING).command[0], 'Drink water');
 });
 
 test('sitting with the knees in view asks them to stand where their knees show', () => {
@@ -153,7 +154,7 @@ test('an early check-in looks like a morning: the full ring view, then the routi
   assert.deepEqual(ring.phase, ['Ringing', 'amber']);
   const routine = screenModel(state({ session }), 0, RING);
   assert.deepEqual(routine.phase, ['Routine', 'yellow']);
-  assert.equal(routine.meter.label, 'Hold · move 1 of 1');
+  assert.equal(routine.meter.label, 'Drinking');
 });
 
 const REHEARSAL = { kind: 'rehearsal', phase: 'ringing', startedAt: new Date(RING - 30_000).toISOString(), ringsAt: new Date(RING).toISOString() };
@@ -250,7 +251,7 @@ test('the rehearsal tag stays through the ring, the routine, the wait and the de
   assert.deepEqual(wait.timeline.nodes.map((n) => n.label), ['Ring 06:30', 'Done 06:35', 'Re-check 06:36']);
   assert.equal(wait.timeline.wait, null);
   const recheck = { kind: 'recheck', phase: 'ringing', startedAt: new Date(passedAt + 60_000).toISOString(), rehearsal: true };
-  assert.equal(screenModel(state({ session: recheck }), 0, passedAt + 60_000).rehearsal, true);
+  assert.equal(screenModel(state({ session: recheck, stage: 'quick', steps: [], rs: null, recheck: startRecheck(0) }), 0, passedAt + 60_000).rehearsal, true);
   assert.equal(screenModel(state(), 0, RING).rehearsal, false);
 });
 
@@ -381,7 +382,6 @@ test('a later selfie shows the reference with rings as wide as the tolerance, an
   assert.equal(m.cam.selfie.mark, MARK);
   assert.ok(Math.abs(m.cam.selfie.reach - 0.015) < 1e-9);
   assert.equal(m.cam.selfie.holding, true);
-  assert.equal(m.cam.ghost, null);
 });
 
 test('once the selfie is saved the Done screen says so, and so does the camera', () => {
@@ -470,7 +470,7 @@ test('the pilot exit shows while a real alarm or re-check rings, until 7 Decembe
   assert.deepEqual(screenModel(state({ stage: 'ring', pilotOpen: false, stopPhrase: '' }), 0, RING).pilot, { open: false, phrase: '' });
   assert.ok(screenModel(state({ fallback: 'camera', phrase: 'amber' }), 0, RING).pilot);
   const recheck = { kind: 'recheck', phase: 'ringing', startedAt: new Date(RING).toISOString() };
-  assert.ok(screenModel(state({ session: recheck }), 0, until - 1).pilot);
+  assert.ok(screenModel(state({ session: recheck, stage: 'escalated', steps: [], rs: null, recheck: startRecheck(0) }), 0, until - 1).pilot);
   assert.equal(screenModel(state(), 0, until).pilot, false);
   assert.equal(screenModel(state({ session: REHEARSAL }), 0, RING).pilot, false);
   assert.equal(screenModel(state({ stage: 'done' }), 0, RING).pilot, false);
@@ -479,36 +479,85 @@ test('the pilot exit shows while a real alarm or re-check rings, until 7 Decembe
 });
 
 const RECHECK = { kind: 'recheck', phase: 'ringing', startedAt: new Date(RING).toISOString() };
+const ESCALATED = { ...RECHECK, escalatedAt: new Date(RING + 2 * 60_000).toISOString() };
+// A re-check has no routine; `up` is how its look judged them up, or null.
+const rechecking = (stage, up, over = {}) => state({ session: stage === 'quick' ? RECHECK : ESCALATED, stage, stageAt: 1000, steps: [], rs: null, recheck: { ...startRecheck(1000), up }, obs: { state: 'away' }, unsteadySince: 0, ...over });
 
 test('the re-check first looks in its window: quick check, the song off, the live picture, and a countdown to the full screen', () => {
-  const m = screenModel(state({ session: RECHECK, stage: 'quick', stageAt: 1000, obs: { state: 'away' }, unsteadySince: 0 }), 31_000, RING);
+  const m = screenModel(rechecking('quick', null), 31_000, RING);
   assert.deepEqual(m.command, ['Quick check', '']);
   assert.equal(m.sub, 'Are you up? Stand in view.');
   assert.deepEqual(m.song, { level: 0, mode: 'off' });
   assert.deepEqual(m.phase, ['Re-check', 'yellow']);
-  assert.deepEqual(m.meter, { kind: 'count', p: 30_000 / 180_000, value: '2:30', label: 'Rings in' });
+  assert.deepEqual(m.meter, { kind: 'count', p: 30_000 / 120_000, value: '1:30', label: 'Rings in' });
   assert.deepEqual(m.rows, []);
   assert.equal(m.full, null);
   assert.equal(m.cam.on, true);
   assert.equal(m.typing, false);
+  assert.equal(m.upButton, false);
 });
 
-test('with the camera down the quick check offers typing like any other stage', () => {
-  const m = screenModel(state({ session: RECHECK, stage: 'quick', camera: 'off', obs: null, fallback: 'camera', phrase: 'amber anchor' }), 0, RING);
+test('once the quick check has them up it asks for the button, still counting down to the full screen', () => {
+  for (const up of ['standing', 'bed empty']) {
+    const m = screenModel(rechecking('quick', up), 61_000, RING);
+    assert.deepEqual([m.command, m.sub], [["Press I'm up", ''], 'Click it, or press Enter.']);
+    assert.equal(m.upButton, true);
+    assert.deepEqual([m.meter.label, m.meter.value], ['Rings in', '1:00']);
+    assert.deepEqual(m.song, { level: 0, mode: 'off' });
+  }
+});
+
+test('with the camera down the quick check offers typing like any other stage, and no button', () => {
+  const m = screenModel(rechecking('quick', 'standing', { camera: 'off', obs: null, fallback: 'camera', phrase: 'amber anchor' }), 0, RING);
   assert.deepEqual(m.command, ['Type the phrase', '']);
   assert.equal(m.meter.kind, 'none');
   assert.deepEqual(m.typing, { phrase: 'amber anchor', typedWords: 0, wrong: false });
+  assert.equal(m.upButton, false);
 });
 
 test('a re-check rings from when it went full screen, so its song climbs from there', () => {
-  const escalatedAt = new Date(RING + 3 * 60_000).toISOString();
-  assert.equal(ringTime({ ...RECHECK, escalatedAt }), RING + 3 * 60_000);
+  assert.equal(ringTime(ESCALATED), RING + 2 * 60_000);
   assert.equal(ringTime(RECHECK), RING);
 });
 
-test('a re-check that went full screen asks them to get up, not for a quick check', () => {
-  const steps = [{ type: 'prompt', id: 'armsOut' }];
-  const look = (session) => screenModel(state({ session, steps, rs: startRoutine(steps, 0), obs: { state: 'away' }, unsteadySince: 0 }), 31_000, RING).command;
-  assert.deepEqual(look(RECHECK), ['Quick check', '']);
-  assert.deepEqual(look({ ...RECHECK, escalatedAt: new Date(RING + 60_000).toISOString() }), ['Get up', '']);
+test('full screen, the re-check asks them to get up with the song climbing, and has no routine', () => {
+  const m = screenModel(rechecking('escalated', null, { level: 0.6 }), 31_000, RING);
+  assert.deepEqual([m.command, m.sub], [['Get up', ''], 'Stand in view. Gives up 06:40.']);
+  assert.deepEqual(m.phase, ['Re-check', 'yellow']);
+  assert.deepEqual([m.meter.kind, m.meter.label], ['volume', 'Louder until you stand']);
+  assert.equal(m.song.mode, 'rising');
+  assert.equal(m.full, null);
+  assert.deepEqual(m.rows, []);
+  assert.equal(m.upButton, false);
+  const hidden = screenModel(rechecking('escalated', null, { obs: { state: 'sitting', legsHidden: true, blockedBy: 'chair' } }), 31_000, RING);
+  assert.deepEqual(hidden.command, ['Move the chair aside', '']);
+  assert.deepEqual(screenModel(rechecking('escalated', null, { darkSince: 0 }), 31_000, RING).command, ['Turn a light on', '']);
+});
+
+test('full screen, once they are seen up the song is quiet and the screen asks for the button', () => {
+  const m = screenModel(rechecking('escalated', 'seen up', { obs: { state: 'standing' }, quiet: { on: true, why: 'up', idleSinceMs: 0 } }), 31_000, RING);
+  assert.deepEqual([m.command, m.sub], [["Press I'm up", ''], 'Click it, or press Enter.']);
+  assert.equal(m.upButton, true);
+  assert.deepEqual(m.song, { level: 0, mode: 'silent' });
+  assert.equal(m.meter.kind, 'none');
+  assert.equal(m.quietNote, '');
+  // Back in bed the button goes, and the song is back.
+  const back = screenModel(rechecking('escalated', null, { obs: { state: 'lying' }, quiet: { on: false, why: 'lying' }, level: 1 }), 31_000, RING);
+  assert.deepEqual([back.command[0], back.upButton, back.song.mode], ['Get up', false, 'max']);
+});
+
+test('the button is only ever offered by a re-check that is still looking', () => {
+  const up = (over) => screenModel({ ...rechecking('quick', 'standing'), ...over }, 0, RING).upButton;
+  assert.equal(up({}), true);
+  for (const stage of ['ring', 'routine', 'done', 'ended']) assert.equal(up({ stage, session: { ...PASSED, kind: 'recheck' }, steps: STEPS, rs: startRoutine(STEPS, 0) }), false, stage);
+  assert.equal(up({ recheck: null, stage: 'ring' }), false);
+});
+
+test('a step let go shows as skipped in the list, with no done stamp or done command', () => {
+  const m = screenModel(state({ rs: { ...startRoutine(STEPS, 0), index: 1, letGo: [0] }, obs: { state: 'standing' }, unsteadySince: null }), 5000, RING);
+  assert.deepEqual(m.rows.map((r) => r.state), ['skipped', 'now']);
+  assert.equal(m.stamp, false);
+  assert.deepEqual(m.command, ['Go to the washroom', '']);
+  const done = screenModel(state({ stage: 'done', rs: { ...startRoutine(STEPS, 0), index: 2, letGo: [0], done: true } }), 5000, RING);
+  assert.deepEqual(done.rows.map((r) => r.state), ['skipped', 'done']);
 });

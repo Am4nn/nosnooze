@@ -128,7 +128,7 @@ test('a volume reading with no level says it could not be read, not that the sou
 test('vision: empty model, Ollama down, model missing, digest checks', async () => {
   const empty = byId(await runChecks(deps({ settings: { visionModel: '' } })), 'vision');
   assert.equal(empty.ok, false);
-  assert.equal(empty.detail, 'Vision model not set up \u2014 bed check falls back to a stretch');
+  assert.equal(empty.detail, 'Vision model not set up \u2014 bed step is skipped');
   const down = byId(await runChecks(deps({ deps: { ollamaModels: async () => { throw new Error('Ollama is not installed'); } } })), 'vision');
   assert.equal(down.ok, false);
   assert.equal(down.detail, 'Ollama is not installed');
@@ -154,7 +154,7 @@ test('vision says how long the last warm-up took to load the model', async () =>
   assert.equal(otherModel.detail, 'moondream ready');
 });
 
-test('vision says how often this week a bed check gave way to a stretch', async () => {
+test('vision says how often this week a bed step was skipped', async () => {
   const skipped = ['2026-11-20T06:40:00Z', '2026-11-30T06:41:00Z', '2026-12-02T06:45:00Z'];
   const vision = byId(await runChecks(deps({ deps: { pinnedDigest: () => 'abc', loadSkippedBedChecks: () => skipped } })), 'vision');
   assert.equal(vision.ok, true);

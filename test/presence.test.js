@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { hipCentre, midpoint } from '../public/js/logic/pose.js';
 import { seePeople, startPresence, UP_HOLD_MS } from '../public/js/logic/presence.js';
 import { bedZoneOrSeen, boxPolygon, emptyRoom, smoothBed } from '../public/js/logic/room.js';
-import { quickCheck, startQuickCheck } from '../public/js/logic/quick-check.js';
+import { quickCheck, startRecheck } from '../public/js/logic/quick-check.js';
 import { liesInBed, LYING_RESTART_MS, startRoutine, stepRoutine, WASHROOM_AWAY_MS } from '../public/js/logic/routine.js';
 import { lieVerdict } from '../public/js/logic/setup.js';
 import { roomQuiet, trackAbsence } from '../public/js/logic/volume.js';
@@ -149,20 +149,20 @@ test('only lying counts: sitting on the bed and then not seen is away, as before
   assert.ok(seen.slice(30).every((s) => s.state === 'away' && !s.unseenInBed && s.person === null));
 });
 
-test('a re-check is held by nobody it has not seen lying for a while: an empty bed or a moment of lying passes it; someone lying and then lost under the covers takes it full screen', () => {
+test('a re-check is held by nobody it has not seen lying for a while: an empty bed or a moment of lying counts as up; someone lying and then lost under the covers takes it full screen', () => {
   const look = (frames) => {
     let tracker = startPresence(true);
-    let check = startQuickCheck(0);
+    let check = startRecheck(0);
     for (const [i, poses] of frames.entries()) {
       const seen = seePeople(tracker, poses, { aspect: 1, bed: BED, objects: [], nowMs: i * FRAME_MS });
       tracker = seen.tracker;
       check = quickCheck(check, { ...seen, bed: BED, lit: true }, i * FRAME_MS);
       if (check.decision) return [check.decision, check.why];
     }
-    return null;
+    return check.up;
   };
-  assert.deepEqual(look(repeat(framesFor(11_000), [])), ['pass', 'bed empty']);
-  assert.deepEqual(look([...repeat(10, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(11_000), [])]), ['pass', 'bed empty']);
+  assert.equal(look(repeat(framesFor(11_000), [])), 'bed empty');
+  assert.equal(look([...repeat(10, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(11_000), [])]), 'bed empty');
   assert.deepEqual(look([...repeat(30, [lyingAt(0.55, 0.55)]), ...repeat(framesFor(11_000), [])]), ['escalate', 'in bed']);
 });
 

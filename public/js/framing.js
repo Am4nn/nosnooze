@@ -23,6 +23,13 @@ export function bodyBox(points, sensor) {
   };
 }
 
+// A box the panel's width and the picture's own shape, no taller than the panel, and `top` down so it sits centred in it:
+// the picture fills it whole, with nothing cropped and no bands.
+export function pictureBox(panel, sensor) {
+  const H = Math.min(panel.H, (panel.W * sensor.h) / sensor.w);
+  return { W: panel.W, H, top: (panel.H - H) / 2 };
+}
+
 // z is screen px per sensor px and (tx, ty) where the picture's top left lands: as large as fits, centred.
 export function fitPicture(panel, sensor) {
   const z = Math.min(panel.W / sensor.w, panel.H / sensor.h);

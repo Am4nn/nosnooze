@@ -268,7 +268,7 @@ Motion exists only to explain a state change: you moved, a hold is filling, a st
 Near-black and chalk, with three signal colours that each mean exactly one thing.
 
 ### Primary
-- **Signal Yellow** (#FFC53D): "do this now", and nothing else. Used for the command text, the hold fill (bar and skeleton), the "Now" routine number, the morning timeline's current-time dot, the move-counted stamp, the primary button and the focus ring. 12.4:1 on ground.
+- **Signal Yellow** (#FFC53D): "do this now", and nothing else. Used for the command text, the hold fill (bar and skeleton), the "Now" routine number, the morning timeline's current-time dot, the step-counted stamp, the primary button and the focus ring. 12.4:1 on ground.
 
 ### Secondary
 - **Waiting Amber** (#FF9A3C): waiting, rising, not yet. Used for rising volume (status and meter), countdowns (re-check, away timer), "next" timeline nodes, the "Too close" and "Walking away" camera tags, and the local-AI-is-looking sweep. 9.3:1 on ground.
@@ -351,14 +351,13 @@ Build the alarm as a fixed 1920×1080 stage and scale it uniformly to the screen
 - Command box (margin-top 34px, fixed 252px).
 - Sub-line (margin-top 18px, min-height 60px, one line, no wrap).
 - Meter (margin-top 30px): label row, then a 30px bar plus a number.
-- Routine list, pinned to the bottom (6 rows × 44px, 2px gaps; 7 rows × 37px with the squats task).
+- Routine list, pinned to the bottom (3 rows × 44px, 2px gaps; 4 with the squats task).
 
 The restart band overlays the left column at top 402px. The meter keeps its space when empty (opacity 0), so the list never moves.
 
-**Camera column:** the live view fills the whole 1138×928 cell, edge to edge.
+**Camera column:** the live view is a box the cell's full 1138px wide and as tall as the picture's own shape makes it (640px for a 16:9 camera, 854px for 4:3, never more than the cell's 928px), centred top to bottom in the cell, so the whole picture fills it with nothing cropped. It is fitted again whenever the picture changes size, and shows nothing of its own until it first is. The rest of the cell is Ground; the labels and plates below keep their places in the cell.
 - "You · live" label on a Ground plate at 28px, 24px.
-- Target box at the top-right corner.
-- Move-counted stamp at right 28px, top 250px.
+- Step-counted stamp at right 28px, top 250px.
 - The quiet line (on the routine) 12px right of the label, at the same top.
 - Pilot exit, or a rehearsal's tag, at the bottom-right corner, 28px in and 24px up.
 
@@ -389,7 +388,7 @@ The restart band overlays the left column at top 402px. The meter keeps its spac
 
 Flat. There are no shadows anywhere. Depth comes only from tone (Ground, then Panel, then Panel Done) and from 1–2px rules. Overlays on the camera are solid Ground plates, never translucent or blurred. One exception that isn't elevation: timeline dots carry a 6px Ground ring (`box-shadow: 0 0 0 6px #0C0C0B`) so they cut cleanly through the line behind them.
 
-**The Solid Plate Rule.** Anything over video sits on solid Ground (labels, target box) or a solid signal colour (tags, band). No glass, no blur, no scrims, no gradients.
+**The Solid Plate Rule.** Anything over video sits on solid Ground (labels, plates) or a solid signal colour (tags, band). No glass, no blur, no scrims, no gradients.
 
 ## Shapes
 
@@ -412,7 +411,7 @@ The answer to "what is on?". Three items: **Song**, **Lamp**, **Camera**.
 
 ### Command block
 The one instruction.
-- **Text:** Command type, Signal Yellow. It becomes Chalk when something is completed ("Stretch done", "Done", "All done") and Alarm Red on restart ("Get up"). Fixed 252px box; long commands wrap to a second line inside it.
+- **Text:** Command type, Signal Yellow. It becomes Chalk when something is completed ("Water done", "Done", "All done") and Alarm Red on restart ("Get up"). Fixed 252px box; long commands wrap to a second line inside it.
 - **Sub:** one sentence of guidance in Chalk 2.
 - **Change motion:** the new text enters from 60px below with a fade (380ms, cubic-bezier(.2,.8,.2,1)). The sub does the same from 24px below.
 - **Restart band:** 92px Red Band strip across the left column at top 402px. It shows the restart icon (52px) and "BACK IN BED · STARTING OVER" (Extra Condensed 60px, Ink). It slides in from the left (translateX(-101%) to 0, 450ms, cubic-bezier(.2,.8,.2,1)), holds about 2 s and slides out the same way.
@@ -422,7 +421,7 @@ One bar plus a number under the sub-line, in one of four kinds:
 
 | Kind | Fill | Number | Label |
 |---|---|---|---|
-| **hold** | Yellow, linear over the hold time | Seconds left ("0.6 s") | "Hold · move 1 of 2" |
+| **hold** | Yellow, linear over the hold time | Seconds left ("0.6 s") | "Drinking" |
 | **volume** | Amber, red at full | "80%" | "Louder until you stand" / "Full volume" |
 | **countdown** | Amber | "17:53" | "Re-check in" |
 | **none** | Space kept, opacity 0 | | |
@@ -432,7 +431,7 @@ The track is Panel with a 2px Rule inset; the fill animates by `scaleX` only.
 **Squats task:** "10 squats" / "Down and up, knees in view." Its meter is a hold that fills a tenth per squat, with the count as the number ("4" and "/ 10" as the unit) and "Squats" as the label. A squat only counts with the knees in view. Mid-squat they are not standing, but the song stays steady, never rising, while they are seen and not lying down.
 
 ### Routine list
-Where you are in the routine. Six rows of 44px, 2px Rule gaps, pinned to the bottom of the left column. The squats task makes seven rows of 37px, with 34px number squares and figures, so the list keeps its height. Columns: 46px number square, 40×48 mini pose figure, name (28px/750), state word on the right (24px/750).
+Where you are in the routine: one row per task, three of 44px (four with the squats task), 2px Rule gaps, pinned to the bottom of the left column. Columns: 46px number square, 40×48 mini pose figure, name (28px/750), state word on the right (24px/750).
 
 | State | Number square | Name | State word | Mini figure |
 |---|---|---|---|---|
@@ -440,6 +439,7 @@ Where you are in the routine. Six rows of 44px, 2px Rule gaps, pinned to the bot
 | **Now** | Yellow fill, Ink number | Chalk | "Now", yellow | Yellow |
 | **Done** | Chalk fill, Ink number | Chalk | Check icon + "Done", Chalk | Chalk 2 |
 | **Again** (after restart) | Red fill | Chalk | "Again", red | — |
+| **Skipped** (a step let go) | 2px Rule ring, Dim number | Chalk 2 | "Skipped", Chalk 2 | Dim |
 
 Colours change over 300ms.
 
@@ -465,7 +465,7 @@ Where you are in the whole morning. It is a real-time ruler from the ring time t
 - **Legend:** the phase word, coloured by phase: Ringing amber, Routine yellow, Restart red, Selfie yellow, Waiting amber, Re-check yellow, Finished chalk.
 
 ### Live camera panel
-The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). The picture is fitted inside the panel as large as it can be and centred, with Camera Ground around it; it never zooms or follows you, since a crop of a laptop camera looks soft and its moves feel laggy. Frames stay in memory, are drawn to the screen, and are never saved or sent.
+The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). In the split view the panel takes the picture's shape (see Camera column), so the picture fills it exactly; in the full views it is fitted inside the screen as large as it can be and centred, with Camera Ground around it. Either way it is never cropped, and it never zooms or follows you, since a crop of a laptop camera looks soft and its moves feel laggy. Frames stay in memory, are drawn to the screen, and are never saved or sent.
 
 **Edge cases**
 
@@ -480,15 +480,12 @@ The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sens
 - **Pose skeleton:** Chalk lines (1.7 units) and joint dots (2.3 units, ground outline).
 - **Hold fill:** a yellow copy of the skeleton, revealed from the feet up by a clip that rises linearly with hold progress.
 - **Knee joints:** turn yellow when the knees are visible.
-- **Target ghost:** the target pose in Chalk at 26% opacity on your body.
 
 **Person tag:** a 42px square tag that follows the top-left of your box, kept inside the panel. Chalk with Ink text by default: "You", "Walking", "Up". Amber for "Too close" and "Walking away", red for "In bed" (on restart), yellow for "Holding". Each has a 24px icon.
 
-**Target box:** a Ground plate at the panel's top-right corner holding a 120×140 solid Chalk pose figure and "Target". It fades in and out (300ms) with each prompt.
-
 **Camera off:** video fades to 0 (500ms). A camera-off icon (110px), "Camera off" (42px/750) and "Nothing was saved" (24px) fade in; after a morning selfie was kept, "Only the selfie was saved".
 
-**Move-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
+**Step-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
 
 ### Typing backup
 The camera is the way through the alarm. Typing stands in only while it is down, and gives way again once it is back.
@@ -501,7 +498,7 @@ The camera is the way through the alarm. Typing stands in only while it is down,
 
 ### Quiet once up, and the pilot exit
 **Quiet once up.** The song wakes them; once they are up it has done its job, so it goes quiet by itself. There is no mute control.
-- From the moment they stand (the Up view, or a re-check's first stand) the song fades to 0 over 2 s, and it stays at 0 through the Thought and the routine while the routine is on track: a step finished, a hold filling, a squat counted, the walk to the bed. The camera keeps watching and the routine runs on.
+- From the moment they stand (the Up view, or a re-check gone full screen seeing them up) the song fades to 0 over 2 s, and it stays at 0 through the Thought and the routine while the routine is on track: a step finished, a hold filling, a squat counted, the walk to the bed. The camera keeps watching and the routine runs on.
 - The Song status reads "Quiet", and the volume meter makes way as it does for a steady song (in the dark it reads "Quiet while you're on track").
 - A Ground plate beside the camera label (24px/750, Chalk 2) says so: "Quiet while you're on track".
 - **It comes back at full,** at once and with no climb:
@@ -518,12 +515,13 @@ The camera is the way through the alarm. Typing stands in only while it is down,
 
 ### Voice guide
 An opt-in Morning extra: a calm voice says each step, so the routine can be followed from across the room without reading the screen.
-- **Lines:** a fixed set, one per step and stretch, "One" to "Ten" for squats and a few state lines, recorded once and kept on the laptop. A line with no recording is read by a voice on the laptop itself (rate 0.9), and skipped when there is none. Nothing goes online.
+- **Lines:** a fixed set, one per step, "One" to "Ten" for squats and a few state lines, recorded once and kept on the laptop. A line with no recording is read by a voice on the laptop itself (rate 0.9), and skipped when there is none. Nothing goes online.
 - **When it speaks:**
-  - As the routine starts: the greeting ("Good morning!… You're up.", or the re-check's "Hey… just checking in." once it has gone full screen), then the first step.
-  - Each step after it: "On to the next one", then the step. Each squat counted: its number.
+  - As the routine starts: the greeting ("Good morning!… You're up."), then the first step.
+  - In a re-check gone full screen, once they are seen up: "There you are!… Just press I'm up, and that's it.", again every 30 s until they do.
+  - Each step after it: "On to the next one", then the step; after a step let go, only the step. Each squat counted: its number.
   - What the screen asks beyond the step, as it first shows: the hints (step into view, knees out of view, legs hidden), the bed check and a bed not made, and a washroom trip that was too quick, went by another door, or counted.
-  - The song coming back: "Back in bed?…" after lying down, "The music's back…" after a stall or a long time away.
+  - The song coming back: "Back in bed?…" after lying down, "The music's back…" after a stall or a long time away (in a re-check, only lying down is said).
   - The selfie's first line as it starts, and "All done!" once the pass is in.
   - Again every 30 s while a step makes no progress (the hint while one shows), never while away on the washroom step or back in bed.
   - Never in the countdown or the ring: the song does that job. Never in the re-check's quick check, until "All done!" if it passes.
@@ -532,7 +530,7 @@ An opt-in Morning extra: a calm voice says each step, so the routine can be foll
 - **One at a time,** from a queue. A squat count takes the place of any line still waiting.
 
 ### Pose figure system
-One jointed rig used for the target box, the mini figures and the ghost.
+One jointed rig used for the routine list's mini figures.
 - **Geometry:** a 120×140 view box. Hip (60,80), torso to (60,44), head dot at (60,26), shoulders at (60,46).
 - **Bones:** upper arm 20 units, forearm 19, thigh 26, shin 25.
 - **Strokes:** 11 units with round caps; head stroke 21.
@@ -540,20 +538,11 @@ One jointed rig used for the target box, the mini figures and the ghost.
 
 | Pose | Upper arm L / R | Forearm L / R | Thigh L / R | Shin L / R | Root / torso |
 |---|---|---|---|---|---|
-| stand | 12 / −12 | | 6 / −6 | | |
-| arms out | 90 / −90 | | 6 / −6 | | |
-| hands on hips | 50 / −50 | −70 / 70 | 6 / −6 | | |
-| hands on head | 140 / −140 | 65 / −65 | 6 / −6 | | |
-| turn left | 38 / 30 | −30 / −24 | 16 / −4 | −14 / 0 | |
 | drink | 14 / −60 | 0 / −148 | 7 / −7 | | cup on right hand |
 | walk | −22 / 22 | −8 / 10 | 24 / −20 | −4 / 14 | |
 | make the bed | 112 / 120 | | 6 / −4 | −10 / 0 | root translate(16,0), torso −68 |
-| lie | 4 / −4 | | 3 / −3 | | root translate(0,42) rotate(−90) scale(.85) |
 | squat | 45 / −45 | −135 / 135 | 55 / −55 | −55 / 55 | root translate(0,11) |
 
-- **Turn right** mirrors turn left.
-- **Step back** is stand with root translate(0,14) scale(.78).
-- **Prompt commands:** "Arms out", "Hands on hips", "Hands on head", "Turn left", "Turn right", "Step back". There are no hands-up prompts: the camera frames you head to feet with no room above your head.
 - **Pose change:** every joint rotates to its new angle over 500ms, cubic-bezier(.22,.8,.24,1).
 
 ### Full views: Ring, Up, Thought
@@ -592,7 +581,7 @@ After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-
   - It is taken after 1 s held on the mark.
 - **Meter:** "Skips in 0:42" (amber countdown from 1:00) while you are not in place; "Hold still" (yellow hold, seconds) once you are, with the skeleton filling yellow.
 - **Phase word:** "Selfie", yellow.
-- **Skip today:** the alarm's only button, and only during the selfie. It sits at the camera panel's bottom-right (28px in): a Ground plate with a 2px Chalk 2 inset outline, 4px radius, 72px tall, "Skip today" (30px/750) and an outlined "Esc" key. Esc does the same.
+- **Skip today:** the alarm's only button besides the re-check's I'm up, and only during the selfie. It sits at the camera panel's bottom-right (28px in): a Ground plate with a 2px Chalk 2 inset outline, 4px radius, 72px tall, "Skip today" (30px/750) and an outlined "Esc" key. Esc does the same.
 - **Timeout:** after 60 s without a photo it skips, and nothing is saved.
 - **After:** "Done" / "Selfie saved." ("The selfie didn't save." if the server refused it; "You're up." when skipped). The camera reads "Off · selfie saved" and the camera panel "Only the selfie was saved".
 - **Stored:** `data/selfies/YYYY-MM-DD.jpg` (the date of the ring) at the camera's own resolution, JPEG quality 0.85, as the camera sees it (not mirrored). The first one is also kept as `reference.jpg` with its mark (`mark.json`, which notes the photo's date; a mark without a date belongs to the oldest photo). Deleting that photo deletes the reference and its mark too, so no copy is left, and the next morning is "Set your selfie spot" again.
@@ -605,11 +594,12 @@ After the routine the split layout shows "Done" (Chalk) / "You're up.", the "Re-
 - Padded 110px 72px 72px and centred in the cell's height. The longest plan with a 220-character thought still fits.
 - The left column, the meter and the morning row are as on any Done screen. Without a plan the Done screen is unchanged.
 
-### Re-check: the quick check
-Half an hour after the pass (a minute in a rehearsal) the re-check opens in a normal window the size of the app window, not full screen. The camera runs only while that window is open, and the screen stays theirs unless they are back in bed.
-- **Screen:** the split layout, scaled whole into the window. "Quick check" / "Are you up? Stand in view.", the Re-check phase (yellow), an amber count meter "Rings in 2:41" from 3:00, and no routine list. The camera cell shows the live picture. Song "Off", and the voice guide is quiet.
-- **It passes** once they are seen standing anywhere for 3 s, or once the bed is seen empty for 10 s: lit, frames coming, nothing in the bed area (the mapped outline, or the bed the detector sees). Then "All done", and the window closes 5 s later.
-- **It goes full screen** when they lie in the bed for 3 s, or when nothing is decided in 3 min (dark, nobody in view, the camera down). The alarm reopens in kiosk and runs the re-check as before: the song, climbing from 40%, and two stretches, with the voice guide's greeting. Opened again for any reason after that, it stays full screen.
+### Re-check: look, then one button
+Half an hour after the pass (a minute in a rehearsal) the re-check opens in a normal window the size of the app window, not full screen. The camera runs only while that window is open, and the screen stays theirs unless they are back in bed. It has no routine: it checks they are not asleep, then asks for one click.
+- **Quick check:** the split layout, scaled whole into the window. "Quick check" / "Are you up? Stand in view.", the Re-check phase (yellow), an amber count meter "Rings in 1:41" from 2:00, and no routine list. The camera cell shows the live picture. Song "Off", and the voice guide is quiet.
+- **Seen up:** once they are seen standing anywhere for 3 s, or the bed is seen empty for 10 s (lit, frames coming, nothing in the bed area: the mapped outline, or the bed the detector sees), the command becomes "Press I'm up" / "Click it, or press Enter." and the I'm up button appears. The count runs on. A click passes: "All done", and the window closes 5 s later.
+- **It goes full screen** when they lie in the bed for 3 s, or when the window has been open 2 min without a click (dark, nobody in view, the camera down, or simply no click). The alarm reopens in kiosk with the song, climbing from 40%: "Get up" / "Stand in view. Gives up 07:26." over the volume meter. Once the camera sees them up, as the ring does, the song goes quiet, the same "Press I'm up" and button appear, and the voice guide asks for it. The song comes back at full, until they are seen up again, when they lie back in bed for 3 s or nobody has been seen for 20 s (out of the picture, or the camera out): someone asleep out of view looks the same as someone up and away, so the button goes with it. Up for 3 min without a click brings the song back too, with the button still there. Typing standing in, or the camera coming back, starts the look afresh. Opened again for any reason after that, it stays full screen.
+- **I'm up button:** a real button where the routine list would be, pinned to the bottom of the left column (52px in from each side, 34px up, 160px tall): Signal Yellow, 4px radius, an Ink check icon and "I'm up" in Extra Condensed 800 capitals at 72px. Flat, with no glow. It takes the focus as it appears, so Enter or Space presses it too, with the yellow focus ring. It shows only while they count as up, and lying in the bed takes it away at once, so a click from bed never passes.
 - **Camera down:** typing stands in, as at any stage, and the phrase passes the re-check.
 - **The 10-minute give-up** still counts from when the re-check opened.
 
@@ -910,7 +900,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 | Pose morph | 500ms cubic-bezier(.22,.8,.24,1) | You changed position |
 | Hold fill (bar + skeleton) | Linear, the hold time | How long is left |
 | Command and sub swap | 380ms cubic-bezier(.2,.8,.2,1), translateY + opacity | New instruction |
-| Move-counted stamp | 260ms overshoot, held 700ms | Move counted |
+| Step-counted stamp | 260ms overshoot, held 700ms | Step counted |
 | Routine state colours | 300ms | Step done or now |
 | Restart band | 450ms in and out, cubic-bezier(.2,.8,.2,1) | Lay back down; routine reset |
 | Full view to routine | 700ms cubic-bezier(.4,0,.2,1), opacity + scale .985 | You're up / thought over |
@@ -933,7 +923,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer ("Step back", "Hands on hips", "Arms out"), uppercase via CSS, with no punctuation.
+- **Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer ("Step back", "Drink water", "Make the bed"), uppercase via CSS, with no punctuation.
 - **Do** write sub-lines as one short sentence, second person, ending with a period ("I need to see your knees.", "Cup or bottle to your mouth.").
 - **Do** pair every number with a unit or format: "80%", "0.6 s", "1:48", 24-hour times ("06:30").
 - **Do** write status as name + state ("Song 80%", "Lamp On", "Camera On · nothing saved") and keep "nothing saved" next to every camera-on state, except the morning selfie, which says "for your selfie".
@@ -948,7 +938,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** put status in pills or chips; they read as buttons.
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
-- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Quiet is no way out: lying down, stalling or staying away brings the song back.
+- **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine (for the re-check, being seen up and then its I'm up button), or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Quiet is no way out: lying down, stalling or staying away brings the song back.
 - **Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.
