@@ -417,6 +417,7 @@ export function createView() {
     muteButton: $('mute-btn'),
     pilot: $('pilot'),
     pilotEntry: $('pentry'),
+    skip,
     video: split.video,
     attach(stream) {
       return Promise.all([split.attach(stream), full.attach(stream)]);
