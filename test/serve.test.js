@@ -22,7 +22,7 @@ test('a second instance on a taken port never builds its alarm, so the armed tim
   const before = files();
   const first = await serveAlarm(0, () => new Map());
   const calls = [];
-  const system = { keepAwake: () => calls.push('keepAwake'), keepDisplayOn: () => calls.push('keepDisplayOn'), prepareAudio: async () => {}, lamp: async () => {}, openAlarmPage: async () => calls.push('openAlarmPage'), syncTasks: async () => calls.push('syncTasks') };
+  const system = { keepAwake: () => calls.push('keepAwake'), backupSound: () => {}, keepDisplayOn: () => calls.push('keepDisplayOn'), prepareAudio: async () => {}, lamp: async () => {}, openAlarmPage: async () => calls.push('openAlarmPage'), syncTasks: async () => calls.push('syncTasks') };
   const vision = { warm: () => calls.push('warm'), release: () => {} };
   const clock = { now: () => new Date() };
   try {

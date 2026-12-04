@@ -59,11 +59,24 @@ for (const [name, changes] of Object.entries({
   'no switches at all': { extras: null },
   'a plan over 120 characters': { plan: 'x'.repeat(MAX_PLAN_LENGTH + 1) },
   'a plan that is not text': { plan: 5 },
+  'an alarm volume under 20%': { alarmVolume: 0.1 },
+  'an alarm volume over 100%': { alarmVolume: 1.5 },
+  'an alarm volume that is not a number': { alarmVolume: '1' },
+  'a climb below 0': { riseSeconds: -1 },
+  'a climb over 300 s': { riseSeconds: 301 },
+  'a climb that is not whole': { riseSeconds: 1.5 },
+  'a climb that is not a number': { riseSeconds: '60' },
 })) {
   test(`rejects ${name}`, () => {
     assert.equal(validateSettings(settingsWith(changes)).ok, false);
   });
 }
+
+test('the alarm rings at full volume and takes a minute to climb unless changed; the limits themselves are allowed', () => {
+  assert.equal(defaultSettings().alarmVolume, 1);
+  assert.equal(defaultSettings().riseSeconds, 60);
+  for (const [alarmVolume, riseSeconds] of [[0.2, 0], [1, 300]]) assert.equal(validateSettings(settingsWith({ alarmVolume, riseSeconds })).ok, true);
+});
 
 test('a name of up to 40 characters is accepted', () => {
   assert.equal(validateSettings(settingsWith({ name: 'x'.repeat(40) })).ok, true);

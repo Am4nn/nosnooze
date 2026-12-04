@@ -4,8 +4,8 @@ import { nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, standingVolume, STA
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
-const ramp = (level, standing, ms, every = 50) => {
-  for (let t = 0; t < ms; t += every) level = nextVolume(level, standing, every);
+const ramp = (level, standing, ms, riseMs = 60_000, every = 50) => {
+  for (let t = 0; t < ms; t += every) level = nextVolume(level, standing, every, riseMs);
   return level;
 };
 
@@ -31,18 +31,24 @@ test('quieter with each task: standing steps down from 40% before the first task
 test('standing lowers the song to the level it is given, and not standing still raises it to full', () => {
   const quiet = standingVolume(3, 6);
   let level = 1;
-  for (let t = 0; t < 5000; t += 50) level = nextVolume(level, true, 50, quiet);
+  for (let t = 0; t < 5000; t += 50) level = nextVolume(level, true, 50, 60_000, quiet);
   near(level, quiet);
-  for (let t = 0; t < 75_000; t += 50) level = nextVolume(level, false, 50, quiet);
+  for (let t = 0; t < 75_000; t += 50) level = nextVolume(level, false, 50, 60_000, quiet);
   near(level, 1);
 });
 
 test('a page opened again mid-alarm starts where the rise would be by now, full once it has rung a minute', () => {
-  near(ringingVolume(0), 0.4);
-  near(ringingVolume(30_000), 0.7);
-  near(ringingVolume(60_000), 1);
-  near(ringingVolume(20 * 60_000), 1);
-  near(ringingVolume(-5000), 0.4);
+  near(ringingVolume(0, 60_000), 0.4);
+  near(ringingVolume(30_000, 60_000), 0.7);
+  near(ringingVolume(60_000, 60_000), 1);
+  near(ringingVolume(20 * 60_000, 60_000), 1);
+  near(ringingVolume(-5000, 60_000), 0.4);
+});
+
+test('the climb takes as long as it is given, and a climb of 0 is full at once', () => {
+  near(ramp(0.4, false, 10_000, 20_000), 0.7);
+  near(nextVolume(0.4, false, 50, 0), 1);
+  near(ringingVolume(0, 0), 1);
 });
 
 const MIN = 60_000;

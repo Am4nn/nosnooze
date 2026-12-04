@@ -20,9 +20,6 @@ const APP_WINDOW_SIZE = '1116,807';
 const HIGH_PERFORMANCE_GPU = '--force_high_performance_gpu';
 // From the Windows folder, so an explorer.exe placed earlier on the path is never the one started.
 const explorer = () => join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'explorer.exe');
-// The laptop's full volume while it rings: the song starts lower and rises, and their own level comes back when it stops.
-export const ALARM_VOLUME = 1;
-
 export const chromePath = () => String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`;
 
 // A hung helper must not hang the alarm start that is waiting for it.
@@ -138,7 +135,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
         await register('Remind', 'task-remind.xml', localStamp(remindAt), helper, `notify "NoSnooze" "${text}"`);
       } else await deleteTask('Remind');
     },
-    prepareAudio: () => run(helper, ['volume', 'set', String(ALARM_VOLUME)]),
+    prepareAudio: (level) => run(helper, ['volume', 'set', String(level)]),
     restoreVolume: ({ level, muted }) => run(helper, ['volume', 'set', String(level), ...(muted ? ['muted'] : [])]),
     screenOn: () => run(helper, ['screen-on']),
     readPowerLog: async (since) => (await run('wevtutil', ['qe', 'System', `/q:${powerLogQuery(since)}`, '/f:xml'])).stdout,
@@ -188,6 +185,8 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     keepAwake: hold('keepawake'),
     // A screen that turns itself off would hide the alarm they have to answer, so it stays on while the alarm rings.
     keepDisplayOn: hold('display'),
+    // Loud enough to wake someone when the alarm page is not running.
+    backupSound: hold('alarm-sound'),
     lamp: async (on) => {
       const port = lampPort();
       if (port) await run(helper, ['relay', port, on ? 'on' : 'off']);

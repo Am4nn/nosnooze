@@ -7,7 +7,7 @@ import { OLLAMA_URL } from './ollama.js';
 import { readRoom, readTrips } from './room.js';
 import { WAKE_LEAD_MS } from './schedule.js';
 import * as store from './store.js';
-import { ALARM_VOLUME, defaultRun, localStamp } from './system.js';
+import { defaultRun, localStamp } from './system.js';
 
 const LOCK_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor.lock.json');
 const OLLAMA_TIMEOUT_MS = 3000;
@@ -67,12 +67,12 @@ function songs({ songs: list }) {
   return count ? pass('songs', `${count} song${count === 1 ? '' : 's'}`) : fail('songs', 'No songs in the songs folder');
 }
 
-async function volume({ readVolume }) {
+async function volume({ readVolume, loadSettings }) {
   const [level, muted, ...device] = (await readVolume()).trim().split(' ');
   const name = device.join(' ');
   if (muted === 'True') return fail('volume', `${name} is muted`);
   // Their own level comes back after the alarm, so the line says the level it rings at.
-  return Math.round(Number(level) * 100) > 0 ? pass('volume', `${name} · alarm at ${ALARM_VOLUME * 100}%`) : fail('volume', `${name} is at 0%`);
+  return Math.round(Number(level) * 100) > 0 ? pass('volume', `${name} · alarm at ${Math.round(((await loadSettings()).alarmVolume ?? 1) * 100)}%`) : fail('volume', `${name} is at 0%`);
 }
 
 const seconds = (ms) => (ms < 10_000 ? (ms / 1000).toFixed(1) : String(Math.round(ms / 1000)));

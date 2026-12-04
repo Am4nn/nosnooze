@@ -84,6 +84,11 @@
 .dv { align-items: center; }
 .dval, .pick.bare { display: flex; align-items: center; height: var(--control); color: var(--chalk); font-size: var(--t-body); font-weight: 750; }
 .pick.bare, .dval.empty { color: var(--chalk-2); }
+.volrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+.rng { flex: 0 1 16rem; min-width: 8rem; accent-color: var(--chalk); }
+.volrow .dval { min-width: 3.25rem; font-variant-numeric: tabular-nums; }
+.rise { display: flex; align-items: center; gap: .625rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; }
+.rise .fld { width: 4.5rem; padding: 0 .5rem; text-align: center; font-variant-numeric: tabular-nums; }
 /* Wide enough for "Play 3 s", so "Stop" never shifts the Folder link. */
 .play { min-width: 7rem; }
 /* As many switches to a line as fit, so the five take two lines on a wide side; an extra that is off reads quieter

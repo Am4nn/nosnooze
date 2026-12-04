@@ -13,14 +13,16 @@ let calls;
 let reading;
 let restoreFails;
 let raiseGate;
+let levels;
 const system = {
   readVolume: async () => {
     calls.push('read');
     return reading;
   },
-  prepareAudio: async () => {
+  prepareAudio: async (level) => {
     await raiseGate;
     calls.push('raised');
+    levels.push(level);
   },
   restoreVolume: async (kept) => {
     if (restoreFails) throw new Error('no device');
@@ -31,6 +33,7 @@ const keeper = () => createVolumeKeeper({ system, store });
 
 beforeEach(() => {
   calls = [];
+  levels = [];
   reading = '0.12 True Speakers (Realtek)\r\n';
   restoreFails = false;
   raiseGate = null;
@@ -60,6 +63,14 @@ test('a level kept before a restart is put back by the next start', async () => 
   await keeper().keep();
   await keeper().restore();
   assert.deepEqual(calls.at(-1), ['restored', { level: 0.12, muted: true }]);
+});
+
+test('raising asks for the level in the settings, and for full without any', async () => {
+  await keeper().raise();
+  store.write('settings', { alarmVolume: 0.6 });
+  await keeper().raise();
+  assert.deepEqual(levels, [1, 0.6]);
+  rmSync(join(dataDir, 'settings.json'), { force: true });
 });
 
 test('with nothing kept, a restore changes nothing', async () => {

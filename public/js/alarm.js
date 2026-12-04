@@ -21,6 +21,7 @@ const NO_FRAMES_MS = 5000;
 // A model load that never settles must still end in the typing fallback, never in a song nobody can stop.
 const INIT_TIMEOUT_MS = 60_000;
 const UP_MS = 1500;
+const DEFAULT_RISE_MS = 60_000;
 const THOUGHT_MS = 15_000;
 const THOUGHT_VOLUME = 0.3;
 const BED_RETRY_MS = 8000;
@@ -65,6 +66,7 @@ const alarm = {
   unsteadySince: null,
   lyingSince: null,
   level: START_VOLUME,
+  riseMs: DEFAULT_RISE_MS,
   mute: { on: false },
   absence: { since: null, flipAt: null },
   thought: undefined,
@@ -501,7 +503,7 @@ function advance(now, dt) {
     enter('routine', now);
   }
   if (alarm.stage === 'thought') alarm.level = THOUGHT_VOLUME;
-  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.quieter ? standingVolume(alarm.rs?.index ?? 0, alarm.steps.length) : START_VOLUME);
+  else if (ringing) alarm.level = nextVolume(alarm.level, state === 'standing' || squatting(alarm.rs, state), dt, alarm.riseMs, alarm.quieter ? standingVolume(alarm.rs?.index ?? 0, alarm.steps.length) : START_VOLUME);
   if (!alarm.sound) return;
   const level = alarm.mute.on ? 0 : roomQuiet(alarm.absence, now) ? QUIET_VOLUME : alarm.level;
   alarm.sound.set(level);
@@ -553,7 +555,7 @@ setInterval(() => (ENDED.includes(alarm.stage) ? watchWait() : heartbeat()), HEA
 if (session?.phase === 'ringing') {
   alarm.steps = buildRoutine(session.kind, Math.random);
   const countdownMs = countdownLeft(session, Date.now());
-  alarm.level = ringingVolume(Date.now() - ringTime(session));
+  alarm.level = ringingVolume(Date.now() - ringTime(session), alarm.riseMs);
   if (session.kind === 'recheck') enter('routine', performance.now());
   else if (countdownMs > 0) enter('countdown', performance.now());
   // A rehearsal's song waits for the end of its countdown; the camera starts at once, so it is ready by then.
@@ -565,6 +567,9 @@ if (session?.phase === 'ringing') {
   if (session.kind !== 'recheck') quietly(call('GET', '/api/plan')).then((answer) => (alarm.plan = answer?.plan ?? null));
   const [settings, room] = await Promise.all([quietly(call('GET', '/api/settings')), quietly(call('GET', '/api/room'))]);
   alarm.lamp = Boolean(settings?.lampPort);
+  // The song starts before the settings arrive, so a different climb time only ever lifts the level to where it would be by now.
+  alarm.riseMs = settings ? settings.riseSeconds * 1000 : DEFAULT_RISE_MS;
+  alarm.level = Math.max(alarm.level, ringingVolume(Date.now() - ringTime(session), alarm.riseMs));
   alarm.name = settings?.name ?? '';
   alarm.quieter = Boolean(settings?.extras.quieter);
   // The morning routine waits for the camera, started below, so squats can still join it; a re-check is under way already and never has them.

@@ -131,6 +131,14 @@ const TEMPLATE = `<form class="settings" novalidate>
             <div class="acts"><button type="button" class="lnk play" data-el="play">${icon('play')}<span>Play 3 s</span></button><a class="lnk" href="#/music">Manage${icon('arrow')}</a></div>
           </div>
         </div>
+        <div class="vol">
+          <p class="small">${icon('music')}Alarm volume ${hint("Starts at 40% of this and climbs to it in this many seconds while you're in bed. 0 = full at once.", 'up')}</p>
+          <div class="volrow">
+            <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
+            <output class="dval" data-el="volume-out"></output>
+            <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
+          </div>
+        </div>
       </section>
       <section class="sec">
         <h2 class="st">Morning extras</h2>
@@ -213,13 +221,19 @@ export function mount(root, ctx) {
   const invalid = () => editableTimes().some((field) => parseTime(field.value) === null);
   const timeOf = (field) => parseTime(field.value);
 
+  // A box left empty or half typed keeps the saved climb time.
+  const riseSeconds = () => {
+    const typed = el('rise').valueAsNumber;
+    return Number.isInteger(typed) ? Math.min(300, Math.max(0, typed)) : baseline.riseSeconds;
+  };
+
   // Unreadable times keep their saved value, so the preview never shows a time nobody chose.
   function collect() {
     const weekdays = {};
     for (const day of Object.keys(DAYS)) weekdays[day] = dayOn(day).checked ? timeOf(timeField(day)) ?? baseline.weekdays[day] ?? DEFAULT_TIME : null;
     const override = mode() === 'usual' ? null : { date: overrideDate, time: mode() === 'skip' ? null : timeOf(el('other')) ?? DEFAULT_TIME };
     const extras = Object.fromEntries(Object.keys(EXTRAS).map((key) => [key, extraOn(key).checked]));
-    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim() };
+    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim(), alarmVolume: el('volume').value / 100, riseSeconds: riseSeconds() };
   }
 
   // The controls show `shown`: the saved settings, or unsaved changes kept from before a page change.
@@ -242,6 +256,8 @@ export function mount(root, ctx) {
     el('reminder').value = shown.reminderTime;
     el('name').value = shown.name;
     el('plan').value = shown.plan;
+    el('volume').value = Math.round(shown.alarmVolume * 100);
+    el('rise').value = shown.riseSeconds;
     for (const key of Object.keys(EXTRAS)) extraOn(key).checked = shown.extras[key];
     picked = { cameraMatch: shown.cameraMatch, lampPort: shown.lampPort };
     el('word').textContent = word === 'today' ? 'Today' : 'Tomorrow';
@@ -328,6 +344,7 @@ export function mount(root, ctx) {
   function render() {
     if (!baseline) return;
     const draft = collect();
+    el('volume-out').textContent = `${el('volume').value}%`;
     const changes = describeChanges(baseline, draft, word);
     renderModes();
     renderWeek(draft);

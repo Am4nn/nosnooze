@@ -70,7 +70,7 @@ test('a rehearsal that ends just as a real morning starts never touches the alar
   const real = createSystem({ run: async (cmd) => (touched.push(cmd), { stdout: '[]' }), start: (cmd) => touched.push(cmd), lampPort: () => null });
   const appWindow = createAppWindow({ open: () => real.openApp() });
   const quiet = async () => {};
-  const system = { prepareAudio: quiet, openAlarmPage: quiet, lamp: quiet, keepAwake: () => {}, keepDisplayOn: () => {} };
+  const system = { prepareAudio: quiet, openAlarmPage: quiet, lamp: quiet, keepAwake: () => {}, backupSound: () => {}, keepDisplayOn: () => {} };
   const onChange = (before, after) => {
     const notice = endNotice(before, after);
     if (notice) appWindow.sessionEnded(before.startedAt, notice);

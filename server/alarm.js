@@ -7,6 +7,8 @@ export const STOP_PHRASE = 'i am awake and i choose to stop this alarm';
 const HEARTBEAT_TIMEOUT = 10_000;
 // Closing the old window and starting Chrome can take a while after a wake, so a page just opened gets this long for its first beat.
 const FIRST_BEAT_MS = 30_000;
+// A page that has not been heard from this long while it rings leaves the laptop silent, so the server makes the noise itself.
+const BACKUP_SOUND_AFTER_MS = 30_000;
 // A screen switched off while it rings comes back within this long.
 const SCREEN_ON_EVERY_MS = 10_000;
 
@@ -23,6 +25,9 @@ export class AlarmController {
   // Told of each change a pass, stop, Esc or give-up makes, so the app window can follow how the session ended.
   #onChange;
   #screenOnAt = null;
+  // Any beat counts, hidden or not: songs keep playing in a hidden page.
+  #lastBeatAt;
+  #backupSoundOn = false;
   // Keeps the volume they left the laptop at while it rings, and puts it back after.
   #volume;
 
@@ -35,6 +40,7 @@ export class AlarmController {
     this.#volume = volume;
     this.#onChange = onChange;
     this.#session = store.readSafely('session', null);
+    this.#lastBeatAt = clock.now().getTime();
     // A restart drops the sleep block and the loaded model, so a session still in progress has to claim them again.
     if (isActive(this.#session)) this.#system.keepAwake(true);
     if (this.#session?.phase === 'ringing') this.#system.keepDisplayOn(true);
@@ -58,6 +64,7 @@ export class AlarmController {
     this.#pageDueAt = this.#clock.now().getTime() + FIRST_BEAT_MS;
     this.#system.keepAwake(true);
     this.#system.keepDisplayOn(true);
+    this.#lastBeatAt = this.#clock.now().getTime();
     if (this.#ringingMorning()) this.#vision.warm();
     // Each step is independent: one failing must never keep the others from running.
     await this.#wakeScreen();
@@ -70,6 +77,8 @@ export class AlarmController {
 
   // A hidden page can neither see them nor be seen, so only a page in front counts as alive.
   heartbeat(hidden) {
+    this.#lastBeatAt = this.#clock.now().getTime();
+    this.#setBackupSound(false);
     if (!hidden) this.#pageDueAt = this.#clock.now().getTime() + HEARTBEAT_TIMEOUT;
   }
 
@@ -105,7 +114,16 @@ export class AlarmController {
       log.warn('session', 'page silent');
       await this.#openPage();
     }
+    if (now.getTime() - this.#lastBeatAt >= BACKUP_SOUND_AFTER_MS) this.#setBackupSound(true);
     await audio;
+  }
+
+  #setBackupSound(on) {
+    if (this.#backupSoundOn === on) return;
+    this.#backupSoundOn = on;
+    this.#system.backupSound(on);
+    if (on) log.warn('session', 'backup sound on');
+    else log.info('session', 'backup sound off');
   }
 
   #apply(event) {
@@ -118,6 +136,7 @@ export class AlarmController {
     if (before.phase === 'ringing' && after.phase !== 'ringing') {
       this.#vision.release();
       this.#system.keepDisplayOn(false);
+      this.#setBackupSound(false);
       this.#attempt('volume', () => this.#volume.restore());
     }
     if (isActive(before) && !isActive(after)) {

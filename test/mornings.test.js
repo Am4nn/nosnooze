@@ -16,7 +16,7 @@ const MIN = 60_000;
 const RING = new Date(2026, 11, 3, 6, 30).getTime();
 let time;
 const nothing = async () => {};
-const system = { screenOn: nothing, openAlarmPage: nothing, keepAwake: () => {}, keepDisplayOn: () => {}, lamp: nothing };
+const system = { screenOn: nothing, openAlarmPage: nothing, keepAwake: () => {}, backupSound: () => {}, keepDisplayOn: () => {}, lamp: nothing };
 const volume = { keep: nothing, raise: nothing, restore: nothing };
 const build = () => new AlarmController({ system, store, clock: { now: () => new Date(time) }, vision: { warm: () => {}, release: () => {} }, volume });
 const iso = (ms) => new Date(ms).toISOString();

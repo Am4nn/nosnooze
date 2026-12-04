@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.IO.Ports;
+using System.Media;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -102,6 +104,7 @@ static class Helper
             if (args.Length == 2 && args[0] == "volume" && args[1] == "get") return GetVolume();
             if (args.Length == 1 && args[0] == "keepawake") return Hold(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED);
             if (args.Length == 1 && args[0] == "display") return Hold(ES_CONTINUOUS | ES_DISPLAY_REQUIRED);
+            if (args.Length == 1 && args[0] == "alarm-sound") return AlarmSound();
             if (args.Length == 1 && args[0] == "screen-on") return ScreenOn();
             // The sleep test's wake shows the screen the way the morning does, then says it is back; both run even if one fails.
             if (args.Length == 3 && args[0] == "screen-on") return ScreenOn() | Notify(args[1], args[2]);
@@ -185,6 +188,44 @@ static class Helper
         var buffer = new byte[256];
         using (var input = Console.OpenStandardInput())
             while (input.Read(buffer, 0, buffer.Length) > 0) { }
+        return 0;
+    }
+
+    // The fallback when the alarm page is not running: three beeps, a pause, and again, until the server ends this process.
+    static int AlarmSound()
+    {
+        const int rate = 44100;
+        const int beepSamples = rate / 5;
+        const int gapSamples = rate * 15 / 100;
+        const int fadeSamples = rate / 200;
+        var samples = new short[3 * beepSamples + 2 * gapSamples + rate * 6 / 10];
+        for (int beep = 0; beep < 3; beep++)
+        {
+            int start = beep * (beepSamples + gapSamples);
+            for (int i = 0; i < beepSamples; i++)
+            {
+                double fade = Math.Min(1.0, Math.Min(i, beepSamples - 1 - i) / (double)fadeSamples);
+                samples[start + i] = (short)(Math.Sin(2 * Math.PI * 880 * i / rate) * fade * 32000);
+            }
+        }
+        var wav = new MemoryStream();
+        var writer = new BinaryWriter(wav);
+        writer.Write(new[] { 'R', 'I', 'F', 'F' });
+        writer.Write(36 + samples.Length * 2);
+        writer.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(rate);
+        writer.Write(rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write(new[] { 'd', 'a', 't', 'a' });
+        writer.Write(samples.Length * 2);
+        foreach (var sample in samples) writer.Write(sample);
+        wav.Position = 0;
+        new SoundPlayer(wav).PlayLooping();
+        Thread.Sleep(Timeout.Infinite);
         return 0;
     }
 

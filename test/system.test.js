@@ -58,9 +58,9 @@ test('openAlarmPage starts kiosk chrome with an absolute profile folder', async 
   assert.deepEqual(rest, ['--kiosk', '--autoplay-policy=no-user-gesture-required', '--force_high_performance_gpu', 'http://127.0.0.1:4748/alarm.html']);
 });
 
-test('prepareAudio sets the volume to full', async () => {
+test('prepareAudio sets the volume to the level it is given', async () => {
   const { system, ran } = setup();
-  await system.prepareAudio();
+  await system.prepareAudio(1);
   assert.match(ran[0][0], /nosnooze-helper\.exe$/);
   assert.deepEqual(ran[0].slice(1), ['volume', 'set', '1']);
 });

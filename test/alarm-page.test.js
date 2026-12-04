@@ -43,6 +43,7 @@ test('the alarm page opens on a ringing morning without an error and keeps beati
     chrome.kill();
     await new Promise((resolve) => chrome.once('exit', resolve));
     server.close();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Chrome's helper processes can hold the profile for a few seconds after it exits.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

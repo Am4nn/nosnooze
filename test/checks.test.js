@@ -111,6 +111,7 @@ test('a folder without songs fails songs; mp3, m4a, ogg and wav files all count'
 test('volume names the device and the level the alarm sets, and fails when muted or silent', async () => {
   const good = byId(await runChecks(deps({ deps: { readVolume: async () => '0.12 False Speakers (Realtek)' } })), 'volume');
   assert.equal(good.detail, 'Speakers (Realtek) · alarm at 100%');
+  assert.equal(byId(await runChecks(deps({ deps: { readVolume: async () => '0.12 False Speakers (Realtek)' }, settings: { alarmVolume: 0.6 } })), 'volume').detail, 'Speakers (Realtek) · alarm at 60%');
   const muted = byId(await runChecks(deps({ deps: { readVolume: async () => '0.80 True Speakers (Realtek)' } })), 'volume');
   assert.equal(muted.ok, false);
   assert.match(muted.detail, /muted/i);

@@ -40,6 +40,7 @@ const system = {
   },
   keepAwake: (on) => calls.push(`keepAwake(${on})`),
   keepDisplayOn: (on) => calls.push(`keepDisplayOn(${on})`),
+  backupSound: (on) => calls.push(`backupSound(${on})`),
   lamp: async (on) => {
     calls.push(`lamp(${on})`);
     if (lampFails) throw new Error('lamp offline');
@@ -565,4 +566,64 @@ test('each change of the session is reported with what it was before and what it
   await alarm.tick();
   await alarm.stop(STOP_PHRASE);
   assert.deepEqual(changes, [['ringing', 'passed'], ['passed', 'stopped']]);
+});
+
+const backup = (on) => count(`backupSound(${on})`);
+
+test('a ringing session with no beat for 30 seconds turns the backup sound on once', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  time += 29_000;
+  await alarm.tick();
+  assert.equal(backup(true), 0);
+  for (let i = 0; i < 4; i++) {
+    time += 1000;
+    await alarm.tick();
+  }
+  assert.equal(backup(true), 1);
+});
+
+test('a visible or a hidden beat turns the backup sound off, and 30 more silent seconds turn it on again', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  for (const hidden of [false, true]) {
+    time += 30_000;
+    await alarm.tick();
+    alarm.heartbeat(hidden);
+  }
+  assert.equal(backup(true), 2);
+  assert.equal(backup(false), 2);
+  time += 30_000;
+  await alarm.tick();
+  assert.equal(backup(true), 3);
+});
+
+test('stopping while the backup sound is on turns it off', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  time += 30_000;
+  await alarm.tick();
+  await alarm.stop(STOP_PHRASE);
+  assert.equal(backup(false), 1);
+});
+
+test('a beat inside the first 30 seconds means the backup sound never turns on', async () => {
+  const alarm = build();
+  await alarm.start('morning');
+  time += 20_000;
+  alarm.heartbeat(true);
+  time += 20_000;
+  await alarm.tick();
+  assert.equal(backup(true), 0);
+});
+
+test('a restart that finds a ringing session counts 30 seconds from construction', async () => {
+  await build().start('morning');
+  time += 5 * MIN;
+  const resumed = build();
+  await resumed.tick();
+  assert.equal(backup(true), 0);
+  time += 30_000;
+  await resumed.tick();
+  assert.equal(backup(true), 1);
 });

@@ -5,6 +5,8 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_NAME_LENGTH = 40;
 export const MAX_PLAN_LENGTH = 120;
+const MIN_ALARM_VOLUME = 0.2;
+const MAX_RISE_SECONDS = 300;
 const EXTRAS = ['plan', 'bedtime', 'quieter', 'squats', 'selfie'];
 // The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
 export const WAKE_LEAD_MS = 2 * 60_000;
@@ -21,6 +23,8 @@ export function defaultSettings() {
     // Each morning extra is opt-in, so none turns on by itself.
     extras: Object.fromEntries(EXTRAS.map((key) => [key, false])),
     plan: '',
+    alarmVolume: 1,
+    riseSeconds: 60,
   };
 }
 
@@ -62,6 +66,8 @@ function problem(input) {
   if (extraKeys.length !== EXTRAS.length || extraKeys.some((k) => !EXTRAS.includes(k))) return `extras must be ${EXTRAS.join(', ')}`;
   if (!EXTRAS.every((k) => typeof extras[k] === 'boolean')) return 'extras must be true or false';
   if (typeof input.plan !== 'string' || input.plan.length > MAX_PLAN_LENGTH) return `plan must be text of at most ${MAX_PLAN_LENGTH} characters`;
+  if (typeof input.alarmVolume !== 'number' || !(input.alarmVolume >= MIN_ALARM_VOLUME && input.alarmVolume <= 1)) return `alarmVolume must be a number from ${MIN_ALARM_VOLUME} to 1`;
+  if (!Number.isInteger(input.riseSeconds) || input.riseSeconds < 0 || input.riseSeconds > MAX_RISE_SECONDS) return `riseSeconds must be a whole number from 0 to ${MAX_RISE_SECONDS}`;
   return null;
 }
 

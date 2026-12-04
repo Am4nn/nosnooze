@@ -23,7 +23,7 @@ const lifetime = { beats: 0, exits: 0, uiBeat: () => (lifetime.beats += 1), exit
 let port;
 
 before(async () => {
-  const system = { prepareAudio: async () => {}, openAlarmPage: async () => {}, keepAwake: () => {}, keepDisplayOn: () => {}, lamp: async () => {} };
+  const system = { prepareAudio: async () => {}, openAlarmPage: async () => {}, keepAwake: () => {}, backupSound: () => {}, keepDisplayOn: () => {}, lamp: async () => {} };
   alarm = new AlarmController({ system, store, clock: { now: () => new Date() }, vision: { warm: () => {}, release: () => {} }, volume: createVolumeKeeper({ system, store }) });
   const routes = createRoutes(alarm, { rearm: () => rearm(), skip: async () => (skips += 1) }, lifetime);
   routes.set('GET /test/vanished', async () => {
