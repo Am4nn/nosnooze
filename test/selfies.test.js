@@ -68,6 +68,13 @@ test('a selfie is kept as the morning\'s date, read back by a fixed name, and ne
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), PHOTO);
 });
 
+test('a selfie of a morning that warmed up before midnight is dated by its ring', async () => {
+  const ring = new Date(2026, 11, 3, 0, 2);
+  session = passedMorning({ startedAt: new Date(ring - 4 * 60_000).toISOString(), ringsAt: ring.toISOString() });
+  const res = await post({ jpeg: PHOTO.toString('base64') });
+  assert.deepEqual(await res.json(), { date: '2026-12-03' });
+});
+
 test('the first selfie also sets the reference and its mark, dated as that morning\'s photo', async () => {
   assert.equal((await post({ jpeg: PHOTO.toString('base64'), reference: true, mark: MARK })).status, 200);
   const { photos, reference, mark } = await list();

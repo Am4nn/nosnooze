@@ -559,6 +559,11 @@ One jointed rig used for the target box, the mini figures and the ghost.
 ### Full views: Ring, Up, Thought
 The whole stage; the camera fills it.
 
+**Warm-up** (the 4 minutes before a real morning rings: the page opens early so the camera is up and steady by the ring)
+- The clock (330px, Chalk), and "Alarm 07:30" (72px, Chalk) over "Rings in 3:58" (170px, Chalk), counting down in place.
+- The live picture small at the top right (30% of the stage, 64px in), with no skeleton or tags, and one line under it (42px, Chalk 2): "Camera on · nothing saved", "Camera starting…" or "Camera not ready · retrying".
+- No bottom bar, no song, no voice, no pilot exit and no typing: nothing is asked of them before the ring. The lamp and the alarm volume wait for the last 10 s before it. At the ring the picture grows back to the whole stage (700ms) and the Ring view takes over on the same page.
+
 **Ring** (the instant the alarm fires)
 - Live view of the whole room, you in bed.
 - Ring time (330px, Chalk).

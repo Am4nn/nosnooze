@@ -64,6 +64,8 @@ const spawned = (child) => new Promise((resolve, reject) => {
 });
 
 const pad = (n) => String(n).padStart(2, '0');
+// The sleep test wakes the laptop this long after it sleeps, as Test tonight tells them.
+const SLEEP_TEST_WAKE_MS = 2 * 60_000;
 // A wake test that never fired must not fire later and pass for a real one.
 const SLEEP_TEST_LIFETIME_MS = 5 * 60_000;
 const SLEEP_FAILURE_WINDOW_MS = 3000;
@@ -178,7 +180,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
   };
   const deleteTask = (name) => run('schtasks', ['/delete', '/f', '/tn', `NoSnooze\\${name}`], { expected: TASK_ABSENT }).then(() => log.info('arming', 'task deleted', { task: name }), () => {});
   return {
-    // Ring fires two minutes early so the laptop is awake and the server is up before the alarm time. The reminder is a one-shot
+    // Ring fires five minutes early so the laptop is awake and the server is up before the morning's warm-up. The reminder is a one-shot
     // notification, so nothing has to be running for it. A task being absent is the normal case, so a failed delete is not an error.
     syncTasks: async (nextAt, reminderTime, asksForPlan) => {
       const remindAt = nextAt && reminderMoment(nextAt, reminderTime);
@@ -209,7 +211,7 @@ export function createSystem({ run = defaultRun, start = defaultStart, lampPort,
     sleepTest: async () => {
       await deleteTask('SleepTest');
       const startedAt = now();
-      const taskAt = new Date(startedAt.getTime() + WAKE_LEAD_MS);
+      const taskAt = new Date(startedAt.getTime() + SLEEP_TEST_WAKE_MS);
       taskAt.setSeconds(0, 0);
       await register('SleepTest', 'task-ring.xml', localStamp(taskAt), helper, 'screen-on "NoSnooze" "Sleep test done. The result is in Test tonight."', localStamp(new Date(taskAt.getTime() + SLEEP_TEST_LIFETIME_MS)));
       const sleeper = start(helper, ['sleep'], { detached: true });

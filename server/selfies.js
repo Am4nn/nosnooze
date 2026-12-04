@@ -2,7 +2,7 @@
 // morning's date, plus the first one's reference copy and its mark. No request ever names a path.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isRehearsal } from '../public/js/logic/active.js';
+import { isRehearsal, ringAt } from '../public/js/logic/active.js';
 import { dateKey } from '../public/js/logic/next-alarm.js';
 import { isMark } from '../public/js/logic/selfie.js';
 import { log } from './log.js';
@@ -85,7 +85,7 @@ export function selfieRoutes({ loadSettings, alarm }) {
       if (!justPassedMorning(session, Date.now())) return { status: 409, json: { error: 'A selfie is taken only as a morning passes' } };
       const problem = bodyProblem(body);
       if (problem) return { status: 400, json: { error: problem } };
-      const date = dateKey(new Date(session.startedAt));
+      const date = dateKey(new Date(ringAt(session)));
       const photo = Buffer.from(body.jpeg, 'base64');
       mkdirSync(folder(), { recursive: true });
       save(`${date}.jpg`, photo);

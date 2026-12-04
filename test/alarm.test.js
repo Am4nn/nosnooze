@@ -106,7 +106,7 @@ test('the alarm time arriving while an early check-in still rings starts no seco
 test('a rehearsal rings like a morning, and its demo re-check one minute after the pass is a rehearsal too', async () => {
   const alarm = build();
   await alarm.start('rehearsal', { ringsAt: new Date(time + 30_000).toISOString() });
-  for (const name of ['prepareAudio', 'openAlarmPage', 'keepAwake(true)', 'keepDisplayOn(true)', 'lamp(true)', 'warm']) assert.equal(count(name), 1, name);
+  for (const name of ['openAlarmPage', 'keepAwake(true)', 'keepDisplayOn(true)', 'warm']) assert.equal(count(name), 1, name);
   time += 5 * MIN;
   await alarm.pass();
   time += MIN - 1000;
@@ -672,6 +672,107 @@ test('a restart that finds a ringing session counts 30 seconds from construction
   time += 30_000;
   await resumed.tick();
   assert.equal(backup(true), 1);
+});
+
+const WARM_UP = 4 * MIN;
+const warmingUp = () => ({ ringsAt: new Date(time + WARM_UP).toISOString() });
+
+test('a morning warming up starts at once, keeps the time it rings at and their volume, but raises nothing and lights nothing yet', async () => {
+  const alarm = build();
+  const { ringsAt } = warmingUp();
+  await alarm.start('morning', { ringsAt });
+  for (const name of ['keepAwake(true)', 'keepDisplayOn(true)', 'readVolume', 'warm', 'openAlarmPage']) assert.equal(count(name), 1, name);
+  for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 0, name);
+  assert.equal(alarm.current().ringsAt, ringsAt);
+  assert.equal(alarm.current().phase, 'ringing');
+});
+
+// Ten seconds ahead, so the volume is set by the time the song starts.
+test('the volume goes up and the lamp comes on only from ten seconds before the ring; the lamp once, the volume every tick', async () => {
+  const alarm = build();
+  const ring = time + WARM_UP;
+  await alarm.start('morning', warmingUp());
+  while (time < ring - 11_000) {
+    time += 1000;
+    await alarm.tick();
+  }
+  for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 0, name);
+  time = ring - 10_000;
+  await alarm.tick();
+  for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 1, name);
+  for (let i = 0; i < 3; i++) {
+    time += 1000;
+    await alarm.tick();
+  }
+  assert.equal(count('prepareAudio'), 4);
+  assert.equal(count('lamp(true)'), 1);
+});
+
+test('a restart in the warm-up still lights the lamp at the ring, and one after the ring does not light it again', async () => {
+  const ring = time + WARM_UP;
+  await build().start('morning', warmingUp());
+  time = ring - MIN;
+  const restarted = build();
+  await restarted.tick();
+  assert.equal(count('lamp(true)'), 0);
+  time = ring;
+  await restarted.tick();
+  assert.equal(count('lamp(true)'), 1);
+  time += MIN;
+  await build().tick();
+  assert.equal(count('lamp(true)'), 1);
+});
+
+test('a rehearsal raises the volume and lights the lamp only from ten seconds before its ring too', async () => {
+  const alarm = build();
+  await alarm.start('rehearsal', { ringsAt: new Date(time + 30_000).toISOString() });
+  for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 0, name);
+  time += 20_000;
+  await alarm.tick();
+  for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 1, name);
+});
+
+test('a page lost during the warm-up is opened again as during a ring', async () => {
+  const alarm = build();
+  await alarm.start('morning', warmingUp());
+  time += 30_000;
+  await alarm.tick();
+  assert.equal(count('openAlarmPage'), 2);
+});
+
+test('a page dead through the warm-up never brings the backup sound before the ring, and brings it 30 seconds after', async () => {
+  const alarm = build();
+  const ring = time + WARM_UP;
+  await alarm.start('morning', warmingUp());
+  while (time < ring + 29_000) {
+    time += 1000;
+    await alarm.tick();
+  }
+  assert.equal(backup(true), 0);
+  time += 1000;
+  await alarm.tick();
+  assert.equal(backup(true), 1);
+});
+
+test('a page lost just before the ring is missed from the ring, and one lost after it from its last beat', async () => {
+  const alarm = build();
+  const ring = time + WARM_UP;
+  await alarm.start('morning', warmingUp());
+  time = ring - 5000;
+  alarm.heartbeat(false);
+  time = ring + 29_000;
+  await alarm.tick();
+  assert.equal(backup(true), 0);
+  time = ring + 30_000;
+  await alarm.tick();
+  assert.equal(backup(true), 1);
+  alarm.heartbeat(false);
+  time += 29_000;
+  await alarm.tick();
+  assert.equal(backup(true), 1);
+  time += 1000;
+  await alarm.tick();
+  assert.equal(backup(true), 2);
 });
 
 test('free memory is logged as a session starts and every minute while it rings, never while it waits', async () => {

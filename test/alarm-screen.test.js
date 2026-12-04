@@ -166,7 +166,40 @@ test('a rehearsal counts down full screen to its ring, with the song off, and sa
   assert.deepEqual(m.ring, ["Rehearsal · go lie in bed like you're asleep.", 'Starts in 0:30', '']);
   assert.deepEqual(m.song, { level: 0, mode: 'off' });
   assert.equal(m.rehearsal, true);
+  assert.equal(m.warmUp, false);
   assert.equal(screenModel(countdown, 0, RING - 1).ring[1], 'Starts in 0:01');
+});
+
+const WARMING = { kind: 'morning', phase: 'ringing', startedAt: new Date(RING - 4 * 60_000).toISOString(), ringsAt: new Date(RING).toISOString() };
+
+test('a morning warming up shows the clock, the time to its ring and its camera small, with the song off and no way out yet', () => {
+  const m = screenModel(state({ session: WARMING, stage: 'countdown', obs: { state: 'lying' } }), 0, RING - 238_000);
+  assert.equal(m.full, 'countdown');
+  assert.equal(m.clock, '06:26');
+  assert.deepEqual(m.ring, ['Alarm 06:30', 'Rings in 3:58', 'c']);
+  assert.deepEqual(m.warmUp, { camera: 'Camera on · nothing saved' });
+  assert.deepEqual(m.song, { level: 0, mode: 'off' });
+  assert.equal(m.rehearsal, false);
+  assert.equal(m.typing, false);
+  assert.equal(m.pilot, false);
+  const ringing = screenModel(state({ session: WARMING, stage: 'ring', obs: { state: 'lying' } }), 0, RING);
+  assert.equal(ringing.warmUp, false);
+  assert.equal(ringing.full, 'ring');
+  assert.ok(ringing.pilot);
+});
+
+test('a warm-up says quietly when its camera is not ready yet, and asks for typing only once it rings', () => {
+  const starting = screenModel(state({ session: WARMING, stage: 'countdown', camera: 'starting', obs: null }), 0, RING - 60_000);
+  assert.equal(starting.warmUp.camera, 'Camera starting…');
+  const down = { session: WARMING, fallback: 'camera', phrase: 'amber otter', obs: null };
+  for (const camera of ['off', 'starting']) {
+    const m = screenModel(state({ ...down, camera, stage: 'countdown' }), 0, RING - 60_000);
+    assert.equal(m.warmUp.camera, 'Camera not ready · retrying', camera);
+    assert.equal(m.full, 'countdown');
+    assert.equal(m.typing, false);
+  }
+  const ringing = screenModel(state({ ...down, camera: 'off', stage: 'ring' }), 0, RING + 1000);
+  assert.equal(ringing.typing.phrase, 'amber otter');
 });
 
 // A camera that fails while they get into bed must not take the countdown away from them.
@@ -185,6 +218,13 @@ test('only a session with a countdown counts down; a real morning never does, ev
   assert.equal(countdownLeft(REHEARSAL, RING - 30_000), 30_000);
   assert.equal(countdownLeft(REHEARSAL, RING + 5000), 0);
   assert.equal(countdownLeft({ kind: 'morning', phase: 'ringing', startedAt: new Date(RING).toISOString() }, RING - 60_000), 0);
+  assert.equal(countdownLeft(WARMING, RING - 60_000), 60_000);
+});
+
+// The song climbs, and the timeline starts, from the ring, not from the start of the warm-up.
+test('a morning that warmed up rings at its ring time', () => {
+  assert.equal(ringTime(WARMING), RING);
+  assert.equal(screenModel(state({ session: WARMING, stage: 'ring' }), 0, RING).timeline.origin, RING);
 });
 
 test('a rehearsal ended early says the real alarm is untouched', () => {

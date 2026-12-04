@@ -3,7 +3,7 @@ import { createView } from './alarm-view.js';
 import { findCamera, frameLight, grabFrame, loadPerception, openCamera, stopStream } from './camera-access.js';
 import { darkness, darkSince } from './camera-readings.js';
 import { framePoints } from './framing.js';
-import { isRehearsal } from './logic/active.js';
+import { isRehearsal, ringAt } from './logic/active.js';
 import { frameGap, retryDelay, steadyFor, steadySince } from './logic/camera-watch.js';
 import { dateKey } from './logic/next-alarm.js';
 import { makePhrase, phraseMatches } from './logic/phrase.js';
@@ -31,7 +31,7 @@ const DEFAULT_RISE_MS = 60_000;
 const THOUGHT_MS = 15_000;
 const DEFAULT_WASHROOM_MS = 40 * 60_000;
 const BED_RETRY_MS = 8000;
-// The vision model starts loading two minutes before the ring. A loaded model still took about 16.5 s to answer on a new
+// The vision model starts loading five minutes before the ring. A loaded model still took about 16.5 s to answer on a new
 // frame on this laptop, so the check waits this long ("Checking the bed") before it becomes a stretch.
 const VISION_TIMEOUT_MS = 30_000;
 // The model enlarges smaller pictures to its minimum anyway, so a bigger frame would only cost upload time.
@@ -201,12 +201,13 @@ async function songQueue() {
 }
 
 // The server hears how far each song got, so the next alarm carries on from there. The sound starts silent and rises with
-// the frames, so it never starts over a voice line.
+// the frames, so it never starts over a voice line. An alarm that ended while the songs were looked up stops it at once.
 async function startSound() {
   const report = (song, atSec) => quietly(call('POST', '/api/music/played', { song, atSec, startedAt: alarm.session.startedAt }));
   const queue = await songQueue();
   log.info('songs', { count: queue.length });
-  return playSongs(queue, { level: 0, report, beep: tone, log });
+  alarm.sound = playSongs(queue, { level: 0, report, beep: tone, log });
+  if (ENDED.includes(alarm.stage)) alarm.sound.stop();
 }
 
 // A timer due every LAG_TICK_MS that fires late shows the page itself was held up. The largest delay since the last
@@ -386,9 +387,9 @@ function frameStall(kind, now) {
   if (alarm.mutedSince !== null) alarm.mutedSince = now;
 }
 
-// A camera that sends only darkness cannot see them stand, so it first asks for a light, then gives way to typing. As on
-// a real morning, the dark is timed from the ring, not from a rehearsal's countdown. A camera just opened is judged once
-// its frames are steady, so the dark frames it starts with while its exposure settles never count.
+// A camera that sends only darkness cannot see them stand, so it first asks for a light, then gives way to typing. The
+// dark is timed from the ring, not from a countdown before it, while they lie in a dark room. A camera just opened is
+// judged once its frames are steady, so the dark frames it starts with while its exposure settles never count.
 function watchCamera(now) {
   if (alarm.camera !== 'off' && alarm.lastFrameAt !== null) {
     const kind = frameGap(now - alarm.lastFrameAt, lagNow(now), alarm.mutedSince === null ? 0 : now - alarm.mutedSince);
@@ -538,7 +539,7 @@ const closeSoon = () => setTimeout(() => window.close(), CLOSE_AFTER_MS);
 function endSelfie(why) {
   if (alarm.selfie?.result === null) {
     alarm.selfie = { ...alarm.selfie, result: why };
-    log.info('selfie skipped', { why, date: dateKey(new Date(alarm.session.startedAt)) });
+    log.info('selfie skipped', { why, date: dateKey(new Date(ringAt(alarm.session))) });
   }
   stopCamera();
   closeSoon();
@@ -646,16 +647,12 @@ async function heartbeat() {
   if (session && session.phase !== 'ringing' && alarm.stage !== 'done') settle(session);
 }
 
-// The ring proper: a re-check's routine or a rehearsal's countdown, and the song. A rehearsal's song waits for the end of
-// its countdown; the camera starts at once, so it is ready by then.
+// The ring proper: a re-check's routine, or a countdown, and the song. The song of a rehearsal, or of a morning warming
+// up, starts as its countdown hands over to the ring; the camera starts at once, so it is ready by then.
 function ring() {
-  const countdownMs = countdownLeft(alarm.session, Date.now());
   if (alarm.session.kind === 'recheck') enter('routine', performance.now());
-  else if (countdownMs > 0) enter('countdown', performance.now());
-  setTimeout(() => startSound().then((sound) => {
-    alarm.sound = sound;
-    if (ENDED.includes(alarm.stage)) sound.stop();
-  }), countdownMs);
+  else if (countdownLeft(alarm.session, Date.now()) > 0) return void enter('countdown', performance.now());
+  startSound();
 }
 
 // Back in bed, or nothing to judge by in time: the server takes the re-check full screen, which closes this window first.
@@ -683,7 +680,11 @@ function lookQuickly(now) {
 }
 
 function advance(now, dt) {
-  if (alarm.stage === 'countdown' && countdownLeft(alarm.session, Date.now()) === 0) enter('ring', now);
+  // The song starts with the ring screen, on the one clock, so a clock set right after a wake can't split them.
+  if (alarm.stage === 'countdown' && countdownLeft(alarm.session, Date.now()) === 0) {
+    enter('ring', now);
+    startSound();
+  }
   const ringing = alarm.stage !== 'countdown' && !ENDED.includes(alarm.stage);
   const state = alarm.obs?.state;
   alarm.unsteadySince = state === 'standing' ? null : alarm.unsteadySince ?? now;

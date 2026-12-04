@@ -330,6 +330,8 @@ export function createView() {
     stage.classList.toggle('full-on', Boolean(m.full));
     if (!m.full) return;
     fullLayer.classList.toggle('thought', m.full === 'thought');
+    fullLayer.classList.toggle('warmup', Boolean(m.warmUp));
+    setText($('wcam'), m.warmUp ? m.warmUp.camera : '');
     setText($('rtime'), m.clock);
     if (m.ring) {
       setText($('ring-a'), m.ring[0]);
@@ -352,8 +354,9 @@ export function createView() {
     }
     const thought = m.full === 'thought';
     const centre = full.render(m.cam);
-    // The ring lines move to the other side so they never cover you; the thought keeps its own layout.
-    if (thought) fullLayer.classList.remove('flip');
+    // The ring lines move to the other side so they never cover you; the thought and the warm-up's small picture keep
+    // their own layout.
+    if (thought || m.warmUp) fullLayer.classList.remove('flip');
     else if (centre !== null) fullLayer.classList.toggle('flip', centre < STAGE_W / 2);
   }
 

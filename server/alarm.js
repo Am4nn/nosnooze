@@ -1,4 +1,4 @@
-import { isActive, isRehearsal } from '../public/js/logic/active.js';
+import { isActive, isRehearsal, ringAt } from '../public/js/logic/active.js';
 import { log } from './log.js';
 import { recordMorning } from './mornings.js';
 import { dueRecheck, reduce, startSession } from './session.js';
@@ -13,6 +13,9 @@ const BACKUP_SOUND_AFTER_MS = 30_000;
 const SCREEN_ON_EVERY_MS = 10_000;
 // A laptop short of memory can stall the alarm page, so the log follows the free memory while it rings.
 const MEMORY_EVERY_MS = 60_000;
+// They are asleep through a countdown, so the volume goes up and the lamp comes on only this long before the ring: in
+// time for the song, never early enough to wake them before it.
+const RING_PREP_MS = 10_000;
 
 const normalize = (text) => String(text ?? '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 
@@ -33,6 +36,8 @@ export class AlarmController {
   #backupSoundOn = false;
   // Keeps the volume they left the laptop at while it rings, and puts it back after.
   #volume;
+  // The lamp comes on once per ring, when the ring comes.
+  #lampDue = false;
 
   // The vision model only checks the bed, which the re-check never asks for, so only a ringing morning routine keeps it loaded.
   constructor({ system, store, clock, vision, volume, onChange = () => {} }) {
@@ -48,6 +53,8 @@ export class AlarmController {
     if (isActive(this.#session)) this.#system.keepAwake(true);
     if (this.#session?.phase === 'ringing') this.#system.keepDisplayOn(true);
     if (this.#ringingMorning()) this.#vision.warm();
+    // A restart in a countdown still owes the ring its lamp; one after the ring finds it on already.
+    this.#lampDue = this.#session?.phase === 'ringing' && !this.#ringIsNear();
     // A volume a restart or a quit left raised goes back now, unless a ring is still on; that one puts it back when it stops.
     if (this.#session?.phase !== 'ringing') this.#attempt('volume', () => this.#volume.restore());
   }
@@ -73,8 +80,8 @@ export class AlarmController {
     // Each step is independent: one failing must never keep the others from running.
     await this.#wakeScreen();
     await this.#attempt('volume', () => this.#volume.keep());
-    await this.#prepareAudio();
-    await this.#attempt('lamp', () => this.#system.lamp(true));
+    this.#lampDue = true;
+    await this.#prepareRing();
     await this.#openPage();
     return this.#session;
   }
@@ -132,14 +139,15 @@ export class AlarmController {
     this.#apply({ type: 'tick' });
     if (this.#session.phase !== 'ringing') return;
     // Set again on every tick: a mute key pressed at the desk, or speakers that reconnect late, must not quiet the alarm.
-    const audio = this.#prepareAudio();
+    const audio = this.#prepareRing();
     if (this.#screenOnAt === null || now.getTime() - this.#screenOnAt >= SCREEN_ON_EVERY_MS) await this.#wakeScreen();
     if (now.getTime() - this.#memoryAt >= MEMORY_EVERY_MS) this.#logMemory();
     if (this.#pageDueAt === null || now.getTime() >= this.#pageDueAt) {
       log.warn('session', 'page silent');
       await this.#openPage();
     }
-    if (now.getTime() - this.#lastBeatAt >= BACKUP_SOUND_AFTER_MS) this.#setBackupSound(true);
+    // Before the ring even a live page plays nothing, so a page lost by then is missed only from the ring on.
+    if (now.getTime() - Math.max(this.#lastBeatAt, Date.parse(ringAt(this.#session))) >= BACKUP_SOUND_AFTER_MS) this.#setBackupSound(true);
     await audio;
   }
 
@@ -188,8 +196,16 @@ export class AlarmController {
     this.#attempt('memory', async () => log.info('system', 'memory', await this.#system.readMemory()));
   }
 
-  #prepareAudio() {
-    return this.#attempt('audio', () => this.#volume.raise());
+  #ringIsNear() {
+    return this.#clock.now().getTime() >= Date.parse(ringAt(this.#session)) - RING_PREP_MS;
+  }
+
+  async #prepareRing() {
+    if (!this.#ringIsNear()) return;
+    await this.#attempt('audio', () => this.#volume.raise());
+    if (!this.#lampDue) return;
+    this.#lampDue = false;
+    await this.#attempt('lamp', () => this.#system.lamp(true));
   }
 
   // After Fn+F6, or a wake by a timer, Windows keeps the screen dark until there is input.

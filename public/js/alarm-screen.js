@@ -1,7 +1,7 @@
 // What the alarm screen shows for a moment of the alarm: pure, so every state can be checked without a browser.
 import { darkness } from './camera-readings.js';
 import { humanDate } from './clock.js';
-import { isRehearsal } from './logic/active.js';
+import { isRehearsal, ringAt } from './logic/active.js';
 import { DECIDE_WITHIN_MS } from './logic/quick-check.js';
 import { DRINK_MS, liesInBed, PROMPT_HOLD_MS, SQUAT_TARGET, squatting, tripCounted, WASHROOM_AWAY_MS } from './logic/routine.js';
 import { matchReach, SELFIE_HOLD_MS, SELFIE_TIMEOUT_MS } from './logic/selfie.js';
@@ -28,7 +28,7 @@ const TASKS = {
 };
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
-// A rehearsal's countdown is their time to get into bed, so a camera down by then is typed for only once it rings; it is
+// Nothing is asked of them before the ring, so a camera down during a countdown is typed for only once it rings; it is
 // tried again meanwhile.
 const typing = (alarm) => Boolean(alarm.fallback) && alarm.stage !== 'countdown';
 const QUIET_LINE = "Quiet while nobody's here";
@@ -36,15 +36,15 @@ const ON_TRACK_LINE = "Quiet while you're on track";
 // Lying down brings the song back with the restart screen, which says so itself.
 const backLine = ({ quiet, washroomMs }) => ({ stuck: 'Back on · you stopped for 3 min', washroom: `Back on · away over ${washroomMs / MINUTE} min` })[quiet.why];
 // An early way out with the stop phrase for the first days of real mornings, while the routine is still new; it is to
-// be removed once they are over.
+// be removed once they are over. It is a way out of the ring, so the warm-up before it has none.
 const PILOT_EXIT_UNTIL = new Date(2026, 11, 7).getTime();
 export const ENDED = ['done', 'ended'];
 // Every kind but the re-check runs the morning: the ring, the thought and the whole routine.
 const runsMorning = (session) => Boolean(session) && session.kind !== 'recheck';
-// A rehearsal rings once its countdown is over, and a re-check once it goes full screen; every other session rings as it
-// starts.
-export const ringTime = (session) => Date.parse(session.escalatedAt ?? session.ringsAt ?? session.startedAt);
-// Only a session with a countdown counts down, so a real morning rings at once even if the clock has jumped.
+// A re-check rings once it goes full screen.
+export const ringTime = (session) => Date.parse(session.escalatedAt ?? ringAt(session));
+// Only a session given its ring time counts down, so a morning started at or after its time rings at once even if the
+// clock has jumped.
 export const countdownLeft = (session, wallMs) => (session.ringsAt ? Math.max(0, Date.parse(session.ringsAt) - wallMs) : 0);
 
 const describe = (step) => (step.type === 'prompt' ? { name: MOVES[step.id], pose: step.id, command: MOVES[step.id], sub: 'Match the target and hold.' } : TASKS[step.type]);
@@ -244,8 +244,16 @@ function typedProgress(input, phrase) {
   return { typedWords, wrong: !phrase.startsWith(typed) };
 }
 
+function warmUpCamera(alarm) {
+  if (alarm.camera === 'on') return 'Camera on · nothing saved';
+  return alarm.fallback ? 'Camera not ready · retrying' : 'Camera starting…';
+}
+
 function ringLines(alarm, now, wallMs, song) {
-  if (alarm.stage === 'countdown') return ["Rehearsal · go lie in bed like you're asleep.", `Starts in ${mmss(countdownLeft(alarm.session, wallMs))}`, ''];
+  if (alarm.stage === 'countdown') {
+    const left = mmss(countdownLeft(alarm.session, wallMs));
+    return isRehearsal(alarm.session) ? ["Rehearsal · go lie in bed like you're asleep.", `Starts in ${left}`, ''] : [`Alarm ${hhmm(ringTime(alarm.session))}`, `Rings in ${left}`, 'c'];
+  }
   if (alarm.stage === 'up') return ['Up.', alarm.name ? `Good morning, ${alarm.name}.` : 'Good.', 'c'];
   if (isDark(alarm, now)) return ['Too dark to see you.', 'Turn a light on.', ''];
   // Up but unseen standing: the ring goes on until they are, so it says why.
@@ -278,6 +286,8 @@ export function screenModel(alarm, now, wallMs) {
     ...screen,
     full: runsMorning(alarm.session) && !typing(alarm) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
     ring: ringLines(alarm, now, wallMs, song),
+    // A morning's warm-up shows its camera small, with a line on whether it is ready yet.
+    warmUp: alarm.stage === 'countdown' && !isRehearsal(alarm.session) && { camera: warmUpCamera(alarm) },
     thought: line && {
       ...line,
       progress: Math.min(1, elapsed / THOUGHT_PROGRESS_MS),
@@ -301,7 +311,7 @@ export function screenModel(alarm, now, wallMs) {
     // The voice guide's line for what the screen asks beyond the step itself: a hint, the bed check, the washroom trip.
     cue: screen.cue ?? null,
     quietNote: (alarm.stage === 'routine' && !alarm.restarted && alarm.quiet && (alarm.quiet.on ? ON_TRACK_LINE : backLine(alarm))) || '',
-    pilot: alarm.session?.phase === 'ringing' && !isRehearsal(alarm.session) && !ENDED.includes(alarm.stage) && wallMs < PILOT_EXIT_UNTIL && { open: alarm.pilotOpen, phrase: alarm.stopPhrase },
+    pilot: alarm.session?.phase === 'ringing' && !isRehearsal(alarm.session) && !['countdown', ...ENDED].includes(alarm.stage) && wallMs < PILOT_EXIT_UNTIL && { open: alarm.pilotOpen, phrase: alarm.stopPhrase },
     cam: {
       on: live,
       starting: alarm.camera === 'starting',

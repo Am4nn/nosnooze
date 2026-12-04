@@ -15,6 +15,8 @@ const HOUR = 60 * MIN;
 const ALARM = new Date(2026, 11, 3, 6, 30);
 let time;
 let started;
+// The ring time each start was given, or null for one that rings as it starts.
+let rings;
 let synced;
 let planAsks;
 let syncFails;
@@ -25,8 +27,9 @@ let startFails;
 const alarm = {
   current: () => session,
   // Like the real controller, a start takes keep-awake before it does anything slow.
-  start: (kind) => {
+  start: (kind, details) => {
     started.push(kind);
+    rings.push(details?.ringsAt ?? null);
     session = { phase: 'ringing' };
     system.keepAwake(true);
     if (startFails) return Promise.reject(new Error('start failed'));
@@ -50,6 +53,7 @@ const at = (date) => date.getTime();
 beforeEach(() => {
   time = at(ALARM) - 8 * HOUR;
   started = [];
+  rings = [];
   synced = [];
   planAsks = [];
   syncFails = false;
@@ -136,21 +140,106 @@ test('registrations run one at a time in the order asked, so an older one that f
   assert.deepEqual(registered, ['start 6', 'start 7', 'done 7']);
 });
 
-test('nothing rings before the armed time', async () => {
+test('the morning starts four minutes before the alarm, set to ring at the alarm time', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - MIN;
+  time = at(ALARM) - 4 * MIN - 1000;
   await arming.tick();
   assert.deepEqual(started, []);
+  time = at(ALARM) - 4 * MIN;
+  await arming.tick();
+  assert.deepEqual(started, ['morning']);
+  assert.deepEqual(rings, [ALARM.toISOString()]);
 });
 
-test('saving settings one minute before the alarm still rings at the alarm time', async () => {
+test('a server up late into the warm-up starts the morning at once, still set to ring at the alarm time', async () => {
+  await build().rearm();
+  time = at(ALARM) - 90_000;
+  await build().boot();
+  assert.deepEqual(started, ['morning']);
+  assert.deepEqual(rings, [ALARM.toISOString()]);
+});
+
+test('a morning started at or after the alarm time rings at once', async () => {
+  for (const late of [0, 30 * MIN]) {
+    rmSync(join(dataDir, 'armed.json'), { force: true });
+    started = [];
+    rings = [];
+    time = at(ALARM) - 8 * HOUR;
+    await build().rearm();
+    time = at(ALARM) + late;
+    await build().tick();
+    assert.deepEqual(started, ['morning'], String(late));
+    assert.deepEqual(rings, [null], String(late));
+  }
+});
+
+test('the late grace is measured from the alarm time, not from the warm-up', async () => {
+  for (const [late, rang] of [[2 * HOUR - 1000, true], [2 * HOUR, false]]) {
+    rmSync(join(dataDir, 'armed.json'), { force: true });
+    started = [];
+    time = at(ALARM) - 8 * HOUR;
+    await build().rearm();
+    time = at(ALARM) + late;
+    await build().tick();
+    assert.deepEqual(started, rang ? ['morning'] : [], String(late));
+  }
+});
+
+test('settings saved one minute before the alarm start a shorter warm-up that still rings at the alarm time', async () => {
   const arming = build();
   time = at(ALARM) - MIN;
   await arming.rearm();
+  await arming.tick();
+  assert.deepEqual(started, ['morning']);
+  assert.deepEqual(rings, [ALARM.toISOString()]);
+});
+
+test('the warm-up arms the next day once: later ticks neither register the task again nor start a stopped morning again', async () => {
+  const arming = build();
+  await arming.rearm();
+  synced = [];
+  time = at(ALARM) - 4 * MIN;
+  await arming.tick();
+  time += 5000;
+  await arming.tick();
+  session = { kind: 'morning', phase: 'stopped' };
+  time += 5000;
+  await arming.tick();
+  const next = new Date(2026, 11, 4, 6, 30);
+  assert.equal(store.read('armed').at, next.toISOString());
+  assert.deepEqual(synced, [[next, '23:30']]);
+  assert.deepEqual(started, ['morning']);
+});
+
+test('an early check-in still under way when the warm-up is due keeps its place, and its pass arms the next alarm', async () => {
+  const arming = build();
+  await arming.rearm();
+  time = at(ALARM) - 20 * MIN;
+  session = { kind: 'early', phase: 'ringing', alarmAt: ALARM.toISOString(), startedAt: new Date(time).toISOString() };
+  time = at(ALARM) - 4 * MIN;
+  await arming.tick();
+  time += 5000;
+  await arming.tick();
+  assert.deepEqual(started, []);
+  assert.equal(store.read('armed').at, ALARM.toISOString());
+  assert.equal(awake.at(-1), true);
+  session = { ...session, phase: 'passed', passedAt: new Date(time).toISOString(), recheckDueAt: new Date(time + 30 * MIN).toISOString() };
+  await arming.tick();
+  time = at(ALARM);
+  await arming.tick();
+  assert.deepEqual(started, []);
+  assert.equal(store.read('armed').at, new Date(2026, 11, 4, 6, 30).toISOString());
+});
+
+test('an early check-in still under way at the alarm time leaves the alarm to the controller, as without a warm-up', async () => {
+  const arming = build();
+  await arming.rearm();
+  session = { kind: 'early', phase: 'ringing', alarmAt: ALARM.toISOString() };
   time = at(ALARM);
   await arming.tick();
   assert.deepEqual(started, ['morning']);
+  assert.equal(store.read('armed').at, new Date(2026, 11, 4, 6, 30).toISOString());
 });
 
 test('a session that already rang does not ring again for the same alarm time', async () => {
@@ -224,42 +313,45 @@ test('boot after a missed alarm within 2 hours still rings', async () => {
   assert.deepEqual(started, ['morning']);
 });
 
-test('from two minutes before the alarm every tick claims keep-awake, and the vision model is warmed once', async () => {
+// The vision model loads in the minute before the warm-up opens the page, whose camera models load next.
+test('from five minutes before the alarm every tick claims keep-awake, and the vision model is warmed once, before the morning starts', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - 3 * MIN;
+  time = at(ALARM) - 6 * MIN;
   await arming.tick();
   assert.deepEqual(awake, []);
   assert.equal(warmed, 0);
-  time = at(ALARM) - 2 * MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   await arming.tick();
   assert.deepEqual(awake, [true, true]);
   assert.equal(warmed, 1);
+  assert.deepEqual(started, []);
 });
 
-test('the ringing session keeps what the wait took, and nothing is released', async () => {
+test('the warming-up session keeps what the wait took, and nothing is released', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - 2 * MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
-  time = at(ALARM);
+  time = at(ALARM) - 4 * MIN;
   await arming.tick();
   assert.deepEqual(started, ['morning']);
   assert.ok(!awake.includes(false));
+  assert.equal(released, 0);
   assert.equal(session.phase, 'ringing');
 });
 
 test('a skipped alarm releases the wait and a restart in the window picks it up again', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - 2 * MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   time = at(ALARM) + 3 * HOUR;
   await arming.tick();
   assert.deepEqual(awake, [true, false]);
   const restarted = build();
-  time = new Date(2026, 11, 4, 6, 28).getTime();
+  time = new Date(2026, 11, 4, 6, 25).getTime();
   await restarted.tick();
   assert.deepEqual(awake, [true, false, true]);
 });
@@ -267,16 +359,16 @@ test('a skipped alarm releases the wait and a restart in the window picks it up 
 test('a wait that ends without a ring unloads the vision model; one that ends in a ring leaves it to the session', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   store.write('settings', { ...defaultSettings(), override: { date: '2026-12-03', time: '09:00' } });
   await arming.rearm();
   assert.equal(released, 1);
   const ringing = build();
   await ringing.rearm();
-  time = new Date(2026, 11, 3, 8, 59).getTime();
+  time = new Date(2026, 11, 3, 8, 55).getTime();
   await ringing.tick();
-  time = new Date(2026, 11, 3, 9, 0).getTime();
+  time = new Date(2026, 11, 3, 8, 56).getTime();
   await ringing.tick();
   assert.deepEqual(started, ['morning']);
   assert.equal(released, 1);
@@ -285,7 +377,7 @@ test('a wait that ends without a ring unloads the vision model; one that ends in
 test('changing the settings away from the wait releases it unless a session is running', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   store.write('settings', { ...defaultSettings(), override: { date: '2026-12-03', time: '09:00' } });
   await arming.rearm();
@@ -308,7 +400,7 @@ test('an unreadable armed file is read as nothing armed, so boot arms the next a
 test('skipping in the minutes before the alarm arms the next one, re-registers the task and lets the laptop sleep', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   synced = [];
   await arming.skip();
@@ -396,7 +488,7 @@ test('an early check-in stopped before it passed leaves its alarm to ring', asyn
 test('a session that ends inside the wait lets go of keep-awake, and the next tick claims it again', async () => {
   const arming = build();
   await arming.rearm();
-  time = at(ALARM) - 2 * MIN;
+  time = at(ALARM) - 5 * MIN;
   await arming.tick();
   // The helper holds one claim for everyone, so the session's release drops the wait's too.
   session = { kind: 'early', phase: 'stopped' };

@@ -24,8 +24,8 @@ test('finished sessions do not keep it alive', () => {
 });
 
 test('the keep-alive window starts a minute before the wake task fires', () => {
-  assert.equal(shouldExit({ ...idle, armed: at(3) }), false);
-  assert.equal(shouldExit({ ...idle, armed: at(3.01) }), true);
+  assert.equal(shouldExit({ ...idle, armed: at(6) }), false);
+  assert.equal(shouldExit({ ...idle, armed: at(6.01) }), true);
   assert.equal(shouldExit({ ...idle, armed: at(30) }), true);
 });
 
@@ -51,8 +51,8 @@ test('a fresh process stays up for the startup grace', () => {
 });
 
 test('awaitsAlarm covers the lead, the alarm time and the late window', () => {
-  assert.equal(awaitsAlarm(at(3), now), true);
-  assert.equal(awaitsAlarm(at(4), now), false);
+  assert.equal(awaitsAlarm(at(6), now), true);
+  assert.equal(awaitsAlarm(at(7), now), false);
   assert.equal(awaitsAlarm(at(-60), now), true);
   assert.equal(awaitsAlarm({ at: null }, now), false);
   assert.equal(awaitsAlarm(null, now), false);

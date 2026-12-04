@@ -1,5 +1,5 @@
 import { log } from './log.js';
-import { WAKE_LEAD_MS, defaultSettings, nextAlarm } from './schedule.js';
+import { WAKE_LEAD_MS, WARM_UP_MS, defaultSettings, nextAlarm } from './schedule.js';
 import { isActive } from '../public/js/logic/active.js';
 import { reminderFor } from '../public/js/logic/next-alarm.js';
 
@@ -86,10 +86,15 @@ export class Arming {
     if (session?.alarmAt === armed.at && session.passedAt) return this.skip();
     const at = new Date(armed.at);
     const late = this.#clock.now() - at;
-    if (late < 0) return this.#updateHold(at);
+    if (late < -WARM_UP_MS) return this.#updateHold(at);
+    // An early check-in still under way keeps its place: its pass arms the next alarm, or the alarm time does, as without
+    // a warm-up.
+    if (late < 0 && session?.kind === 'early' && session.phase === 'ringing') return this.#updateHold(at);
     // The next time is saved before ringing starts: a start that hangs must not let this alarm ring again after it was stopped.
-    const { next, settings } = this.#arm();
-    const ringing = late < LATE_GRACE_MS ? this.#alarm.start('morning') : null;
+    // It is the one after this alarm's time, which a warm-up has not reached yet.
+    const { next, settings } = this.#arm(new Date(Math.max(this.#clock.now(), at)));
+    // Started before its time, the morning warms up and rings at the alarm time; started from then on, it rings at once.
+    const ringing = late < LATE_GRACE_MS ? this.#alarm.start('morning', late < 0 ? { ringsAt: armed.at } : undefined) : null;
     this.#updateHold(next);
     await Promise.all([ringing, this.#sync(next, settings)]);
   }
@@ -119,8 +124,9 @@ export class Arming {
   }
 
   // A running session keeps the laptop awake and the model loaded by itself, so this only releases what it took. A cold
-  // vision model can take a while to load, so it starts loading now and is ready by the time the bed is checked.
-  // Keep-awake is one claim shared with the session, and a session ending inside the wait lets go of it, so the wait
+  // vision model can take a while to load, so it starts loading now and is ready by the time the bed is checked. The
+  // warm-up opens the page, and its camera models, a minute later, so on a laptop short of memory the two don't load at
+  // once. Keep-awake is one claim shared with the session, and a session ending inside the wait lets go of it, so the wait
   // claims it again on every tick; a model the session unloaded is warmed again when the morning starts.
   #updateHold(at) {
     const now = this.#clock.now();

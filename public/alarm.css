@@ -292,6 +292,12 @@ svg.fig.cup .cup { opacity: 1; }
 .full.thought .cam-in { opacity: .42; }
 .full.thought .over, .full.thought .ptag, .full.thought .kneetag, .full.thought .empty { visibility: hidden; }
 .full .over { opacity: .55; }
+/* During a morning's warm-up they are still asleep, so the picture stays small: it shows the camera is working without
+   lighting the dark room, and grows back to the whole stage when the ring needs them to see themselves. */
+.full .cam { transform-origin: 100% 0; transition: transform .7s var(--fade); }
+.full.warmup .cam { transform: translate(-64px, 64px) scale(.3); }
+.full.warmup .over, .full.warmup .ptag, .full.warmup .kneetag, .full.warmup .plate, .full.warmup .camoff, .full.warmup .rbar { visibility: hidden; }
+.full .wcam { position: absolute; top: 412px; right: 64px; font-size: var(--s-sub); font-weight: 750; color: var(--chalk-2); white-space: nowrap; }
 .quote { position: absolute; top: 290px; left: 72px; width: 960px; }
 .quote .qt { font-weight: 650; line-height: 1.18; color: var(--chalk); text-wrap: pretty; }
 .quote .qt.s92 { font-size: 92px; }

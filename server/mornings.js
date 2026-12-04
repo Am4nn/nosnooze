@@ -2,7 +2,7 @@
 // are practice and leave no line.
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isRehearsal } from '../public/js/logic/active.js';
+import { isRehearsal, ringAt } from '../public/js/logic/active.js';
 import { dateKey } from '../public/js/logic/next-alarm.js';
 import { isGoodMorning } from '../public/js/logic/stats.js';
 import { log } from './log.js';
@@ -18,9 +18,9 @@ function morningRecord(session) {
   const morning = session.kind === 'recheck' ? session.morning : session;
   if (!morning) return null;
   const record = {
-    date: dateKey(new Date(morning.startedAt)),
+    date: dateKey(new Date(ringAt(morning))),
     kind: morning.kind,
-    ringAt: morning.startedAt,
+    ringAt: ringAt(morning),
     upAt: morning.upAt ?? null,
     doneAt: morning.passedAt ?? null,
     tasks: morning.tasks ?? [],

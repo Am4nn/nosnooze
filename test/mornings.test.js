@@ -55,6 +55,21 @@ test('a morning is recorded once its re-check passes, with when they stood, fini
   }]);
 });
 
+// Up nine minutes after the ring is a good morning, though thirteen after the warm-up began.
+test('a morning that warmed up is recorded from its ring, and dated by it across midnight', async () => {
+  const ring = new Date(2026, 11, 3, 0, 2).getTime();
+  time = ring - 4 * MIN;
+  const alarm = build();
+  await alarm.start('morning', { ringsAt: iso(ring) });
+  time = ring + 9 * MIN;
+  await alarm.pass({ upAt: iso(time), tasks: TASKS });
+  await alarm.stop(STOP_PHRASE);
+  const [record] = readMornings();
+  assert.equal(record.date, '2026-12-03');
+  assert.equal(record.ringAt, iso(ring));
+  assert.equal(record.good, true);
+});
+
 test('a re-check that gave up is recorded as such, and the morning still counts as good', async () => {
   const alarm = build();
   await alarm.start('morning');

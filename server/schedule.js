@@ -10,8 +10,12 @@ const MAX_RISE_SECONDS = 300;
 const MIN_WASHROOM_MINUTES = 10;
 const MAX_WASHROOM_MINUTES = 90;
 const EXTRAS = ['plan', 'bedtime', 'squats', 'selfie', 'voice'];
-// The wake task fires this long before the alarm so the laptop is awake and the server is up in time.
-export const WAKE_LEAD_MS = 2 * 60_000;
+// The morning starts this long before its alarm time, so the camera and its models are up and steady by the ring, and a
+// camera or page that fails as it opens has time to come back.
+export const WARM_UP_MS = 4 * 60_000;
+// The wake task fires this long before the alarm, so the laptop is awake and the server is up before the warm-up, and the
+// vision model loads a minute ahead of the page's camera models rather than with them.
+export const WAKE_LEAD_MS = 5 * 60_000;
 
 export function defaultSettings() {
   return {

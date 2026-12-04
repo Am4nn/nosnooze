@@ -13,7 +13,7 @@ const MAPPED = { bed: boxPolygon({ x: 0.1, y: 0.5, w: 0.4, h: 0.3 }), doors: [{ 
 const ringXml = (start, wake = true, enabled = true) => `<Task><Triggers><TimeTrigger><StartBoundary>${start}</StartBoundary><Enabled>${enabled}</Enabled></TimeTrigger></Triggers><Settings><WakeToRun>${wake}</WakeToRun></Settings></Task>`;
 
 function deps(overrides = {}) {
-  const outputs = { CONSOLELOCK: powercfg(0), RTCWAKE: powercfg(1), LIDACTION: powercfg(0), ring: ringXml('2026-12-03T06:28:00') };
+  const outputs = { CONSOLELOCK: powercfg(0), RTCWAKE: powercfg(1), LIDACTION: powercfg(0), ring: ringXml('2026-12-03T06:25:00') };
   const merged = { ...outputs, ...overrides.outputs };
   return {
     loadSettings: () => ({ ...defaultSettings(), visionModel: 'moondream', ...overrides.settings }),
@@ -76,11 +76,11 @@ test('power settings are read with the hidden ones included, since Windows hides
 test('a ring task at 06:20 for a 06:30 alarm is not ok', async () => {
   const ringTask = byId(await runChecks(deps({ outputs: { ring: ringXml('2026-12-03T06:20:00') } })), 'ringTask');
   assert.equal(ringTask.ok, false);
-  assert.match(ringTask.detail, /06:28/);
+  assert.match(ringTask.detail, /06:25/);
 });
 
 test('a ring task without WakeToRun is not ok', async () => {
-  const ringTask = byId(await runChecks(deps({ outputs: { ring: ringXml('2026-12-03T06:28:00', false) } })), 'ringTask');
+  const ringTask = byId(await runChecks(deps({ outputs: { ring: ringXml('2026-12-03T06:25:00', false) } })), 'ringTask');
   assert.equal(ringTask.ok, false);
   assert.match(ringTask.detail, /wake/i);
 });
@@ -213,7 +213,7 @@ test('an alarm time that has already passed fails nextAlarm', async () => {
 });
 
 test('a disabled ring task is not ok', async () => {
-  const ringTask = byId(await runChecks(deps({ outputs: { ring: ringXml('2026-12-03T06:28:00', true, false) } })), 'ringTask');
+  const ringTask = byId(await runChecks(deps({ outputs: { ring: ringXml('2026-12-03T06:25:00', true, false) } })), 'ringTask');
   assert.equal(ringTask.ok, false);
   assert.match(ringTask.detail, /disabled/);
 });

@@ -168,13 +168,13 @@ test('keepAwake survives a spawn error and can retry', async () => {
 
 const taskXml = (call) => readFileSync(call[call.indexOf('/xml') + 1], 'utf16le');
 
-test('syncTasks registers a wake-capable ring task two minutes before the alarm', async () => {
+test('syncTasks registers a wake-capable ring task five minutes before the alarm', async () => {
   const { system, ran } = setup();
   await system.syncTasks(new Date(2026, 11, 3, 6, 30), '23:30');
   const ring = ran.find((call) => call.includes(String.raw`NoSnooze\Ring`));
   assert.deepEqual(ring.slice(0, 6), ['schtasks', '/create', '/f', '/tn', String.raw`NoSnooze\Ring`, '/xml']);
   const xml = taskXml(ring);
-  assert.match(xml, /<StartBoundary>2026-12-03T06:28:00<\/StartBoundary>/);
+  assert.match(xml, /<StartBoundary>2026-12-03T06:25:00<\/StartBoundary>/);
   for (const flag of ['WakeToRun>true', 'StartWhenAvailable>true', 'DisallowStartIfOnBatteries>false', 'StopIfGoingOnBatteries>false', 'LogonType>InteractiveToken', 'MultipleInstancesPolicy>IgnoreNew']) {
     assert.ok(xml.includes(flag), flag);
   }
@@ -198,7 +198,7 @@ test('syncTasks lets the ring task run unlimited and restart on failure', async 
 test('syncTasks crosses midnight when the lead time does', async () => {
   const { system, ran } = setup();
   await system.syncTasks(new Date(2026, 11, 3, 0, 1), '23:30');
-  assert.match(taskXml(ran[0]), /2026-12-02T23:59:00/);
+  assert.match(taskXml(ran[0]), /2026-12-02T23:56:00/);
 });
 
 const remindCall = (ran) => ran.find((call) => call.includes(String.raw`NoSnooze\Remind`) && call.includes('/create'));

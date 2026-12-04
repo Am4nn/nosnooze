@@ -14,6 +14,15 @@
         "value": "cubic-bezier(.2, .9, .3, 1.3)",
         "createdAt": "2026-12-02T00:13:47.700Z",
         "reason": "DESIGN.md Test tonight pass mark pops in with cubic-bezier(.2,.9,.3,1.3)"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "public/alarm.html"
+        ],
+        "createdAt": "2026-12-04T15:50:50.299Z",
+        "reason": "Claude triage: the flagged motion is the 'sweep' busy bar (alarm.css:89,166) shown only while the local model is checking the bed, an indeterminate progress indicator, not scrolling content; predates this session"
       }
     ]
   }
