@@ -146,6 +146,14 @@ test('settings saved before the washroom limit existed read back with 40 min, an
   assert.equal((await putSettings(loaded)).status, 200);
 });
 
+test('settings saved before the recording switch existed read back with it on, and save back as they are', async () => {
+  const { recordCamera, ...older } = defaultSettings();
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify(older));
+  const loaded = JSON.parse((await request('GET', '/api/settings')).text);
+  assert.equal(loaded.recordCamera, true);
+  assert.equal((await putSettings(loaded)).status, 200);
+});
+
 test('settings saved before the voice guide existed read back with it off, and save back as they are', async () => {
   const { voice, ...older } = { ...defaultSettings().extras, selfie: true };
   writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ ...defaultSettings(), extras: older }));

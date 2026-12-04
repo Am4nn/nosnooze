@@ -252,7 +252,7 @@ Product truth lives in `PRODUCT.md`.
 
 One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.
 
-The camera picture is the centrepiece and the privacy promise at once. It is shown whole and still, drawn over with your pose skeleton, and never saved. Every surface says so in words ("nothing saved"). The one exception is the opt-in morning selfie, and the screen says so while it is taken. Settings and Test tonight are used at night before bed and speak the same language, quieter.
+The camera picture is the centrepiece and the privacy promise at once. It is shown whole and still, drawn over with your pose skeleton, and never sent anywhere. Every surface says in words what is kept: "nothing saved", or "recording" while the alarm's camera is recorded to the laptop to improve the tracking (a Settings switch, on by default, kept 14 days). The opt-in morning selfie is the one photo kept, and the screen says so while it is taken. Settings and Test tonight are used at night before bed and speak the same language, quieter.
 
 Motion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.
 
@@ -406,7 +406,7 @@ The answer to "what is on?". Three items: **Song**, **Lamp**, **Camera**.
 - **States and words:**
   - Song: "40%" steady (chalk); "64% ↑" rising (amber, with up arrow); "80% ↑" full (red); "Off" (dim, struck speaker icon); "Quiet" (dim, struck speaker icon) once they are up and on track.
   - Lamp: "On" / "Off".
-  - Camera: "On · nothing saved" (yellow camera icon); "Off · nothing was saved" (dim, struck icon). During the morning selfie: "On · for your selfie", then "Off · selfie saved" once it is kept.
+  - Camera: "On · nothing saved" (yellow camera icon); "Off · nothing was saved" (dim, struck icon). While recording: "On · recording", then "Off · recording kept". During the morning selfie: "On · for your selfie", then "Off · selfie saved" once it is kept.
 - **Never** a pill, chip or button shape: these are facts, not controls.
 
 ### Command block
@@ -465,7 +465,7 @@ Where you are in the whole morning. It is a real-time ruler from the ring time t
 - **Legend:** the phase word, coloured by phase: Ringing amber, Routine yellow, Restart red, Selfie yellow, Waiting amber, Re-check yellow, Finished chalk.
 
 ### Live camera panel
-The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). In the split view the panel takes the picture's shape (see Camera column), so the picture fills it exactly; in the full views it is fitted inside the screen as large as it can be and centred, with Camera Ground around it. Either way it is never cropped, and it never zooms or follows you, since a crop of a laptop camera looks soft and its moves feel laggy. Frames stay in memory, are drawn to the screen, and are never saved or sent.
+The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sensor; 1280×720 is a 16:9 crop that loses floor and ceiling). In the split view the panel takes the picture's shape (see Camera column), so the picture fills it exactly; in the full views it is fitted inside the screen as large as it can be and centred, with Camera Ground around it. Either way it is never cropped, and it never zooms or follows you, since a crop of a laptop camera looks soft and its moves feel laggy. Frames are drawn to the screen and never sent anywhere. With the recording switch off they stay in memory. With it on, a 640-wide copy at 15 fps and each frame's keypoints go to `data/recordings` on the laptop for 14 days, and "Recording · stays on this laptop" (label size, 650, Chalk 2, on a Ground plate) sits at the top right of the picture for as long as it records.
 
 **Edge cases**
 
@@ -483,7 +483,7 @@ The whole camera picture, still. The C270 delivers 1280×960 (4:3, the full sens
 
 **Person tag:** a 42px square tag that follows the top-left of your box, kept inside the panel. Chalk with Ink text by default: "You", "Walking", "Up". Amber for "Too close" and "Walking away", red for "In bed" (on restart), yellow for "Holding". Each has a 24px icon.
 
-**Camera off:** video fades to 0 (500ms). A camera-off icon (110px), "Camera off" (42px/750) and "Nothing was saved" (24px) fade in; after a morning selfie was kept, "Only the selfie was saved".
+**Camera off:** video fades to 0 (500ms). A camera-off icon (110px), "Camera off" (42px/750) and "Nothing was saved" (24px) fade in; after a morning selfie was kept, "Only the selfie was saved"; after a recording, "The recording stays on this laptop" (or "The selfie and the recording stay on this laptop").
 
 **Step-counted stamp:** a 104px yellow square with an Ink check (68px). It enters at scale .55 to 1 with opacity (260ms, cubic-bezier(.2,.9,.3,1.25)) and is visible for 700ms.
 
@@ -550,7 +550,7 @@ The whole stage; the camera fills it.
 
 **Warm-up** (the 4 minutes before a real morning rings: the page opens early so the camera is up and steady by the ring)
 - The clock (330px, Chalk), and "Alarm 07:30" (72px, Chalk) over "Rings in 3:58" (170px, Chalk), counting down in place.
-- The live picture small at the top right (30% of the stage, 64px in), with no skeleton or tags, and one line under it (42px, Chalk 2): "Camera on · nothing saved", "Camera starting…" or "Camera not ready · retrying".
+- The live picture small at the top right (30% of the stage, 64px in), with no skeleton or tags, and one line under it (42px, Chalk 2): "Camera on · nothing saved" ("Recording · stays on this laptop" while recording), "Camera starting…" or "Camera not ready · retrying".
 - No bottom bar, no song, no voice, no pilot exit and no typing: nothing is asked of them before the ring. The lamp and the alarm volume wait for the last 10 s before it. At the ring the picture grows back to the whole stage (700ms) and the Ring view takes over on the same page.
 
 **Ring** (the instant the alarm fires)
@@ -619,7 +619,7 @@ One app window (Chrome app mode) holds every page; the alarm itself stays a sepa
   - Thoughts (sun)
   - Stats (chart). With a streak of at least 1, the flame icon and the streak number follow the label (Chalk 800). A broken streak shows nothing there, never a zero.
 - **Tab states:** a tab is Chalk 2 and turns Chalk when current. One 3px yellow underline slides to the current tab (translateX + scaleX, 320ms) and follows it when the window is resized. Hover fills the tab with Panel.
-- **Camera status,** at the far right on every page: "Camera off · nothing was saved" (Dim icon) or "Camera on · nothing saved" (yellow icon).
+- **Camera status,** at the far right on every page: "Camera off · nothing was saved" (Dim icon) or "Camera on · nothing saved" (yellow icon). It is this window's camera, which Camera setup and Test tonight use and never record.
 
 **Routes.** These are hash routes, so reloads and links land on the right page:
 - `#/settings` (the default)
@@ -698,6 +698,7 @@ Two columns, 2fr | 3fr, the left at least 25rem (the Tomorrow control and its ti
   - **Lamp** (with a "?"): "No relay connected", or, once a serial port is found or set, the port select ("No lamp", then the ports).
   - **Songs:** "5 songs" with "Play 3 s" beside it, and "Manage →" (opens Music) at the end of its label.
   - **Alarm volume** (with a "?"), under the devices: its label, a slider (20–100%), the level, and "Reaches it in" with a seconds field, on one line while they fit.
+  - **Recording,** under the volume: a switch, on by default, labelled "Save camera video and numbers to improve tracking (stays on this laptop, 14 days)" (label size, two lines at most), and "Delete all" at the end of the line. Delete asks twice: the first press turns it to "Press again" for 4 s. Then a toast says "Recordings deleted".
 - **Morning extras:** five opt-in switches, all off until turned on. Each is a toggle, its label (body/750, Chalk 2 while off, Chalk while on) and a "?":
   - Plan when you stand: "One line you write the night before. It shows when you first stand, then it is cleared."
   - Bedtime from wake time: "The reminder comes 8 h 15 min before each ring: 8 h of sleep and 15 min to wind down."
@@ -802,16 +803,16 @@ Opened from Settings → Songs → Manage. "← Settings" above the title, "Open
 - **Rehearsals** play from the current place and never move it.
 
 ### Rehearsal
-A rehearsal runs the real alarm on demand. Nothing is stored or counted.
+A rehearsal runs the real alarm on demand. Nothing is counted; its camera is recorded like a morning's while the recording switch is on.
 
 **Entry.** "Rehearse a morning" opens a menu: 19rem wide, Panel with a 1px #3A3934 inset, opening from the link (scaleY .94 to 1 plus a fade, 160ms). It holds:
 - "Starts in" and a 10 s / 30 s / 60 s segmented control, which remembers the last choice.
-- One sentence: "Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved."
+- One sentence: "Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is counted."
 - One Dim line: "This window closes while it runs."
 - A Chalk "Start" button and a ghost "Cancel".
 
 **Count screen.** Start fades the alarm stage in full screen (400ms), in the Split layout:
-- **Status row:** only what's on. The camera always shows ("Camera On · nothing saved"). Song and Lamp appear when they switch on. There are no dividers, just 44px gaps.
+- **Status row:** only what's on. The camera always shows ("Camera On · nothing saved", or "· recording"). Song and Lamp appear when they switch on. There are no dividers, just 44px gaps.
 - **"Rehearsal" tag:** a retry icon plus Extra Condensed 30px, in a 44px box with a 2px Chalk 2 outline. It sits under the status row, and at the top right of the ring view. It stays to the end.
 - **Command and sub:** "Go lie in bed" / "Like you're asleep." Once you're in bed: "Stay there" (Chalk) / "It rings at 0:00."
 - **Count block,** at the bottom of the left column where the routine list goes:
@@ -821,7 +822,7 @@ A rehearsal runs the real alarm on demand. Nothing is stored or counted.
 - **Camera column:** live, the whole picture. The tag changes from "You" to "Walking" to "In bed · ready".
 - **Morning row:** the phase word (amber "Counting", then Ringing, Routine, Waiting, Re-check, Finished) and five stops by name only: Count, Ring, Routine, Done, Re-check.
 
-**Flow.** Esc ends it at any point: the stage fades out, and the app shows a toast, "Rehearsal ended · nothing saved". The app window closes while the alarm screen runs (they share one Chrome profile), so when a rehearsal ends, however it ends, the server opens the app window again on Settings and hands it that toast with its next heartbeat. An early check-in that passes does the same with "Morning done early · re-check at 07:12".
+**Flow.** Esc ends it at any point: the stage fades out, and the app shows a toast, "Rehearsal ended · not counted". The app window closes while the alarm screen runs (they share one Chrome profile), so when a rehearsal ends, however it ends, the server opens the app window again on Settings and hands it that toast with its next heartbeat. An early check-in that passes does the same with "Morning done early · re-check at 07:12".
 1. The real ring view and routine run unchanged, with the tag.
 2. After passing, the Done screen shows "Re-check in" counting down from 1:00, and the alarm screen closes 5 s later.
 3. A minute later the re-check opens in its window and behaves as on a real morning.
@@ -926,7 +927,7 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer ("Step back", "Drink water", "Make the bed"), uppercase via CSS, with no punctuation.
 - **Do** write sub-lines as one short sentence, second person, ending with a period ("I need to see your knees.", "Cup or bottle to your mouth.").
 - **Do** pair every number with a unit or format: "80%", "0.6 s", "1:48", 24-hour times ("06:30").
-- **Do** write status as name + state ("Song 80%", "Lamp On", "Camera On · nothing saved") and keep "nothing saved" next to every camera-on state, except the morning selfie, which says "for your selfie".
+- **Do** write status as name + state ("Song 80%", "Lamp On", "Camera On · nothing saved") and keep "nothing saved" next to every camera-on state, except the morning selfie, which says "for your selfie", and a recorded alarm, which says "recording".
 - **Do** write errors as problem then fix: "Laptop speakers: Bluetooth speakers not connected" / "Turn the speakers on and wait for the chime, then retest."
 - **Do** quote thoughts verbatim with attribution "Author · Work, Book · tr. Translator". Mark the user's own lines "Yours".
 - **Do** keep fixed boxes for anything that changes (command 2 lines, sub 1 line, meter reserved, tabular counters).
@@ -939,6 +940,6 @@ All motion is transform or opacity, except per-frame text updates. Everything re
 - **Don't** use yellow for anything except "do this now", or red for anything except restart, fail and full volume.
 - **Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.
 - **Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine (for the re-check, being seen up and then its I'm up button), or the emergency stop, which appears in the Settings footer only while it rings. A rehearsal is the one exception: Esc ends it. "Skip today" skips only the selfie, after the alarm has passed. Until 7 Dec 2026 the pilot exit takes the same stop phrase on the alarm screen. Quiet is no way out: lying down, stalling or staying away brings the song back.
-- **Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or "recording" dots. The opt-in morning selfie is the one picture kept: taken on the Done screen of a real morning, stored only in `data/selfies`, never sent anywhere, and shown only on the Stats page.
+- **Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or "recording" dots: a recording is said in words. Two things are kept, both never sent anywhere: the opt-in morning selfie, taken on the Done screen of a real morning, stored only in `data/selfies` and shown only on the Stats page; and the alarm's camera recordings while that switch is on, stored only in `data/recordings` for 14 days and never shown.
 - **Don't** put small tracked uppercase labels above headings, or use stock icon fonts.
 - **Don't** invent quote attributions, or show a line longer than 220 characters.

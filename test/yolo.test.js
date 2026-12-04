@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INPUT, keepDistinct, letterbox, posesFrom, readPeople, toLandmarks } from '../public/js/logic/yolo.js';
+import { INPUT, keepDistinct, letterbox, peopleFrom, readPeople, toLandmarks } from '../public/js/logic/yolo.js';
 
 const CANDIDATE = 56;
 
@@ -70,11 +70,12 @@ test('the slots COCO has no keypoint for are never visible', () => {
   for (const slot of missing) assert.equal(landmarks[slot].visibility, 0, `slot ${slot}`);
 });
 
-test('poses are the distinct people at or over 0.5, best first, at most as many as asked', () => {
+test('people are the distinct ones at or over 0.5, best first with their scores, at most as many as asked', () => {
   const candidates = [person(100, 0.6), person(102, 0.55), person(320, 0.9), person(540, 0.7), person(500 + 40, 0.3)];
-  const poses = posesFrom(output(candidates), INPUT, 2);
-  assert.equal(poses.length, 2);
-  assert.deepEqual(poses.map((pose) => pose[0].x * INPUT.width), [320, 540]);
-  const all = posesFrom(output(candidates), INPUT, 5);
+  const people = peopleFrom(output(candidates), INPUT, 2);
+  assert.equal(people.length, 2);
+  assert.deepEqual(people.map(({ landmarks }) => landmarks[0].x * INPUT.width), [320, 540]);
+  assert.deepEqual(people.map(({ score }) => Math.round(score * 10) / 10), [0.9, 0.7]);
+  const all = peopleFrom(output(candidates), INPUT, 5);
   assert.equal(all.length, 3);
 });

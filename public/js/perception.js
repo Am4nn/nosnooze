@@ -33,7 +33,7 @@ async function createWithFallback(create, modelAssetPath) {
 
 const yoloTracker = (yolo) => ({
   engine: `yolo11-${yolo.backend}`,
-  poses: (frame) => yolo.estimate(frame, frame.width, frame.height),
+  people: (frame) => yolo.estimate(frame, frame.width, frame.height),
   close: () => yolo.close(),
 });
 
@@ -51,7 +51,9 @@ async function mediaPipeTracker(fileset, minConfidence) {
     '/vendor/pose_landmarker_lite.task',
   );
   landmarker.detectForVideo(WARM_UP_PICTURE, WARM_UP_AT_MS);
-  return { engine: 'mediapipe', poses: (frame, timestamp) => landmarker.detectForVideo(frame, timestamp).landmarks, close: () => landmarker.close() };
+  // This model gives no score for a whole person.
+  const people = (frame, timestamp) => landmarker.detectForVideo(frame, timestamp).landmarks.map((landmarks) => ({ landmarks, score: null }));
+  return { engine: 'mediapipe', people, close: () => landmarker.close() };
 }
 
 // YOLO11 when its file has been downloaded, since it takes far fewer chairs and blankets for people; otherwise the
@@ -119,9 +121,10 @@ export async function createPerception() {
       // Half an interval after the objects, so the two never slow down the same frame.
       if (bedWatcher && timestamp - lastBedPosesAt >= OBJECT_INTERVAL_MS && timestamp - lastObjectsAt >= OBJECT_INTERVAL_MS / 2) {
         lastBedPosesAt = timestamp;
-        bedPoses = bedWatcher.poses(frame, timestamp);
+        bedPoses = bedWatcher.people(frame, timestamp).map((person) => person.landmarks);
       }
-      return { poses: await tracker.poses(frame, timestamp), objects, bedPoses };
+      const people = await tracker.people(frame, timestamp);
+      return { poses: people.map((person) => person.landmarks), scores: people.map((person) => person.score), objects, bedPoses };
     },
     async close() {
       await tracker.close();

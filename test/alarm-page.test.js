@@ -48,6 +48,11 @@ const MOVES_PROGRESS = {
 // A bed outlined in a corner that the fake camera's picture leaves empty.
 const ROOM = { bed: [{ x: 0.02, y: 0.02 }, { x: 0.2, y: 0.02 }, { x: 0.2, y: 0.2 }, { x: 0.02, y: 0.2 }], bedDetected: null, doors: null, washroom: null, moved: false, source: 'auto', checkedAt: null, updatedAt: null };
 const BUTTON_CENTRE = "(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('upbtn').getBoundingClientRect())";
+const RECORD_LINE = "document.getElementById('recline').textContent";
+// The fake camera sends 20 frames a second here; a page held up by the recording would see fewer and run late.
+const MIN_FPS = 15;
+const MAX_LAG_MS = 250;
+const health = (lines) => lines.filter((line) => line.event === 'camera health').map((line) => line.fields);
 
 // The page's own DevTools, to look at it and to press its button as a person would.
 async function devtools(profile) {
@@ -188,13 +193,94 @@ const CASES = [
       assert.deepEqual(said(lines), []);
     },
   },
+  // Recorded while it rings: the room's outlines, a line a frame and the picture as WebM, said beside the picture, with
+  // the camera as fast and the page as free as without. The second health reading has the recording well under way.
+  {
+    name: 'a ringing morning, recorded',
+    session: { kind: 'morning' },
+    within: 60_000,
+    until: (lines) => health(lines).length >= 2,
+    act: async (page) => assert.equal(await page.evaluate(RECORD_LINE), 'Recording · stays on this laptop'),
+    check: (lines, beat, firstBeat, session, queuedAt, passes, recorded) => {
+      const { fps, lagMs } = health(lines)[1];
+      assert.ok(fps >= MIN_FPS && lagMs <= MAX_LAG_MS, JSON.stringify(health(lines)));
+      assert.ok(lines.some((line) => line.event === 'recording' && line.fields.video), JSON.stringify(lines));
+      // The video's line comes as soon as its first piece is in, the room's with the first frame judged.
+      assert.ok(recorded.lines.some((line) => line.video === 0), JSON.stringify(recorded.lines.slice(0, 3)));
+      const at = recorded.lines.findIndex((line) => line.room);
+      assert.deepEqual(recorded.lines[at].room, { bed: null, door: null });
+      const frames = recorded.lines.slice(at + 1).filter((line) => line.stage);
+      assert.ok(frames.length > 0 && frames.every((line) => line.stage === 'ring' && line.size.length === 2 && 'state' in line.presence && (line.again || Array.isArray(line.people))));
+      assert.deepEqual([...recorded.video[0].subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3]);
+    },
+  },
+  // Switched off, nothing is recorded and nothing on the screen says it is.
+  {
+    name: 'a ringing morning with recording off',
+    session: { kind: 'morning' },
+    settings: { recordCamera: false },
+    until: (lines) => lines.some((line) => line.event === 'camera on'),
+    act: async (page) => assert.equal(await page.evaluate(RECORD_LINE), ''),
+    check: (lines, beat, firstBeat, session, queuedAt, passes, recorded) => {
+      assert.deepEqual(recorded, { lines: [], video: [], posts: 0 });
+      assert.ok(!lines.some((line) => line.event === 'recording'), JSON.stringify(lines));
+    },
+  },
+  // Refused by the server, as when its recordings are deleted while it rings, it records no more and stops saying it does,
+  // even once its camera has been opened again.
+  {
+    name: 'a ringing morning whose recording the server refuses',
+    session: { kind: 'morning' },
+    refuse: 410,
+    within: 60_000,
+    until: (lines) => health(lines).length >= 1,
+    act: async (page, lines) => {
+      assert.equal(await page.evaluate(RECORD_LINE), '');
+      await page.evaluate("document.querySelector('video').srcObject.getVideoTracks()[0].stop()");
+      await waitFor(() => lines.filter((line) => line.event === 'camera on').length >= 2, 20_000);
+      await sleep(SETTLE_MS);
+      assert.equal(await page.evaluate(RECORD_LINE), '');
+    },
+    check: (lines, beat, firstBeat, session, queuedAt, passes, recorded) => {
+      assert.equal(lines.filter((line) => line.event === 'camera on').length, 2);
+      assert.equal(lines.filter((line) => line.event === 'recording').length, 1);
+      assert.equal(recorded.posts, 1);
+      assert.deepEqual(lines.filter((line) => line.event === 'recording ended').map((line) => line.fields), [{ why: 410 }]);
+    },
+  },
+  // A recording that throws as it writes a frame down ends there, and the camera and the models carry on as before.
+  {
+    name: 'a ringing morning whose recording fails',
+    session: { kind: 'morning' },
+    until: (lines) => lines.some((line) => line.event === 'recording'),
+    act: async (page, lines) => {
+      await page.evaluate(`{
+        const stringify = JSON.stringify;
+        JSON.stringify = (value, ...rest) => {
+          if (value && typeof value === 'object' && 'presence' in value && 'size' in value) throw new TypeError('no');
+          return stringify(value, ...rest);
+        };
+      }`);
+      await waitFor(() => lines.some((line) => line.event === 'recording failed'), 5000);
+      const from = health(lines).length;
+      await waitFor(() => health(lines).length > from + 1, 25_000);
+      assert.equal(await page.evaluate(RECORD_LINE), '');
+    },
+    check: (lines) => {
+      assert.deepEqual(lines.filter((line) => line.event === 'recording failed').map((line) => line.fields), [{ error: 'TypeError' }]);
+      assert.ok(!lines.some((line) => line.event === 'fallback'), JSON.stringify(lines.filter((line) => line.level !== 'info')));
+      const { fps, lagMs } = health(lines).at(-1);
+      assert.ok(fps >= MIN_FPS && lagMs <= MAX_LAG_MS, JSON.stringify(health(lines)));
+    },
+  },
 ];
 
-for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, within = BOOT_TIMEOUT_MS, until = () => true, act, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
+for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, settings = {}, refuse, within = BOOT_TIMEOUT_MS, until = () => true, act, check } of CASES) test(`the alarm page opens on ${name} without an error and keeps beating`, { skip: !existsSync(chromePath()) && 'Chrome is not installed', timeout: TEST_TIMEOUT_MS }, async () => {
   const lines = [];
   // When the page asked for the songs, which it does as the song starts.
   const queuedAt = [];
   const passes = [];
+  const recorded = { lines: [], video: [], posts: 0 };
   let beats = 0;
   let firstBeat = null;
   let lastBeat = null;
@@ -204,7 +290,7 @@ for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, within =
   const session = { ...shape, phase: 'ringing', startedAt: new Date().toISOString(), ...(ringsInMs && { ringsAt: new Date(Date.now() + ringsInMs).toISOString() }) };
   const routes = new Map([
     ['GET /api/alarm', ok(session)],
-    ['GET /api/settings', ok({ ...defaultSettings(), extras, washroomMinutes: 25 })],
+    ['GET /api/settings', ok({ ...defaultSettings(), extras, washroomMinutes: 25, ...settings })],
     ['GET /api/plan', ok({ plan: 'Make tea' })],
     ['GET /api/voice/level', ok({ level: 0.3 })],
     ['GET /api/music/queue', async () => (queuedAt.push(Date.now()), { status: 200, json: { queue: [] } })],
@@ -212,6 +298,8 @@ for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, within =
     ['POST /api/alarm/pass', async (req, body) => (passes.push(body), { status: 200, json: { ...session, phase: 'passed', passedAt: new Date().toISOString() } })],
     // Kept with when it arrived, so a case can tell what came before the ring.
     ['POST /api/log', async (req, body) => (lines.push({ ...body, at: Date.now() }), { status: 200, json: {} })],
+    ['POST /api/recordings/frames', async (req, body) => (recorded.posts++, refuse ? { status: refuse, json: {} } : (recorded.lines.push(...body.lines), { status: 200, json: {} }))],
+    ['POST /api/recordings/video', async (req, body) => (recorded.posts++, refuse ? { status: refuse, json: {} } : (recorded.video.push(Buffer.from(body.chunk, 'base64')), { status: 200, json: { part: 0 } }))],
     ...(room ? [['GET /api/room', ok(room)]] : []),
   ]);
   const server = createServer({ routes });
@@ -238,7 +326,7 @@ for (const { name, session: shape, beats: awaited = 1, ringsInMs, room, within =
       }
       assert.deepEqual(errors(), []);
     }
-    check?.(lines, lastBeat, firstBeat, session, queuedAt, passes);
+    check?.(lines, lastBeat, firstBeat, session, queuedAt, passes, recorded);
   } finally {
     // The whole tree of this test's own Chrome, since its helper processes outlive the browser and hold the profile. Under
     // load they can take seconds to let go of it.

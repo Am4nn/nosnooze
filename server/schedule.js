@@ -33,6 +33,8 @@ export function defaultSettings() {
     riseSeconds: 60,
     // How long the song stays quiet while they are away on the washroom step.
     washroomMinutes: 40,
+    // Each alarm's camera video and keypoints are kept on this laptop for two weeks, to tune the tracking on.
+    recordCamera: true,
   };
 }
 
@@ -78,6 +80,7 @@ function problem(input) {
   if (!Number.isInteger(input.riseSeconds) || input.riseSeconds < 0 || input.riseSeconds > MAX_RISE_SECONDS) return `riseSeconds must be a whole number from 0 to ${MAX_RISE_SECONDS}`;
   const { washroomMinutes } = input;
   if (!Number.isInteger(washroomMinutes) || washroomMinutes < MIN_WASHROOM_MINUTES || washroomMinutes > MAX_WASHROOM_MINUTES) return `washroomMinutes must be a whole number from ${MIN_WASHROOM_MINUTES} to ${MAX_WASHROOM_MINUTES}`;
+  if (typeof input.recordCamera !== 'boolean') return 'recordCamera must be true or false';
   return null;
 }
 

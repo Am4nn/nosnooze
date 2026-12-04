@@ -48,7 +48,7 @@ The alarm cannot be dismissed from bed. It is ended by your body at the desk (st
 
 1. Unbeatable from bed: nothing on screen can end the alarm except the routine done standing.
 2. Never silently fail: every failure path ends in a louder or fallback task, never silence.
-3. Private by construction: local AI only, nothing recorded or uploaded, camera on only during the alarm, and that state always visible.
+3. Private by construction: local AI only, nothing uploaded, recordings for tuning kept on the laptop for 14 days and only while that switch is on, camera on only during the alarm, and that state always visible.
 4. Readable half-asleep: one instruction at a time, legible from across a dark room.
 5. Zero nightly effort: the default needs no action; overrides are quick.
 

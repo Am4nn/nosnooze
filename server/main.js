@@ -15,6 +15,7 @@ import { listSongs, queue, readMusic, recordPlayed, saveMusic, skip, songsDir, u
 import { createOllama, needsOllama, OllamaUnavailable } from './ollama.js';
 import { addOwn, readOwn, removeOwn } from './own-thoughts.js';
 import { addTrip, readRoom, saveRoom } from './room.js';
+import { pruneRecordings, recordingRoutes, recordingSpace } from './recordings.js';
 import { defaultSettings, nextAlarm, validateSettings } from './schedule.js';
 import { selfieRoutes } from './selfies.js';
 import { endNotice } from './session.js';
@@ -61,6 +62,7 @@ const PAGE_LINES_PER_WINDOW = 240;
 const PAGE_LOG_WINDOW_MS = 60_000;
 // More than any routine has, even one with every extra task.
 const MAX_PASSED_TASKS = 12;
+const DAY_MS = 24 * 3_600_000;
 
 const isFlat = (fields) => fields !== null && typeof fields === 'object' && !Array.isArray(fields) && Object.keys(fields).length <= MAX_PAGE_FIELDS
   && Object.values(fields).every((value) => value === null || ['string', 'number', 'boolean'].includes(typeof value));
@@ -117,6 +119,7 @@ const liveTools = {
   seesPerson: needsOllama(ollama, seesPerson),
   appWindow: createAppWindow({ open: () => system.openApp() }),
   poseModel: modelFile(POSE_MODEL, fetch),
+  recordingSpace,
 };
 const askBed = needsOllama(ollama, askYesNo);
 
@@ -190,6 +193,7 @@ export function createRoutes(alarm, arming, lifetime, askVision = askBed, tools 
     // Shown wherever it is asked for: the phrase is there to take effort, not to be a secret.
     ['GET /api/stop-phrase', async () => ({ status: 200, json: { phrase: STOP_PHRASE } })],
     ...selfieRoutes({ loadSettings, alarm }),
+    ...recordingRoutes({ loadSettings, alarm, space: tools.recordingSpace }),
     ['GET /api/song', async () => {
       const file = randomSong();
       return file ? { status: 200, file } : { status: 404, json: { error: 'no songs' } };
@@ -540,6 +544,15 @@ if (import.meta.main) {
     await serveAlarm(PORT, (server) => {
       prepareLogs();
       log.info('server', 'start', { port: PORT, node: process.version, commit: runningCommit() });
+      const prune = () => {
+        try {
+          pruneRecordings(Date.now());
+        } catch (error) {
+          log.warn('recordings', 'prune failed', { error: error.code });
+        }
+      };
+      prune();
+      setInterval(prune, DAY_MS);
       const { appWindow } = liveTools;
       const onChange = (before, after) => {
         const notice = endNotice(before, after);

@@ -46,7 +46,7 @@ export function dueRecheck(session, now) {
 // Practice and the early check-in are started from the app window, which the alarm screen closes; once they are over the
 // window comes back with one line on how it went. A rehearsal's own pass is not its end: its re-check follows a minute later.
 export function endNotice(before, after) {
-  if (isRehearsal(before)) return isActive(before) && !isActive(after) ? 'Rehearsal ended · nothing saved' : null;
+  if (isRehearsal(before)) return isActive(before) && !isActive(after) ? 'Rehearsal ended · not counted' : null;
   if (before.kind === 'early' && before.phase === 'ringing' && after.phase === 'passed') return `Morning done early · re-check at ${hhmm(new Date(after.recheckDueAt))}`;
   return null;
 }

@@ -10,12 +10,14 @@ import { makePhrase, phraseMatches } from './logic/phrase.js';
 import { seePeople, startPresence } from './logic/presence.js';
 import { escalatedCheck, quickCheck, startRecheck } from './logic/quick-check.js';
 import { quietStep, startQuiet } from './logic/quiet.js';
+import { frameLine, roomLine } from './logic/recording.js';
 import { BED_SAMPLES, bedZone, bedZoneOrSeen, markMoved, smoothBed, washroomDoor } from './logic/room.js';
 import { buildRoutine, hipsInBed, liesInBed, LYING_RESTART_MS, MAX_FRAME_GAP_MS, resumeRoutine, routineProgress, squatting, startRoutine, stepRoutine } from './logic/routine.js';
 import { markFrom, selfieStep, startSelfie } from './logic/selfie.js';
 import { voiceStep } from './logic/voice.js';
 import { FULL_VOLUME, nextVolume, QUIET_VOLUME, ringingVolume, roomQuiet, START_VOLUME, trackAbsence, upVolume } from './logic/volume.js';
 import { logErrors, pageLog } from './log.js';
+import { startRecording } from './recorder.js';
 import { playSongs } from './songs.js';
 import { createVoice, FADE_MS } from './voice-player.js';
 
@@ -119,6 +121,14 @@ const alarm = {
   perception: null,
   // The model loading or loaded. One serves the page through camera restarts, since it reads the video element.
   model: null,
+  // Whether the settings ask for the camera to be recorded; the recording under way, with its clock, the room it last
+  // wrote down and the models' last results, so a frame they had nothing new for is written as such; whether the
+  // server has kept any of this page's recording; and the session whose recording has ended for good, refused, failing
+  // or broken, so a camera opened again does not start it over.
+  recordOn: false,
+  recording: null,
+  recorded: false,
+  recordEndedFor: null,
   frameFresh: false,
   sawFrame: false,
   lastFrameAt: null,
@@ -161,8 +171,11 @@ function enter(stage, now) {
     alarm.rs = resumeRoutine(alarm.resume, now, Date.now(), alarm.lyingSince) ?? startRoutine(alarm.steps, now, alarm.lyingSince);
     if (!alarm.rs.done) log.info('step start', { step: alarm.rs.steps[alarm.rs.index].type });
   }
-  // Once it is over there is no camera left to wait for.
-  if (ENDED.includes(stage)) alarm.fallback = null;
+  // Once it is over there is no camera left to wait for, and nothing more to record: a selfie is never in a recording.
+  if (ENDED.includes(stage)) {
+    alarm.fallback = null;
+    stopRecording();
+  }
 }
 
 // The log hears when the song goes quiet or comes back, and why.
@@ -245,8 +258,58 @@ setInterval(() => {
   lag.window = 0;
 }, HEALTH_EVERY_MS);
 
+function stopRecording() {
+  alarm.recording?.stop();
+  alarm.recording = null;
+}
+
+// The camera of every alarm session is recorded while the switch is on, from when it opens until it stops or the alarm
+// ends.
+function record() {
+  const offset = Date.now() - performance.now() - Date.parse(alarm.session.startedAt);
+  const clock = (now) => Math.round(now + offset);
+  const recording = startRecording({
+    video: view.video,
+    startedAt: alarm.session.startedAt,
+    clock,
+    log,
+    onKept: () => (alarm.recorded = true),
+    onEnded: (deleted) => {
+      alarm.recordEndedFor = alarm.session.startedAt;
+      if (alarm.recording?.stop === recording.stop) alarm.recording = null;
+      if (deleted) alarm.recorded = false;
+    },
+  });
+  alarm.recording = { ...recording, clock, room: undefined, results: null };
+}
+
+// A recording that fails ends there, and never takes the camera or the alarm with it.
+function recordSafely(step) {
+  try {
+    step();
+  } catch (error) {
+    log.warn('recording failed', { error: error.name });
+    alarm.recordEndedFor = alarm.session.startedAt;
+    stopRecording();
+  }
+}
+
+// The room's outlines go in once, and again whenever the alarm changes them.
+function recordFrame(now, results, seen) {
+  const { recording, room } = alarm;
+  const t = recording.clock(now);
+  if (recording.room !== room) {
+    recording.room = room;
+    recording.add(roomLine(t, { bed: bedZone(room), door: washroomDoor(room) }));
+  }
+  const size = [view.video.videoWidth, view.video.videoHeight];
+  recording.add(frameLine(t, { stage: alarm.stage, size, results, again: results === recording.results, presence: seen }));
+  recording.results = results;
+}
+
 function stopCamera() {
   if (alarm.stream) log.info('camera off');
+  stopRecording();
   stopStream(alarm.stream);
   alarm.stream = null;
   alarm.attempt += 1;
@@ -324,6 +387,7 @@ async function startCamera() {
     await view.attach(stream);
     if (ended()) return 'stopped';
     watchFrames(view.video, stream);
+    if (alarm.recordOn && CAMERA_STAGES.includes(alarm.stage) && alarm.recordEndedFor !== alarm.session.startedAt) recordSafely(record);
   } catch (error) {
     if (ended()) return 'stopped';
     fallback('camera', { error: error.name, message: error.message });
@@ -450,7 +514,8 @@ function logVolume(level, now) {
 function observe(now) {
   const video = view.video;
   const detectFrom = performance.now();
-  const { poses, objects, bedPoses } = alarm.perception.detect(now);
+  const results = alarm.perception.detect(now);
+  const { poses, objects, bedPoses } = results;
   const detectMs = performance.now() - detectFrom;
   health.detects += 1;
   health.detectMs += detectMs;
@@ -460,6 +525,7 @@ function observe(now) {
   const { tracker, ...seen } = seePeople(alarm.presence, poses, { aspect, bed: bedZoneOrSeen(alarm.room, alarm.liveBed), objects, bedPoses, nowMs: now });
   alarm.presence = tracker;
   logPresence(seen, now);
+  if (alarm.recording) recordSafely(() => recordFrame(now, results, seen));
   if (alarm.room?.bed && alarm.room.bedDetected && !alarm.moveChecked) checkForMove(seen.person, objects);
   alarm.obs = { ...seen, objects, aspect, bed: bedZone(alarm.room), door: washroomDoor(alarm.room) };
   // Someone taken to be in bed without being seen there is not drawn.
@@ -865,6 +931,7 @@ if (session?.phase === 'ringing') {
   if (settings?.extras.voice) alarm.voice = createVoice({ alarmVolume: settings.alarmVolume });
   alarm.room = room;
   alarm.cameraMatch = settings?.cameraMatch ?? '';
+  alarm.recordOn = settings?.recordCamera === true;
   startCamera();
 } else {
   alarm.camera = 'off';

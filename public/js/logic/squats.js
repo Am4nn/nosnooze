@@ -12,17 +12,18 @@ const SQUAT_DEPTH_PER_TORSO = 0.35;
 export const startSquats = () => ({ phase: 'up', count: 0, standingHips: [] });
 
 // A squat counts when they stand again after going deep enough with their knees in view. Losing the knees or lying
-// down on the way voids it; a frame with nobody in it changes nothing.
-export function countSquat(counter, pose, aspect, nowMs) {
-  const posture = pose && classifyPerson(pose, aspect);
-  if (!posture) return counter;
+// down on the way voids it; a frame with nobody in it changes nothing. `posture` is what presence read the frame as: the
+// pose alone, unsmoothed, reads a step now and then as sitting, which beside a walk's drifting hips looks like a squat.
+export function countSquat(counter, pose, posture, aspect, nowMs) {
+  const judged = pose && posture && classifyPerson(pose, aspect);
+  if (!judged) return counter;
   const hipY = hipCentre(pose).y;
   const standingHips = counter.standingHips.filter((s) => nowMs - s.atMs <= STANDING_WINDOW_MS);
-  if (posture.state === 'standing') {
+  if (posture === 'standing') {
     const count = counter.count + (counter.phase === 'down' ? 1 : 0);
-    return { phase: 'up', count, standingHips: [...standingHips, { atMs: nowMs, y: hipY, torsoLength: posture.torsoLength }] };
+    return { phase: 'up', count, standingHips: [...standingHips, { atMs: nowMs, y: hipY, torsoLength: judged.torsoLength }] };
   }
-  if (posture.state === 'lying' || !isVisible(pose, [LEFT_KNEE, RIGHT_KNEE])) return { ...counter, phase: 'up', standingHips };
+  if (posture === 'lying' || !isVisible(pose, [LEFT_KNEE, RIGHT_KNEE])) return { ...counter, phase: 'up', standingHips };
   // The picture's y grows downward, so their highest hips have the smallest y.
   const top = standingHips.reduce((high, s) => (high && high.y <= s.y ? high : s), null);
   const deep = top !== null && hipY - top.y >= SQUAT_DEPTH_PER_TORSO * top.torsoLength;

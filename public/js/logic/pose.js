@@ -1,4 +1,9 @@
 const MIN_VISIBILITY = 0.5;
+// Standing behind a chair, the knees' visibility hovers about 0.5, and on recorded mornings the reading flipped between
+// standing and not 6 times a minute there. So standing starts only with hips and knees seen over MIN_VISIBILITY, and
+// lasts until they are seen under this. Easing the angle bars too steadied nothing more and held standing longer after
+// they sat down.
+const STILL_STANDING_MIN_VISIBILITY = 0.4;
 const STANDING_MAX_TORSO_TILT_DEG = 25;
 const STANDING_MIN_KNEE_ANGLE_DEG = 150;
 const STANDING_MAX_LEG_TILT_DEG = 30;
@@ -24,7 +29,7 @@ const RIGHT_ANKLE = 28;
 const TORSO = [LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP];
 
 const toDegrees = (radians) => (radians * 180) / Math.PI;
-export const isVisible = (pose, ids) => ids.every((i) => pose[i].visibility > MIN_VISIBILITY);
+export const isVisible = (pose, ids, minVisibility = MIN_VISIBILITY) => ids.every((i) => pose[i].visibility > minVisibility);
 export const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -87,8 +92,9 @@ export function hiddenLegs(pose, aspect) {
   return { x: left - margin, y: hipCentre(pose).y, w: right - left + 2 * margin, h: LEG_LENGTH_PER_TORSO * length };
 }
 
-// One pose's posture, with its torso length in the frame to rank it by size; null when its torso is not seen.
-export function classifyPerson(pose, aspect = 1) {
+// One pose's posture, with its torso length in the frame to rank it by size; null when its torso is not seen. `held` is
+// the posture they are taken to be in.
+export function classifyPerson(pose, aspect = 1, held = null) {
   if (!isVisible(pose, TORSO)) return null;
   const space = toFrameSpace(pose, aspect);
   const { tilt, length: torsoLength } = torso(space);
@@ -105,7 +111,7 @@ export function classifyPerson(pose, aspect = 1) {
     tilt <= STANDING_MAX_TORSO_TILT_DEG &&
     legs.every(
       ([hip, knee, ankle]) =>
-        isVisible(pose, [hip, knee]) &&
+        isVisible(pose, [hip, knee], held === 'standing' ? STILL_STANDING_MIN_VISIBILITY : MIN_VISIBILITY) &&
         isStandingThigh(space[hip], space[knee], torsoLength) &&
         (!isVisible(pose, [ankle]) || isStandingLeg(space[hip], space[knee], space[ankle], torsoLength)),
     );

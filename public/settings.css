@@ -103,8 +103,13 @@
 /* Two switches a line, in columns; an extra that is off reads quieter than one that is on. */
 .xtr { display: grid; grid-template-columns: repeat(2, max-content); gap: .625rem 2.5rem; }
 .xr { display: flex; align-items: center; gap: .625rem; }
-.xr label { display: flex; align-items: center; gap: .75rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; cursor: pointer; transition: color .2s; }
-.xr label:has(:checked) { color: var(--chalk); }
+.xr label, .rec label { display: flex; align-items: center; gap: .75rem; color: var(--chalk-2); font-size: var(--t-body); font-weight: 750; cursor: pointer; transition: color .2s; }
+.xr label:has(:checked), .rec label:has(:checked) { color: var(--chalk); }
+/* The recording switch under the devices, its words in the label size so they take two lines at most, and its
+   delete-all link at the end, as wide asking again as before. */
+.rec { display: flex; align-items: center; gap: 1rem; }
+.rec label { flex: 1; font-size: var(--t-label); line-height: 1.25; }
+.rec .lnk { min-width: 7rem; margin-block: calc((1lh - var(--control)) / 2); }
 /* The voice guide's sample, no taller than the switch beside it. */
 .xr .hear { height: 1.5rem; padding: 0 .375rem; }
 /* Too narrow for side by side: the checks over the thoughts, one device a line with its label and value still in

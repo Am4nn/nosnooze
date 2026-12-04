@@ -35,6 +35,7 @@ export const upButton = (alarm) => ['quick', 'escalated'].includes(alarm.stage) 
 const PRESS_UP = { command: ["Press I'm up", ''], sub: 'Click it, or press Enter.' };
 const QUIET_LINE = "Quiet while nobody's here";
 const ON_TRACK_LINE = "Quiet while you're on track";
+const RECORDING_LINE = 'Recording · stays on this laptop';
 // Lying down brings the song back with the restart screen, which says so itself.
 const backLine = ({ quiet, washroomMs }) => ({ stuck: 'Back on · you stopped for 3 min', washroom: `Back on · away over ${washroomMs / MINUTE} min` })[quiet.why];
 // An early way out with the stop phrase for the first days of real mornings, while the routine is still new; it is to
@@ -244,8 +245,11 @@ function typedProgress(input, phrase) {
   return { typedWords, wrong: !phrase.startsWith(typed) };
 }
 
+// A recording that stopped part way keeps what it had saved.
+const recordNote = (alarm) => (alarm.recording ? 'recording' : alarm.recorded ? 'recording kept' : 'nothing saved');
+
 function warmUpCamera(alarm) {
-  if (alarm.camera === 'on') return 'Camera on · nothing saved';
+  if (alarm.camera === 'on') return alarm.recording ? RECORDING_LINE : `Camera on · ${recordNote(alarm)}`;
   return alarm.fallback ? 'Camera not ready · retrying' : 'Camera starting…';
 }
 
@@ -270,7 +274,13 @@ const quoted = (thought) => (thought ? { text: thought.text, author: thought.aut
 // What shows when they first stand: the plan they wrote the night before, in place of the thought.
 export const standLine = (alarm) => (alarm.plan ? { text: alarm.plan, author: 'Your plan', source: '' } : quoted(alarm.thought));
 
-// `now` is the page's monotonic clock that the routine runs on; `wallMs` is the time of day.
+function offNote(selfieSaved, recorded) {
+  if (recorded) return selfieSaved ? 'The selfie and the recording stay on this laptop' : 'The recording stays on this laptop';
+  return selfieSaved ? 'Only the selfie was saved' : 'Nothing was saved';
+}
+
+// `now` is the page's monotonic clock that the routine runs on; `wallMs` is the time of day. `recording` is set while the
+// camera is being recorded, and `recorded` once it has been.
 export function screenModel(alarm, now, wallMs) {
   const song = songState(alarm, now);
   const screen = stageScreen(alarm, now, wallMs, song);
@@ -282,12 +292,15 @@ export function screenModel(alarm, now, wallMs) {
   const holding = screen.meter.kind === 'hold';
   const selfie = selfieRunning(alarm) ? alarm.selfie : null;
   const saved = alarm.selfie?.saved === true;
+  const warmUp = alarm.stage === 'countdown' && !isRehearsal(alarm.session) && { camera: warmUpCamera(alarm) };
   return {
     ...screen,
     full: runsMorning(alarm.session) && !typing(alarm) && ['countdown', 'ring', 'up', 'thought'].includes(alarm.stage) ? (thinking || alarm.stage === 'countdown' ? alarm.stage : 'ring') : null,
     ring: ringLines(alarm, now, wallMs, song),
     // A morning's warm-up shows its camera small, with a line on whether it is ready yet.
-    warmUp: alarm.stage === 'countdown' && !isRehearsal(alarm.session) && { camera: warmUpCamera(alarm) },
+    warmUp,
+    // Said beside the picture whenever it is being recorded; the warm-up's own line says it there.
+    recordLine: alarm.recording && !warmUp ? RECORDING_LINE : '',
     thought: line && {
       ...line,
       progress: Math.min(1, elapsed / THOUGHT_PROGRESS_MS),
@@ -301,7 +314,7 @@ export function screenModel(alarm, now, wallMs) {
     song,
     lamp: alarm.lamp,
     camera: alarm.camera,
-    cameraNote: live ? (selfie ? '· for your selfie' : '· nothing saved') : saved ? '· selfie saved' : '· nothing was saved',
+    cameraNote: live ? `· ${selfie ? 'for your selfie' : recordNote(alarm)}` : saved ? '· selfie saved' : alarm.recorded ? '· recording kept' : '· nothing was saved',
     skip: Boolean(selfie),
     band: alarm.stage === 'routine' && now - alarm.restartAt < BAND_MS,
     stamp: alarm.stage === 'routine' && now - alarm.countedAt < STAMP_MS,
@@ -321,7 +334,7 @@ export function screenModel(alarm, now, wallMs) {
       hold: holding ? screen.meter.p : 0,
       kneesOut: live && kneesOut(alarm),
       empty: alarm.camera === 'on' && alarm.obs?.state === 'away' && settled(alarm, now) && !isDark(alarm, now),
-      offNote: saved ? 'Only the selfie was saved' : 'Nothing was saved',
+      offNote: offNote(saved, alarm.recorded),
       selfie: selfie && { mark: selfie.mark, reach: selfie.mark && matchReach(selfie.mark), holding: Boolean(selfie.hold) },
     },
   };

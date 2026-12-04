@@ -561,3 +561,26 @@ test('a step let go shows as skipped in the list, with no done stamp or done com
   const done = screenModel(state({ stage: 'done', rs: { ...startRoutine(STEPS, 0), index: 2, letGo: [0], done: true } }), 5000, RING);
   assert.deepEqual(done.rows.map((r) => r.state), ['skipped', 'done']);
 });
+
+test('while the camera is recorded the screen says so beside the picture and in its status, and once it is off, that the recording stays', () => {
+  const recording = { add() {}, stop() {} };
+  const live = screenModel(state({ recording, recorded: true }), 0, RING);
+  assert.equal(live.recordLine, 'Recording · stays on this laptop');
+  assert.equal(live.cameraNote, '· recording');
+  assert.equal(screenModel(state(), 0, RING).recordLine, '');
+  // The warm-up's line under its small picture says it instead.
+  const warming = screenModel(state({ session: WARMING, stage: 'countdown', recording, recorded: true }), 0, RING - 238_000);
+  assert.deepEqual(warming.warmUp, { camera: 'Recording · stays on this laptop' });
+  assert.equal(warming.recordLine, '');
+  // Stopped part way, what it saved is still kept.
+  const stopped = screenModel(state({ recorded: true }), 0, RING);
+  assert.deepEqual([stopped.recordLine, stopped.cameraNote], ['', '· recording kept']);
+  assert.deepEqual(screenModel(state({ session: WARMING, stage: 'countdown', recorded: true }), 0, RING - 238_000).warmUp, { camera: 'Camera on · recording kept' });
+  const off = screenModel(state({ camera: 'off', recorded: true }), 0, RING);
+  assert.equal(off.recordLine, '');
+  assert.equal(off.cameraNote, '· recording kept');
+  assert.equal(off.cam.offNote, 'The recording stays on this laptop');
+  const selfie = screenModel(atDone({ ...startSelfie(null, 0), result: 'capture', saved: true }, { camera: 'off', recorded: true }), 5000, PASSED_AT + 60_000);
+  assert.equal(selfie.cameraNote, '· selfie saved');
+  assert.equal(selfie.cam.offNote, 'The selfie and the recording stay on this laptop');
+});

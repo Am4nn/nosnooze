@@ -83,6 +83,15 @@ test('a frame off the mark starts the hold over', () => {
   assert.equal(selfieStep(run(selfie, standing(), 1000, 1900), standing(), 2000).result, 'capture');
 });
 
+test('a frame or a few that found nobody, up to 200 ms, keep the hold, take nothing, and a longer gap starts it over', () => {
+  const unseen = standing(null);
+  const held = run(startSelfie(MARK, 0), standing(), 0, SELFIE_HOLD_MS - 50);
+  const missed = run(held, unseen, SELFIE_HOLD_MS, SELFIE_HOLD_MS + 150);
+  assert.deepEqual([missed.hold, missed.result], [held.hold, null]);
+  assert.equal(selfieStep(missed, standing(), SELFIE_HOLD_MS + 200).result, 'capture');
+  assert.equal(selfieStep(missed, unseen, SELFIE_HOLD_MS + 200).hold, null);
+});
+
 test('hips in the bed never capture, even standing on the mark', () => {
   for (const mark of [null, MARK]) {
     assert.equal(run(startSelfie(mark, 0), standing(body(), { bed: BED_UNDER_HIPS }), 0, SELFIE_TIMEOUT_MS).result, 'timeout');

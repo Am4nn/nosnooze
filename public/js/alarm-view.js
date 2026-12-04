@@ -436,6 +436,7 @@ export function createView() {
       timeline(m.timeline, Date.now());
       renderTyping(m.typing);
       setText($('qnote'), m.quietNote);
+      for (const line of [$('recline'), $('frecline')]) setText(line, m.recordLine);
       renderPilot(m.pilot);
       split.render(m.cam);
     },

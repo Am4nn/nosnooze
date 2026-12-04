@@ -166,8 +166,9 @@ export function trackAway(rs, state, nowMs, spot) {
 
 export function stepRoutine(rs, obs, nowMs) {
   if (rs.done) return rs;
-  const { state, person, objects, aspect, bedMade, bed, door } = obs;
-  const standing = state === 'standing';
+  const { state, person, posture, objects, aspect, bedMade, bed, door } = obs;
+  // A frame that did not see them keeps them where they were taken to be, but nothing they do is judged from it.
+  const standing = state === 'standing' && person !== null;
   const dt = Math.min(nowMs - rs.lastMs, MAX_FRAME_GAP_MS);
   const spot = person && bodyCentre(person);
 
@@ -187,7 +188,7 @@ export function stepRoutine(rs, obs, nowMs) {
     const width = distance(space[LEFT_SHOULDER], space[RIGHT_SHOULDER]);
     if (next.baseline === null || width > next.baseline) next = { ...next, baseline: width };
   }
-  next = { ...next, seenMs: next.seenMs + (standing || state === 'sitting' ? dt : 0) };
+  next = { ...next, seenMs: next.seenMs + (state === 'standing' || state === 'sitting' ? dt : 0) };
   if (next.seenMs >= STEP_BACKSTOP_MS) return giveUp(next, nowMs);
 
   const step = next.steps[next.index];
@@ -201,7 +202,7 @@ export function stepRoutine(rs, obs, nowMs) {
   }
 
   if (step.type === 'squats') {
-    const squats = countSquat(next.squats, person, aspect, nowMs);
+    const squats = countSquat(next.squats, person, posture, aspect, nowMs);
     return squats.count >= step.target ? advance(next, nowMs) : { ...next, squats };
   }
 

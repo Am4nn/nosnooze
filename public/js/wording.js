@@ -56,6 +56,7 @@ export function describeChanges(saved, draft, word) {
   if (saved.alarmVolume !== draft.alarmVolume) changes.push(`alarm volume ${Math.round(draft.alarmVolume * 100)}%`);
   if (saved.riseSeconds !== draft.riseSeconds) changes.push(`climb ${draft.riseSeconds} s`);
   if (saved.washroomMinutes !== draft.washroomMinutes) changes.push(`washroom ${draft.washroomMinutes} min`);
+  if (saved.recordCamera !== draft.recordCamera) changes.push(`recording ${draft.recordCamera ? 'on' : 'off'}`);
   for (const [key, label] of Object.entries(EXTRAS)) {
     if (saved.extras[key] !== draft.extras[key]) changes.push(`${label} ${draft.extras[key] ? 'on' : 'off'}`);
   }

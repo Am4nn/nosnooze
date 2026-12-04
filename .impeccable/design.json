@@ -402,7 +402,7 @@
   ],
   "narrative": {
     "northStar": "The Morning Drill",
-    "overview": "One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.\n\nThe camera picture is the centrepiece and the privacy promise at once. It is shown whole and still, drawn over with your pose skeleton, and never saved. Every surface says so in words (\"nothing saved\"). Settings and Test tonight are used at night before bed and speak the same language, quieter.\n\nMotion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.",
+    "overview": "One instruction at a time, readable from 2–3 m in a dark room by someone half asleep. The alarm screen works like a drill card: a huge command in condensed capitals, your own body on a live camera picture next to it, and two timelines (the routine and the morning) that always say where you are. Colour is never decoration. Yellow means do this now, amber means waiting or getting louder, red means restart or fail, and chalk means done or a plain fact. Everything else is near-black.\n\nThe camera picture is the centrepiece and the privacy promise at once. It is shown whole and still, drawn over with your pose skeleton, and never sent anywhere. Every surface says in words what is kept: \"nothing saved\", or \"recording\" while the alarm's camera is recorded to the laptop to improve the tracking (a Settings switch, on by default, kept 14 days). Settings and Test tonight are used at night before bed and speak the same language, quieter.\n\nMotion exists only to explain a state change: you moved, a hold is filling, a step is counted, the routine restarted, the camera turned off. Nothing glows, pulses or decorates.",
     "keyCharacteristics": [
       "Near-black ground (#0C0C0B) with hairline 2px rules between regions. No shadows, glass, gradients or glow.",
       "Sofia Sans Extra Condensed 800 in capitals for commands, times and numbers; Sofia Sans for everything else. Tabular figures everywhere, so counters never jitter.",
@@ -451,7 +451,7 @@
       "**Do** keep one instruction on screen at a time, as an imperative of 4 words or fewer (\"Step back\", \"Right hand up\", \"Come to the desk\"), uppercase via CSS, with no punctuation.",
       "**Do** write sub-lines as one short sentence, second person, ending with a period (\"I need to see your knees.\", \"Cup or bottle to your mouth.\").",
       "**Do** pair every number with a unit or format: \"80%\", \"0.6 s\", \"1:48\", 24-hour times (\"06:30\").",
-      "**Do** write status as name + state (\"Song 80%\", \"Lamp On\", \"Camera On · nothing saved\") and keep \"nothing saved\" next to every camera-on state.",
+      "**Do** write status as name + state (\"Song 80%\", \"Lamp On\", \"Camera On · nothing saved\") and keep \"nothing saved\" next to every camera-on state, except the morning selfie (\"for your selfie\") and a recorded alarm (\"recording\").",
       "**Do** write errors as problem then fix: \"Laptop speakers: Bluetooth speakers not connected\" / \"Turn the speakers on and wait for the chime, then retest.\"",
       "**Do** quote thoughts verbatim with attribution \"Author · Work, Book · tr. Translator\". Mark the user's own lines \"Yours\".",
       "**Do** keep fixed boxes for anything that changes (command 2 lines, sub 1 line, meter reserved, tabular counters).",
@@ -464,7 +464,7 @@
       "**Don't** use yellow for anything except \"do this now\", or red for anything except restart, fail and full volume.",
       "**Don't** put text directly on video except the full views' time and lines. Everything else sits on a solid Ground plate.",
       "**Don't** add a dismiss, snooze or close control to the alarm. The only exit is the routine, or the emergency stop in Settings.",
-      "**Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or \"recording\" dots.",
+      "**Don't** show or store any frame outside the live picture. No screenshots, thumbnails, history or \"recording\" dots: a recording is said in words, and its files stay in data/recordings for 14 days, never shown or sent.",
       "**Don't** put small tracked uppercase labels above headings, or use stock icon fonts.",
       "**Don't** invent quote attributions, or show a line longer than 220 characters."
     ]

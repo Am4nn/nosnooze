@@ -7,7 +7,7 @@ const HAVE_CURRENT_DATA = 2;
 // A run takes a fraction of a second, even on the CPU; one this late means the worker has stopped.
 const STOPPED_ANSWERING_MS = 10_000;
 const CLOSE_GRACE_MS = 2000;
-const NOTHING_SEEN = { poses: [], objects: [], bedPoses: [] };
+const NOTHING_SEEN = { poses: [], scores: [], objects: [], bedPoses: [] };
 let lightSample = null;
 
 export const stopStream = (stream) => {

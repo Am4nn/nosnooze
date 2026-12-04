@@ -21,6 +21,14 @@ test('hidden knees cannot be standing, so it is sitting', () => {
   assert.equal(classifyPerson(fixture('sitting-knees-hidden')).state, 'sitting');
 });
 
+test('knees seen faintly start no standing, but keep standing going until they fade further', () => {
+  const knees = (visibility) => fixture('standing').map((p, i) => (i === 25 || i === 26 ? { ...p, visibility } : p));
+  assert.equal(classifyPerson(knees(0.45)).state, 'sitting');
+  assert.equal(classifyPerson(knees(0.45), 1, 'standing').state, 'standing');
+  assert.equal(classifyPerson(knees(0.35), 1, 'standing').state, 'sitting');
+  assert.equal(classifyPerson(knees(0.45), 1, 'sitting').state, 'sitting');
+});
+
 const WIDE = 16 / 9;
 const widen = (pose) => pose.map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) / WIDE }));
 

@@ -1,6 +1,6 @@
 // Body poses from YOLO11n-pose, run by ONNX Runtime on the GPU through WebGPU, or on the CPU where WebGPU fails.
 import * as ort from '/vendor/ort.bundle.min.mjs';
-import { INPUT, letterbox, posesFrom } from './logic/yolo.js';
+import { INPUT, letterbox, peopleFrom } from './logic/yolo.js';
 
 // The grey the model was trained to see around a letterboxed picture.
 const PAD = 'rgb(114, 114, 114)';
@@ -39,7 +39,7 @@ export async function createYoloPose(bytes, maxPoses) {
         input[PIXELS + i] = data[4 * i + 1] / 255;
         input[2 * PIXELS + i] = data[4 * i + 2] / 255;
       }
-      return posesFrom(await run(), { width, height }, maxPoses);
+      return peopleFrom(await run(), { width, height }, maxPoses);
     },
     close: () => session.release(),
   };

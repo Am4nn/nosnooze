@@ -9,7 +9,7 @@ A Windows alarm that does not let you snooze. At wake time your laptop plays a s
 - The camera checks your pose in the browser. You stand, drink water, make the bed and go to the washroom, in a random order each day.
 - Lying back down restarts the routine and brings the volume back up.
 - A short re-check rings 30 minutes after you finish, to make sure you stayed up.
-- Privacy: everything runs on your laptop. The camera is on only while the alarm runs, frames stay in memory, and nothing is uploaded. The only pictures ever saved are the morning selfies, if you turn them on: one a morning, in `data\selfies`, kept until you delete them.
+- Privacy: everything runs on your laptop. The camera is on only while the alarm runs, and nothing is uploaded. While the recording switch in Settings is on (the default), each alarm's camera is saved small (640 wide, 15 fps) with its pose numbers in `data\recordings`, to improve the tracking; they are kept 14 days, stop while the disk has under 2 GB free or they take 3 GB, and "Delete all" there removes them at once, ending any recording under way. The only other pictures saved are the morning selfies, if you turn them on: one a morning, in `data\selfies`, kept until you delete them.
 - Logs: `data\logs`, kept 14 days, no pictures or names.
 
 ## Requirements
@@ -44,6 +44,6 @@ YOLO11 misses someone lying down, so with it the built-in model still watches th
 - `public/`: the alarm page and the app window (`app.html`: Settings, Test tonight, Camera setup and Thoughts, one module each in `public/js/pages/`); `public/js/logic/` holds the pure routine, pose and schedule logic
 - `windows/`: launcher, helper, scheduled-task templates, setup script
 - `content/`: starter library of daily thoughts
-- `tools/`: vendoring and vision benchmarks
+- `tools/`: vendoring, vision benchmarks, and `score-camera.js`, which replays camera recordings and scores how steady the tracking is
 - `test/`: unit and route tests
-- `data/`: your settings, songs, selfies, the voice guide's recordings (`voice/<line>.mp3`; without one, a Windows voice reads that line) and Chrome profiles (not in git)
+- `data/`: your settings, songs, selfies, camera recordings, the voice guide's recordings (`voice/<line>.mp3`; without one, a Windows voice reads that line) and Chrome profiles (not in git)

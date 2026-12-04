@@ -19,6 +19,7 @@ const DEFAULT_TIME = '06:30';
 const REFRESH_MS = 5000;
 const PLAY_MS = 3000;
 const SAVE_FILL_MS = 700;
+const CONFIRM_MS = 4000;
 const CLOSED = "NoSnooze isn't running. Open it again from the shortcut.";
 const EXTRA_HINTS = {
   plan: 'One line you write the night before. It shows when you first stand, then it is cleared.',
@@ -37,14 +38,14 @@ const TEMPLATE = `<form class="settings" novalidate>
           <div class="end acts" data-el="entry" hidden>
             <div class="rwrap" data-el="rehearse">
               <button type="button" class="lnk" data-el="rehearse-open" aria-haspopup="dialog" aria-expanded="false">${icon('play')}Rehearse a morning</button>
-              ${hint('Runs the real alarm now, after a short count. Nothing is saved or counted.', 'end')}
+              ${hint('Runs the real alarm now, after a short count. It is not counted.', 'end')}
               <div class="rpop" data-el="rpop" role="dialog" aria-label="Rehearse a morning">
                 <p class="small">Starts in</p>
                 <div class="seg" role="radiogroup" data-el="count-seg" aria-label="Starts in">
                   <i class="seg-ind"></i>
                   ${COUNTDOWNS.map((s) => `<label><input type="radio" name="count" value="${s}">${s} s</label>`).join('')}
                 </div>
-                <p class="rsay" data-el="rsay">Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved.</p>
+                <p class="rsay" data-el="rsay">Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is counted.</p>
                 <p class="rnote">This window closes while it runs.</p>
                 <div class="acts"><button type="button" class="btn chalk" data-el="rehearse-start">${icon('play')}Start</button><button type="button" class="btn ghost" data-el="rehearse-cancel">Cancel</button></div>
               </div>
@@ -136,6 +137,10 @@ const TEMPLATE = `<form class="settings" novalidate>
           <input type="range" class="rng" data-el="volume" min="20" max="100" step="5" aria-label="Alarm volume">
           <output class="dval" data-el="volume-out"></output>
           <label class="rise">Reaches it in <input type="number" class="fld" data-el="rise" min="0" max="300" step="1" inputmode="numeric"> s</label>
+        </div>
+        <div class="rec">
+          <label><input type="checkbox" class="tgl" role="switch" data-el="record">Save camera video and numbers to improve tracking (stays on this laptop, 14 days)</label>
+          <button type="button" class="lnk" data-el="rec-delete">Delete all</button>
         </div>
       </section>
       <section class="sec">
@@ -232,7 +237,7 @@ export function mount(root, ctx) {
     for (const day of Object.keys(DAYS)) weekdays[day] = dayOn(day).checked ? timeOf(timeField(day)) ?? baseline.weekdays[day] ?? DEFAULT_TIME : null;
     const override = mode() === 'usual' ? null : { date: overrideDate, time: mode() === 'skip' ? null : timeOf(el('other')) ?? DEFAULT_TIME };
     const extras = Object.fromEntries(Object.keys(EXTRAS).map((key) => [key, extraOn(key).checked]));
-    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim(), alarmVolume: el('volume').value / 100, riseSeconds: typedWhole('rise', 0, 300, baseline.riseSeconds), washroomMinutes: typedWhole('washroom', 10, 90, baseline.washroomMinutes) };
+    return { ...baseline, weekdays, override, reminderTime: timeOf(el('reminder')) ?? baseline.reminderTime, cameraMatch: picked.cameraMatch, lampPort: picked.lampPort, name: el('name').value.trim(), extras, plan: el('plan').value.trim(), alarmVolume: el('volume').value / 100, riseSeconds: typedWhole('rise', 0, 300, baseline.riseSeconds), washroomMinutes: typedWhole('washroom', 10, 90, baseline.washroomMinutes), recordCamera: el('record').checked };
   }
 
   // The controls show `shown`: the saved settings, or unsaved changes kept from before a page change.
@@ -258,6 +263,7 @@ export function mount(root, ctx) {
     el('volume').value = Math.round(shown.alarmVolume * 100);
     el('rise').value = shown.riseSeconds;
     el('washroom').value = shown.washroomMinutes;
+    el('record').checked = shown.recordCamera;
     for (const key of Object.keys(EXTRAS)) extraOn(key).checked = shown.extras[key];
     picked = { cameraMatch: shown.cameraMatch, lampPort: shown.lampPort };
     el('word').textContent = word === 'today' ? 'Today' : 'Tomorrow';
@@ -555,7 +561,7 @@ export function mount(root, ctx) {
   function openRehearse() {
     closeMenus();
     el('rsay').classList.remove('err');
-    el('rsay').textContent = 'Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is saved.';
+    el('rsay').textContent = 'Lie in bed during the count. Then the real ring and routine, and a re-check after 1 min. Nothing is counted.';
     el('rpop').classList.add('on');
     el('rehearse-open').setAttribute('aria-expanded', 'true');
     el('rehearse-start').focus();
@@ -602,6 +608,29 @@ export function mount(root, ctx) {
     }
     el('early').disabled = false;
     loadEntries();
+  }
+
+  // ---- recordings ----
+
+  // Asked twice, since they can't be brought back: the first press only says so, for a few seconds.
+  let deleteAskedAt = -Infinity;
+  async function deleteRecordings() {
+    const button = el('rec-delete');
+    if (performance.now() - deleteAskedAt > CONFIRM_MS) {
+      deleteAskedAt = performance.now();
+      button.textContent = 'Press again';
+      timers.push(setTimeout(() => (button.textContent = 'Delete all'), CONFIRM_MS));
+      return;
+    }
+    deleteAskedAt = -Infinity;
+    button.textContent = 'Delete all';
+    try {
+      const { ok, data } = await api('POST', '/api/recordings/delete-all', { confirm: true });
+      if (!ok) return ctx.toast("Couldn't delete the recordings", { error: true });
+      ctx.toast(data.stopped ? 'Recordings deleted · this alarm records no more' : 'Recordings deleted');
+    } catch {
+      ctx.toast(CLOSED, { error: true });
+    }
   }
 
   // ---- saving, and the emergency stop while it rings ----
@@ -698,6 +727,7 @@ export function mount(root, ctx) {
     closeRehearse(true);
   });
   el('early').addEventListener('click', startEarly);
+  el('rec-delete').addEventListener('click', deleteRecordings);
   el('play').addEventListener('click', play);
   // The guide's greeting once, at the laptop's volume as it is now.
   el('hear').addEventListener('click', () => {

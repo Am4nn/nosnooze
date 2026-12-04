@@ -5,7 +5,7 @@ import { createPerception } from './perception.js';
 // A run that fails gives nothing for its frame. Runs that keep failing mean the models are broken, and the page has to
 // know, or it would watch an empty room instead of falling back to typing.
 const MAX_FAILED_RUNS_IN_A_ROW = 3;
-const NOTHING_SEEN = { poses: [], objects: [], bedPoses: [] };
+const NOTHING_SEEN = { poses: [], scores: [], objects: [], bedPoses: [] };
 
 let perception = null;
 let running = Promise.resolve();

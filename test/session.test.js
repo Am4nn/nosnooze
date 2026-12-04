@@ -111,16 +111,16 @@ test('a session is active while it rings and while its re-check is still to come
   assert.equal(isActive(null), false);
 });
 
-test('a rehearsal that is over, however it ended, tells the app window nothing was saved', () => {
+test('a rehearsal that is over, however it ended, tells the app window it was not counted', () => {
   const rehearsal = startSession('rehearsal', start, { ringsAt: after(MIN).toISOString() });
   const said = (before, event) => endNotice(before, reduce(before, event, after(3 * MIN)));
-  assert.equal(said(rehearsal, { type: 'stop' }), 'Rehearsal ended · nothing saved');
+  assert.equal(said(rehearsal, { type: 'stop' }), 'Rehearsal ended · not counted');
   const waiting = reduce(rehearsal, { type: 'pass' }, after(2 * MIN));
   assert.equal(endNotice(rehearsal, waiting), null);
-  assert.equal(said(waiting, { type: 'stop' }), 'Rehearsal ended · nothing saved');
+  assert.equal(said(waiting, { type: 'stop' }), 'Rehearsal ended · not counted');
   const demo = startSession('recheck', after(3 * MIN), { rehearsal: true });
-  assert.equal(said(demo, { type: 'pass' }), 'Rehearsal ended · nothing saved');
-  assert.equal(endNotice(demo, reduce(demo, { type: 'tick' }, after(20 * MIN))), 'Rehearsal ended · nothing saved');
+  assert.equal(said(demo, { type: 'pass' }), 'Rehearsal ended · not counted');
+  assert.equal(endNotice(demo, reduce(demo, { type: 'tick' }, after(20 * MIN))), 'Rehearsal ended · not counted');
 });
 
 test('an early check-in that passes names its re-check time; other endings and other kinds say nothing', () => {

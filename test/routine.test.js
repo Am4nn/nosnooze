@@ -114,6 +114,13 @@ test('drinking while sitting does not count', () => {
   assert.equal(run(begin([{ type: 'drink' }]), obs, 100, 5000).done, false);
 });
 
+test('frames that only hold them standing, without seeing them, count no drinking and do not take them for gone', () => {
+  const unseen = { ...sip, person: null };
+  let rs = run(begin([{ type: 'drink' }]), sip, 100, 1500);
+  rs = run(rs, unseen, 1600, 5000);
+  assert.deepEqual([rs.done, rs.heldMs, rs.awaySinceMs], [false, 1500, null]);
+});
+
 test('a long gap between frames cannot fill a hold', () => {
   const rs = stepRoutine(begin([{ type: 'drink' }]), standingObs(drinkingPerson, { objects: [cup] }), 10000);
   assert.equal(rs.done, false);

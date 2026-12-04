@@ -62,5 +62,5 @@ export function toLandmarks(keypoints) {
   return landmarks;
 }
 
-export const posesFrom = (output, frame, maxPoses) =>
-  keepDistinct(readPeople(output, frame, MIN_PERSON_SCORE), SAME_PERSON_IOU).slice(0, maxPoses).map((p) => toLandmarks(p.keypoints));
+export const peopleFrom = (output, frame, maxPoses) =>
+  keepDistinct(readPeople(output, frame, MIN_PERSON_SCORE), SAME_PERSON_IOU).slice(0, maxPoses).map((p) => ({ landmarks: toLandmarks(p.keypoints), score: p.score }));

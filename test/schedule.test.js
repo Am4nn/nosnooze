@@ -70,6 +70,7 @@ for (const [name, changes] of Object.entries({
   'a washroom limit over 90 min': { washroomMinutes: 91 },
   'a washroom limit that is not whole': { washroomMinutes: 1.5 },
   'a washroom limit that is not a number': { washroomMinutes: '40' },
+  'a recording switch that is not true or false': { recordCamera: 'yes' },
 })) {
   test(`rejects ${name}`, () => {
     assert.equal(validateSettings(settingsWith(changes)).ok, false);
@@ -85,6 +86,11 @@ test('the alarm rings at full volume and takes a minute to climb unless changed;
 test('the washroom limit is 40 min unless changed, from 10 to 90 min', () => {
   assert.equal(defaultSettings().washroomMinutes, 40);
   for (const washroomMinutes of [10, 90]) assert.equal(validateSettings(settingsWith({ washroomMinutes })).ok, true);
+});
+
+test('recording the camera is on unless switched off', () => {
+  assert.equal(defaultSettings().recordCamera, true);
+  assert.equal(validateSettings(settingsWith({ recordCamera: false })).ok, true);
 });
 
 test('a name of up to 40 characters is accepted', () => {

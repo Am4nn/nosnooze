@@ -36,12 +36,12 @@ test('a session that closed the window opens it again on Settings with its notic
   const { appWindow, opened, at } = setup();
   appWindow.beat();
   at(60_000);
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · nothing saved');
+  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
   assert.deepEqual(opened, []);
   await appWindow.tick(free);
   await appWindow.tick(free);
   assert.equal(opened.length, 1);
-  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · nothing saved' });
+  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted' });
   assert.deepEqual(appWindow.beat(), { route: null, notice: null });
 });
 
@@ -58,11 +58,11 @@ test('a window opened again by hand during the session only gets the notice', as
 test('no window is opened while the alarm has the profile, and none later for that ending; the notice still waits', async () => {
   const { appWindow, opened, at } = setup();
   at(60_000);
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · nothing saved');
+  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
   await appWindow.tick(() => true);
   await appWindow.tick(free);
   assert.deepEqual(opened, []);
-  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · nothing saved' });
+  assert.deepEqual(appWindow.beat(), { route: 'settings', notice: 'Rehearsal ended · not counted' });
 });
 
 test('a rehearsal that ends just as a real morning starts never touches the alarm profile', async () => {
@@ -81,15 +81,15 @@ test('a rehearsal that ends just as a real morning starts never touches the alar
   await alarm.start('morning');
   await appWindow.tick(() => isActive(alarm.current()));
   assert.deepEqual(touched, []);
-  assert.equal(appWindow.beat().notice, 'Rehearsal ended · nothing saved');
+  assert.equal(appWindow.beat().notice, 'Rehearsal ended · not counted');
   await alarm.stop(STOP_PHRASE);
 });
 
 test('a page asked for and a notice travel together, neither replacing the other', () => {
   const { appWindow } = setup();
-  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · nothing saved');
+  appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Rehearsal ended · not counted');
   appWindow.ask('test');
-  assert.deepEqual(appWindow.beat(), { route: 'test', notice: 'Rehearsal ended · nothing saved' });
+  assert.deepEqual(appWindow.beat(), { route: 'test', notice: 'Rehearsal ended · not counted' });
   appWindow.ask('thoughts');
   appWindow.sessionEnded('2026-12-03T06:00:30.000Z', 'Morning done early · re-check at 07:12');
   assert.deepEqual(appWindow.beat(), { route: 'thoughts', notice: 'Morning done early · re-check at 07:12' });

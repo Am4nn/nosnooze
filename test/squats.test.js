@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { classifyPerson } from '../public/js/logic/pose.js';
 import { seePeople, startPresence } from '../public/js/logic/presence.js';
 import { countSquat, startSquats } from '../public/js/logic/squats.js';
 import { buildRoutine, startRoutine, stepRoutine } from '../public/js/logic/routine.js';
@@ -24,11 +25,17 @@ const squat = (drop, kneeVisibility = 0.9) =>
 const DEEP = 0.1;
 const SHALLOW = 0.075;
 
-// Feeds the same pose every 100 ms from `from` through `to` inclusive.
-function feed(counter, pose, from, to) {
-  for (let t = from; t <= to; t += 100) counter = countSquat(counter, pose, 1, t);
+// Feeds the same pose every 100 ms from `from` through `to` inclusive, read as presence reads a pose held still.
+function feed(counter, pose, from, to, posture = classifyPerson(pose, 1).state) {
+  for (let t = from; t <= to; t += 100) counter = countSquat(counter, pose, posture, 1, t);
   return counter;
 }
+
+test('a pose that reads sitting on its own goes by what presence read it as, so a step read standing is no squat', () => {
+  let counter = feed(startSquats(), standing, 0, 900);
+  counter = feed(counter, squat(DEEP), 1000, 1100, 'standing');
+  assert.deepEqual([counter.phase, counter.count], ['up', 0]);
+});
 
 test('standing, down far enough with the knees in view, and standing again counts one squat', () => {
   let counter = feed(startSquats(), standing, 0, 900);
@@ -60,7 +67,7 @@ test('losing the knees or lying down on the way does not count', () => {
 test('a frame with nobody in it changes nothing', () => {
   let counter = feed(startSquats(), standing, 0, 900);
   counter = feed(counter, squat(DEEP), 1000, 1200);
-  assert.equal(countSquat(counter, null, 1, 1300), counter);
+  assert.equal(countSquat(counter, null, null, 1, 1300), counter);
 });
 
 test('sinking into a seat slowly never counts: depth is measured from standing in the last 2 s only', () => {
@@ -88,7 +95,7 @@ test('walking, standing, sitting down and getting up in a real room never count 
       const poses = frame.poses.filter((p) => p.lm).map((p) => toPose(p.lm));
       const seen = seePeople(tracker, poses, { aspect, bed: null, objects: frame.objects, nowMs: frame.t });
       tracker = seen.tracker;
-      counter = countSquat(counter, seen.person, aspect, frame.t);
+      counter = countSquat(counter, seen.person, seen.posture, aspect, frame.t);
     }
     assert.equal(counter.count, 0, name);
   }
@@ -98,7 +105,7 @@ test('ten squats pass the squats step, nine do not', () => {
   let rs = startRoutine([{ type: 'squats', target: 10 }], 0);
   let t = 0;
   const frames = (person, state, ms) => {
-    for (const end = t + ms; t < end; t += 100) rs = stepRoutine(rs, { state, person, objects: [], aspect: 1 }, t);
+    for (const end = t + ms; t < end; t += 100) rs = stepRoutine(rs, { state, person, posture: state, objects: [], aspect: 1 }, t);
   };
   for (let i = 0; i < 9; i++) {
     frames(standing, 'standing', 1000);
