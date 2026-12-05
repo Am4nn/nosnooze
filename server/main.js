@@ -587,9 +587,11 @@ if (import.meta.main) {
       };
       const lifetime = {
         uiBeat: () => (lastUiBeatAt = clock.now()),
+        // A window opened just before the quit gets to load its page first.
         exit: () => {
           quitting = true;
-          setTimeout(() => exitNow('quit'), EXIT_DELAY_MS);
+          const leave = () => (appWindow.loading() ? setTimeout(leave, EXIT_DELAY_MS) : exitNow('quit'));
+          setTimeout(leave, EXIT_DELAY_MS);
         },
       };
       const tick = async () => {

@@ -49,6 +49,33 @@ test('a session that closed the window opens it again on Settings with its notic
   assert.deepEqual(appWindow.beat(), { route: null, notice: null, close: false });
 });
 
+// A quit waits while the window it just opened loads, so the window is never left on a page the server stopped serving.
+test('a window opened after a session counts as loading until its first beat, for ten seconds at most', async () => {
+  const { appWindow, opened, at } = setup();
+  const reopenAt = async (ms) => {
+    at(ms - 1000);
+    appWindow.beat();
+    at(ms);
+    appWindow.askClose(true);
+    appWindow.askClose(false);
+    appWindow.sessionEnded('Rehearsal ended · not counted');
+    assert.equal(appWindow.loading(), false);
+    await appWindow.tick(free);
+  };
+  await reopenAt(1000);
+  assert.equal(appWindow.loading(), true);
+  at(9000);
+  assert.equal(appWindow.loading(), true);
+  appWindow.beat();
+  assert.equal(appWindow.loading(), false);
+  await reopenAt(20_000);
+  at(29_999);
+  assert.equal(appWindow.loading(), true);
+  at(30_000);
+  assert.equal(appWindow.loading(), false);
+  assert.equal(opened.length, 2);
+});
+
 // The start's slow steps come before its page opens and asks, and a beat can land in between.
 test('a window that beat after the session started but before its page asked to close is opened again', async () => {
   const { appWindow, opened, at } = setup();

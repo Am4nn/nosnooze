@@ -199,9 +199,17 @@ export class AlarmController {
     this.#pageDueAt = this.#clock.now().getTime() + OPENING_MS;
     this.#opening += 1;
     const windowed = this.#quietLook();
+    const asked = this.#clock.now().getTime();
+    const { kind, startedAt, ringsAt } = this.#session ?? {};
     try {
       const opened = await this.#attempt('page', () => (windowed ? this.#system.openAlarmWindow(oldPageCloses) : this.#system.openAlarmPage(oldPageCloses)));
       if (opened) log.info('session', 'page opened', { windowed });
+      // A rehearsal's countdown is their time to lie down, so it runs from when its screen shows, however long the window
+      // before it took to close. A morning rings at its time whatever happens.
+      const current = this.#session;
+      if (opened && oldPageCloses && kind === 'rehearsal' && ringsAt && current?.startedAt === startedAt && current.phase === 'ringing') {
+        this.#save({ ...current, ringsAt: new Date(Date.parse(ringsAt) + this.#clock.now().getTime() - asked).toISOString() });
+      }
       // A page opened for a start or an escalation has its silence counted from its launch, however long the old page took
       // to close; one opened again after going silent does not, so a page that keeps failing still brings the backup sound.
       if (opened && oldPageCloses) this.#lastBeatAt = this.#clock.now().getTime();

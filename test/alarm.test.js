@@ -802,6 +802,29 @@ test('a rehearsal raises the volume and lights the lamp only from ten seconds be
   for (const name of ['prepareAudio', 'lamp(true)']) assert.equal(count(name), 1, name);
 });
 
+test("a rehearsal's countdown starts when its screen opens, however long the window before it took to close", async () => {
+  const alarm = build();
+  let launch;
+  launchGate = new Promise((resolve) => (launch = resolve));
+  await alarm.start('rehearsal', { ringsAt: new Date(time + 30_000).toISOString() });
+  time += 23_000;
+  launch();
+  await settle();
+  assert.equal(alarm.current().ringsAt, new Date(time + 30_000).toISOString());
+});
+
+test('a morning still rings at its time however long its screen took to open', async () => {
+  const alarm = build();
+  const { ringsAt } = warmingUp();
+  let launch;
+  launchGate = new Promise((resolve) => (launch = resolve));
+  await alarm.start('morning', { ringsAt });
+  time += 23_000;
+  launch();
+  await settle();
+  assert.equal(alarm.current().ringsAt, ringsAt);
+});
+
 test('a page lost during the warm-up is opened again as during a ring', async () => {
   const alarm = build();
   await alarm.start('morning', warmingUp());

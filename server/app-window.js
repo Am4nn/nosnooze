@@ -7,6 +7,8 @@ const NOTHING = { route: null, notice: null, close: false };
 // takes a moment to close.
 const BEAT_EVERY_MS = { shown: 10_000, hidden: 60_000 };
 const CLOSING_MS = 5000;
+// Enough for a window to load its page and send its first beat.
+const LOADING_MS = 10_000;
 
 export function createAppWindow({ open, now = () => new Date() }) {
   let asked = NOTHING;
@@ -14,6 +16,8 @@ export function createAppWindow({ open, now = () => new Date() }) {
   let lastBeat = { at: 0, hidden: false };
   let closeAskedAt = 0;
   let reopen = false;
+  // When this opened the window, until the window's first beat.
+  let openedAt = null;
   return {
     ask: (route) => (asked = { ...asked, route }),
     // Says how long the window may need to hear the ask and close: until its next beat is due, or nothing if it is gone. A
@@ -27,6 +31,7 @@ export function createAppWindow({ open, now = () => new Date() }) {
       return Math.max(0, lastBeat.at + BEAT_EVERY_MS.shown + CLOSING_MS - closeAskedAt);
     },
     beat(hidden = false) {
+      openedAt = null;
       const reply = asked;
       asked = NOTHING;
       if (!reply.close) lastBeat = { at: now().getTime(), hidden };
@@ -44,7 +49,11 @@ export function createAppWindow({ open, now = () => new Date() }) {
     async tick(alarmNeedsProfile) {
       if (!reopen) return;
       reopen = false;
-      if (!alarmNeedsProfile()) await open();
+      if (alarmNeedsProfile()) return;
+      openedAt = now().getTime();
+      await open();
     },
+    // A window still loading its page when the server stops is left on an error page, which never beats or closes itself.
+    loading: () => openedAt !== null && now().getTime() - openedAt < LOADING_MS,
   };
 }
