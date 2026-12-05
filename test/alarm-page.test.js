@@ -248,6 +248,25 @@ const CASES = [
       assert.deepEqual(lines.filter((line) => line.event === 'recording ended').map((line) => line.fields), [{ why: 410 }]);
     },
   },
+  // A camera that drops off the laptop is opened again as soon as the laptop says it is back, not at the next timed try.
+  {
+    name: 'a ringing morning whose camera drops and comes back',
+    session: { kind: 'morning' },
+    settings: { recordCamera: false },
+    until: (lines) => lines.some((line) => line.event === 'camera on'),
+    act: async (page, lines) => {
+      await page.evaluate("document.querySelector('video').srcObject.getVideoTracks()[0].stop()");
+      await waitFor(() => lines.some((line) => line.event === 'fallback'), 15_000);
+      await page.evaluate("navigator.mediaDevices.dispatchEvent(new Event('devicechange'))");
+      await waitFor(() => lines.some((line) => line.event === 'camera retry'), 15_000);
+    },
+    check: (lines) => {
+      const dropped = lines.find((line) => line.event === 'fallback');
+      const retry = lines.find((line) => line.event === 'camera retry');
+      assert.deepEqual(retry.fields, { attempt: 1, ok: true });
+      assert.ok(retry.at - dropped.at < 5000, `${retry.at - dropped.at} ms`);
+    },
+  },
   // A recording that throws as it writes a frame down ends there, and the camera and the models carry on as before.
   {
     name: 'a ringing morning whose recording fails',

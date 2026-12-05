@@ -27,6 +27,13 @@ const TASKS = {
 };
 const FALLBACK_REASONS = { camera: "The camera didn't open.", stalled: 'The camera stopped sending.', model: "The camera AI didn't start.", dark: 'Too dark to see you.' };
 const NO_METER = { kind: 'none' };
+// A camera that drops off the laptop can take a minute or two to come back, so the count shows it is still being tried.
+// A dark room keeps its camera on, so there is nothing to try again.
+function fallbackLine({ fallback, retries }) {
+  if (fallback === 'dark') return FALLBACK_REASONS.dark;
+  const tries = retries === 0 ? '…' : ` · ${retries} ${retries === 1 ? 'try' : 'tries'} so far`;
+  return `${FALLBACK_REASONS[fallback]} Trying again${tries}`;
+}
 // Nothing is asked of them before the ring, so a camera down during a countdown is typed for only once it rings; it is
 // tried again meanwhile.
 const typing = (alarm) => Boolean(alarm.fallback) && alarm.stage !== 'countdown';
@@ -213,7 +220,7 @@ function stageScreen(alarm, now, wallMs, song) {
   const ringing = { phase: runsMorning(alarm.session) ? ['Ringing', 'amber'] : ['Re-check', 'yellow'], meter: volumeMeter(alarm, song) };
   // Typing stands in for a camera that is down, at whatever stage the alarm is in, until the camera is back. Before the
   // song starts there is no volume to show.
-  if (typing(alarm)) return { ...ringing, command: ['Type the phrase', ''], sub: FALLBACK_REASONS[alarm.fallback], meter: song.mode === 'off' ? NO_METER : ringing.meter };
+  if (typing(alarm)) return { ...ringing, command: ['Type the phrase', ''], sub: fallbackLine(alarm), meter: song.mode === 'off' ? NO_METER : ringing.meter };
   switch (alarm.stage) {
     case 'countdown':
     case 'ring':

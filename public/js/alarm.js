@@ -430,6 +430,12 @@ async function retryCamera() {
   log.info('camera retry', { attempt, ok: !error, ...(error && { error }) });
 }
 
+// A camera that dropped off the laptop is tried again the moment the laptop sees a camera come or go, not at the next
+// timed try.
+navigator.mediaDevices.addEventListener('devicechange', () => {
+  if (alarm.fallback === 'camera' || alarm.fallback === 'stalled') alarm.retryAt = 0;
+});
+
 // Frames steady again, with a lit room after a dark one: the camera takes over from typing, at the stage the alarm is in.
 function cameraReady() {
   alarm.camera = 'on';

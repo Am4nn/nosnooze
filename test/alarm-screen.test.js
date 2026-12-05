@@ -21,6 +21,7 @@ const state = (over = {}) => ({
   steps: STEPS,
   rs: startRoutine(STEPS, 0),
   restarted: false,
+  retries: 0,
   restartAt: -Infinity,
   restartTimes: [],
   countedAt: -Infinity,
@@ -78,7 +79,7 @@ test('typing stands in for a camera that is down: the reason, the song rising, t
   const typing = state({ camera: 'off', obs: null, fallback: 'stalled', phrase: 'amber anchor apple', typed: 'amber anc', level: 0.7 });
   const m = screenModel(typing, 0, RING);
   assert.deepEqual(m.command, ['Type the phrase', '']);
-  assert.equal(m.sub, 'The camera stopped sending.');
+  assert.equal(m.sub, 'The camera stopped sending. Trying again…');
   assert.equal(m.meter.label, 'Louder until it matches');
   assert.equal(m.song.mode, 'rising');
   assert.deepEqual(m.rows, []);
@@ -92,7 +93,11 @@ test('typing takes the place of the full ring view while the camera is down, and
   const ring = screenModel(down, 0, RING);
   assert.equal(ring.full, null);
   assert.deepEqual(ring.command, ['Type the phrase', '']);
-  assert.equal(ring.sub, "The camera didn't open.");
+  assert.equal(ring.sub, "The camera didn't open. Trying again…");
+  assert.equal(screenModel({ ...down, retries: 1 }, 0, RING).sub, "The camera didn't open. Trying again · 1 try so far");
+  assert.equal(screenModel({ ...down, retries: 3 }, 0, RING).sub, "The camera didn't open. Trying again · 3 tries so far");
+  // A dark room keeps its camera on, so there is nothing to try again.
+  assert.equal(screenModel({ ...down, fallback: 'dark', retries: 2 }, 0, RING).sub, 'Too dark to see you.');
   const back = screenModel({ ...down, camera: 'on', fallback: null }, 0, RING);
   assert.equal(back.full, 'ring');
   assert.equal(back.typing, false);
